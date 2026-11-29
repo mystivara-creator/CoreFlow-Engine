@@ -43,7 +43,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import java.util.Locale
 
 private data class AbLaunchResult(
@@ -128,8 +127,6 @@ fun BenchmarkCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(15.dp),
-        pressFeedbackType = PressFeedbackType.Tilt,
-        onClick = {},
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

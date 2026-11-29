@@ -201,7 +201,7 @@ fun AboutScreen(
                                 ),
                             cornerRadius = 24.dp,
                             insideMargin = PaddingValues(0.dp),
-                            pressFeedbackType = PressFeedbackType.Tilt,
+                            pressFeedbackType = PressFeedbackType.Sink,
                             onClick = {
                                 openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine")
                             },
@@ -341,7 +341,7 @@ fun AboutScreen(
                                             .fillMaxHeight(),
                                         colors = translucentCardColors,
                                         insideMargin = PaddingValues(14.dp),
-                                        pressFeedbackType = PressFeedbackType.Tilt,
+                                        pressFeedbackType = PressFeedbackType.Sink,
                                         onClick = { openAboutUrl(context, sponsor.url) },
                                     ) {
                                         Row(
@@ -399,7 +399,7 @@ fun AboutScreen(
                             .navigationBarsPadding(),
                         colors = translucentCardColors,
                         insideMargin = PaddingValues(16.dp),
-                        pressFeedbackType = PressFeedbackType.Tilt,
+                        pressFeedbackType = PressFeedbackType.Sink,
                         onClick = {
                             openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine")
                         },

@@ -55,7 +55,6 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.Locale
@@ -136,8 +135,6 @@ fun ControlHubTab(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
-                    onClick = {},
                 ) {
                     if (isBootSettle || isSoftRamp) {
                         val badgeColor = Color(0xFF38BDF8)
