@@ -93,6 +93,7 @@ object CoreFlowUpdateChecker {
         val changelogSummary: String,
         val checkedAtMs: Long,
         val errorMessage: String? = null,
+        val publishedAt: String = "",
     )
 
     fun isTrustedUrl(raw: String?): Boolean {
@@ -368,6 +369,7 @@ object CoreFlowUpdateChecker {
                     releasePageUrl = manifest.releasePageUrl ?: DEFAULT_RELEASE_PAGE,
                     changelogSummary = published?.changelogSummary.orEmpty(),
                     checkedAtMs = nowMs,
+                    publishedAt = published?.publishedAt.orEmpty(),
                 )
             }
         }
@@ -417,6 +419,7 @@ object CoreFlowUpdateChecker {
                 releasePageUrl = published.releasePageUrl,
                 changelogSummary = published.changelogSummary,
                 checkedAtMs = nowMs,
+                publishedAt = published.publishedAt,
             )
         }
 
