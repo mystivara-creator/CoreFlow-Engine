@@ -11,25 +11,32 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,8 +46,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -338,6 +350,151 @@ fun CoreFlowOnboardingScreen(
     }
 }
 
+private fun parseChangelogInlineMarkdown(
+    raw: String,
+    strongColor: Color,
+    codeColor: Color,
+    codeBg: Color,
+): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    val n = raw.length
+    while (i < n) {
+        if (i + 1 < n && raw[i] == '*' && raw[i + 1] == '*') {
+            val end = raw.indexOf("**", startIndex = i + 2)
+            if (end > i + 2) {
+                val inner = raw.substring(i + 2, end)
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = strongColor)) {
+                    // Render inline backticks inside bold spans cleanly as well.
+                    var j = 0
+                    while (j < inner.length) {
+                        if (inner[j] == '`') {
+                            val cEnd = inner.indexOf('`', startIndex = j + 1)
+                            if (cEnd > j + 1) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = codeColor,
+                                        background = codeBg,
+                                    ),
+                                ) {
+                                    append(" ${inner.substring(j + 1, cEnd)} ")
+                                }
+                                j = cEnd + 1
+                                continue
+                            }
+                        }
+                        append(inner[j])
+                        j++
+                    }
+                }
+                i = end + 2
+                continue
+            }
+        }
+        if (raw[i] == '`') {
+            val end = raw.indexOf('`', startIndex = i + 1)
+            if (end > i + 1) {
+                withStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.5.sp,
+                        color = codeColor,
+                        background = codeBg,
+                    ),
+                ) {
+                    append(" ${raw.substring(i + 1, end)} ")
+                }
+                i = end + 1
+                continue
+            }
+        }
+        append(raw[i])
+        i++
+    }
+}
+
+@Composable
+fun CoreFlowChangelogMarkdown(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    maxItems: Int = Int.MAX_VALUE,
+) {
+    val accent = Color(0xFF0D84FF)
+    val strongColor = MiuixTheme.colorScheme.onSurface
+    val bodyColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val codeColor = Color(0xFF0284C7)
+    val codeBg = accent.copy(alpha = 0.10f)
+
+    val lines = remember(markdown) {
+        markdown.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("---") }
+            .toList()
+    }
+    val visibleLines = if (maxItems < lines.size) lines.take(maxItems) else lines
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (line in visibleLines) {
+            when {
+                line.startsWith("##") -> {
+                    val heading = line.trimStart('#').trim()
+                    if (heading.isNotEmpty()) {
+                        Text(
+                            text = parseChangelogInlineMarkdown(heading, strongColor, codeColor, codeBg),
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.Bold,
+                            color = strongColor,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+                line.startsWith("- ") || line.startsWith("* ") || line.startsWith("• ") -> {
+                    val content = line.drop(2).trim()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(accent),
+                        )
+                        Text(
+                            text = parseChangelogInlineMarkdown(content, strongColor, codeColor, codeBg),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = bodyColor,
+                            lineHeight = 19.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        text = parseChangelogInlineMarkdown(line, strongColor, codeColor, codeBg),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = bodyColor,
+                        lineHeight = 19.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatUpdaterBytes(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format("%.0f KB", kb)
+    return String.format("%.1f MB", kb / 1024.0)
+}
+
 @Composable
 fun CoreFlowUpdatePopupDialog(
     isIndonesian: Boolean,
@@ -346,18 +503,39 @@ fun CoreFlowUpdatePopupDialog(
     onDirectDownload: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val accent = Color(0xFF00E5FF)
+    val hyperBlue = Color(0xFF0D84FF)
+    val hyperCyan = Color(0xFF00C2FF)
+    var expandedChangelog by remember { mutableStateOf(false) }
+
     val directUrl = when {
         report.appUpdateAvailable && !report.apkDownloadUrl.isNullOrBlank() -> report.apkDownloadUrl
         report.moduleUpdateAvailable && !report.zipDownloadUrl.isNullOrBlank() -> report.zipDownloadUrl
         else -> null
     }
+    val primarySize = when {
+        report.appUpdateAvailable && !report.apkDownloadUrl.isNullOrBlank() -> formatUpdaterBytes(report.apkSizeBytes)
+        report.moduleUpdateAvailable && !report.zipDownloadUrl.isNullOrBlank() -> formatUpdaterBytes(report.zipSizeBytes)
+        else -> ""
+    }
     val primaryLabel = when {
-        report.appUpdateAvailable && !report.apkDownloadUrl.isNullOrBlank() ->
-            if (isIndonesian) "Unduh Companion APK" else "Download Companion APK"
-        report.moduleUpdateAvailable && !report.zipDownloadUrl.isNullOrBlank() ->
-            if (isIndonesian) "Unduh Modul ZIP" else "Download Module ZIP"
+        report.appUpdateAvailable && !report.apkDownloadUrl.isNullOrBlank() -> {
+            val base = if (isIndonesian) "Unduh Companion APK" else "Download Companion APK"
+            if (primarySize.isNotEmpty()) "$base ($primarySize)" else base
+        }
+        report.moduleUpdateAvailable && !report.zipDownloadUrl.isNullOrBlank() -> {
+            val base = if (isIndonesian) "Unduh Modul ZIP" else "Download Module ZIP"
+            if (primarySize.isNotEmpty()) "$base ($primarySize)" else base
+        }
         else -> if (isIndonesian) "Buka Update Center" else "Open Update Center"
+    }
+
+    val metaParts = buildList {
+        val modSz = formatUpdaterBytes(report.zipSizeBytes)
+        val apkSz = formatUpdaterBytes(report.apkSizeBytes)
+        if (modSz.isNotEmpty()) add("ZIP $modSz")
+        if (apkSz.isNotEmpty()) add("APK $apkSz")
+        val dateOnly = report.publishedAt.take(10)
+        if (dateOnly.length == 10 && dateOnly[4] == '-') add(dateOnly)
     }
 
     Dialog(
@@ -366,112 +544,246 @@ fun CoreFlowUpdatePopupDialog(
     ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .border(BorderStroke(1.dp, accent.copy(alpha = 0.40f)), RoundedCornerShape(20.dp)),
-            insideMargin = PaddingValues(18.dp),
+                .fillMaxWidth(if (expandedChangelog) 0.96f else 0.92f)
+                .fillMaxHeight(if (expandedChangelog) 0.92f else 0.80f)
+                .border(BorderStroke(1.dp, hyperBlue.copy(alpha = 0.22f)), RoundedCornerShape(26.dp)),
+            insideMargin = PaddingValues(0.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(accent),
-                )
+                // HyperOS Updater Top Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(hyperBlue),
+                        )
+                        Text(
+                            text = if (isIndonesian) "Pembaruan Sistem" else "System Updater",
+                            style = MiuixTheme.textStyles.body2,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    Text(
+                        text = if (expandedChangelog) {
+                            if (isIndonesian) "Perkecil" else "Collapse"
+                        } else {
+                            if (isIndonesian) "Perbesar" else "Expand"
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = hyperBlue,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(hyperBlue.copy(alpha = 0.10f))
+                            .clickable { expandedChangelog = !expandedChangelog }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Signature Xiaomi / HyperOS Updater Hero Banner (compact when expanded)
+                if (!expandedChangelog) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        hyperBlue.copy(alpha = 0.14f),
+                                        hyperCyan.copy(alpha = 0.08f),
+                                        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                    ),
+                                ),
+                            )
+                            .border(
+                                BorderStroke(1.dp, hyperBlue.copy(alpha = 0.18f)),
+                                RoundedCornerShape(20.dp),
+                            )
+                            .padding(horizontal = 18.dp, vertical = 18.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "CFAE · COREFLOW ENGINE",
+                                style = MiuixTheme.textStyles.footnote1,
+                                fontWeight = FontWeight.Bold,
+                                color = hyperBlue,
+                                letterSpacing = 1.4.sp,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "v${report.latestVersion}",
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                                letterSpacing = (-0.5).sp,
+                            )
+                            if (metaParts.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = metaParts.joinToString("  ·  "),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.72f))
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Version Diff Pills (Module Engine + Companion App)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (report.moduleUpdateAvailable) {
+                            val fromMod = report.installedModuleVersion.trim().takeIf { it.isNotEmpty() }
+                                ?.let { "v$it" }
+                                ?: if (isIndonesian) "Belum terpasang" else "Not installed"
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isIndonesian) "Modul Engine" else "Engine Module",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Text(
+                                    text = "$fromMod  →  v${report.latestVersion}",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                        if (report.appUpdateAvailable) {
+                            val fromApp = report.installedAppVersion.trim().takeIf { it.isNotEmpty() }
+                                ?.let { "v$it" }
+                                ?: "v${CoreFlowUpdateChecker.normalizeVersion(BuildConfig.VERSION_NAME)}"
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Companion App",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Text(
+                                    text = "$fromApp  →  v${report.latestAppVersion.ifBlank { report.latestVersion }}",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                }
+
+                // Scrollable "What's New" Changelog Section
                 Text(
-                    text = if (isIndonesian) "PEMBARUAN TERSEDIA" else "UPDATE AVAILABLE",
-                    style = MiuixTheme.textStyles.footnote1,
+                    text = if (isIndonesian) "Yang Baru di v${report.latestVersion}" else "What's New in v${report.latestVersion}",
+                    style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Bold,
-                    color = accent,
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "CoreFlow Engine v${report.latestVersion}",
-                style = MiuixTheme.textStyles.headline1,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-
-            Spacer(Modifier.height(8.dp))
-            if (report.moduleUpdateAvailable) {
-                val fromMod = report.installedModuleVersion.ifBlank { "?" }
-                Text(
-                    text = if (isIndonesian) {
-                        "• Modul Engine: v$fromMod → v${report.latestVersion}"
-                    } else {
-                        "• Engine Module: v$fromMod → v${report.latestVersion}"
-                    },
-                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
-            }
-            if (report.appUpdateAvailable) {
-                val fromApp = report.installedAppVersion.ifBlank { "?" }
-                Text(
-                    text = if (isIndonesian) {
-                        "• Companion App: v$fromApp → v${report.latestAppVersion.ifBlank { report.latestVersion }}"
-                    } else {
-                        "• Companion App: v$fromApp → v${report.latestAppVersion.ifBlank { report.latestVersion }}"
-                    },
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-            }
+                Spacer(Modifier.height(8.dp))
 
-            if (report.changelogSummary.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(10.dp),
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
-                    Text(
-                        text = report.changelogSummary,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    if (report.changelogSummary.isNotBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            CoreFlowChangelogMarkdown(markdown = report.changelogSummary)
+                        }
+                    } else {
+                        Text(
+                            text = if (isIndonesian) {
+                                "Peningkatan stabilitas, efisiensi baterai, dan sinkronisasi mesin CoreFlow Engine."
+                            } else {
+                                "Stability, battery efficiency, and CoreFlow Engine synchronization improvements."
+                            },
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                // Xiaomi Updater Bottom Action Bar
+                TextButton(
+                    text = primaryLabel,
+                    onClick = {
+                        if (directUrl != null) {
+                            onDirectDownload(directUrl)
+                        } else {
+                            onOpenUpdateCenter()
+                        }
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TextButton(
+                        text = if (isIndonesian) "Update Center" else "Update Center",
+                        onClick = {
+                            onDismiss()
+                            onOpenUpdateCenter()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = if (isIndonesian) "Nanti Saja" else "Later",
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
                     )
                 }
-            }
-
-            Spacer(Modifier.height(14.dp))
-            TextButton(
-                text = primaryLabel,
-                onClick = {
-                    if (directUrl != null) {
-                        onDirectDownload(directUrl)
-                    } else {
-                        onOpenUpdateCenter()
-                    }
-                    onDismiss()
-                },
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(
-                    text = if (isIndonesian) "Update Center" else "Update Center",
-                    onClick = {
-                        onDismiss()
-                        onOpenUpdateCenter()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = if (isIndonesian) "Nanti Saja" else "Later",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
     }

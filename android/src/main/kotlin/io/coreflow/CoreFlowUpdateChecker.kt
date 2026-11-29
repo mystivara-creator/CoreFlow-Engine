@@ -213,11 +213,12 @@ object CoreFlowUpdateChecker {
         }
 
         val summary = body.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .take(4)
+            .map { it.trimEnd() }
+            .dropWhile { it.isBlank() }
+            .filterNot { it.trim().startsWith(">") && it.contains("P1 feature-accountability") }
             .joinToString("\n")
-            .take(360)
+            .trim()
+            .take(4096)
 
         return PublishedReleaseInfo(
             tagName = tagName,
