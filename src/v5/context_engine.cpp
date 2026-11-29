@@ -364,7 +364,7 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
 
     const std::string pkg_lower = to_lower_copy(input.foreground_package);
     out.app_excluded = !pkg_lower.empty() && excluded_apps_.contains(pkg_lower);
-    // v6.1.1 Pure Zero-Profile Autonomous: ignore legacy manual app buckets at runtime.
+    // v6.1.2 Pure Zero-Profile Autonomous: ignore legacy manual app buckets at runtime.
     // Only excluded_apps (Stock OEM bypass) overrides autonomous context classification.
     out.app_forced_gaming = false;
     const bool is_cam = !out.app_excluded &&
@@ -509,10 +509,10 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
     const std::string& top_app_procs_path,
     uint64_t now_ms_override) const noexcept {
     ForegroundAppInfo result{};
-    if (top_app_procs_path.empty()) return result;
 
-    const std::string content = read_small_file(top_app_procs_path, 16384U);
-    if (content.empty()) return result;
+    const std::string content = top_app_procs_path.empty()
+        ? std::string{}
+        : read_small_file(top_app_procs_path, 16384U);
 
     auto process_has_render_thread = [&](int32_t pid) -> bool {
         if (pid == cached_fg_pid_ && !cached_fg_tids_.empty()) {
@@ -532,20 +532,21 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
     };
 
     const int32_t self_pid = static_cast<int32_t>(::getpid());
-    std::istringstream ss(content);
-    std::string line;
     int32_t best_pid = 0;
     std::string best_pkg;
     int best_rank = -1;
 
-    while (std::getline(ss, line)) {
-        int32_t pid = 0;
-        if (!parse_i32(line, pid) || pid == self_pid) continue;
+    auto consider_pid = [&](int32_t pid, bool require_adj_zero_and_rt) {
+        if (pid <= 0 || pid == self_pid) return;
         const fs::path pdir = fs::path(procfs_root_) / std::to_string(pid);
-        if (!has_app_uid_or_test_proc(pdir)) continue;
+        if (!has_app_uid_or_test_proc(pdir)) return;
+
+        // Fast pre-filter for /proc fallback: check oom_score_adj == 0 before reading cmdline/task.
+        const auto adj = read_oom_score_adj(pdir);
+        if (require_adj_zero_and_rt && (!adj.has_value() || *adj != 0)) return;
 
         const auto cmd = read_cmdline_parsed(pdir);
-        if (cmd.name.empty() || !is_android_user_app_package(cmd.name, cmd.has_path_slash)) continue;
+        if (cmd.name.empty() || !is_android_user_app_package(cmd.name, cmd.has_path_slash)) return;
 
         const std::string pkg_lower = to_lower_copy(cmd.name);
         const bool user_configured =
@@ -553,6 +554,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
             battery_apps_.contains(pkg_lower) || excluded_apps_.contains(pkg_lower);
         const bool is_bg_service =
             !user_configured && (cmd.has_service_suffix || is_background_system_service(pkg_lower));
+        if (require_adj_zero_and_rt && is_bg_service) return;
 
         // Android ActivityManager invariant:
         //   adj == 0    -> FOREGROUND_APP_ADJ (visible foreground app OR bound BIND_ABOVE_CLIENT service)
@@ -561,21 +563,22 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         //   < 0         -> PERSISTENT_PROC_ADJ (system_server, zygote, vendor daemons)
         // Real visible UI apps own a RenderThread/GLThread/UnityMain/GameThread, whereas bound
         // services (e.g. com.xiaomi.xmsf, com.milink.service, com.android.externalstorage) do not.
-        const auto adj = read_oom_score_adj(pdir);
         int rank = 0;
         if (adj.has_value()) {
-            if (*adj < 0 || *adj >= 200) continue;
+            if (*adj < 0 || *adj >= 200) return;
             if (*adj == 0) {
                 const bool has_rt = !cmd.has_service_suffix && process_has_render_thread(pid);
-                if (is_bg_service && !has_rt) continue;
+                if (require_adj_zero_and_rt && !has_rt) return;
+                if (is_bg_service && !has_rt) return;
                 rank = has_rt ? 6 : (cmd.has_service_suffix ? 3 : 4);
             } else {
-                if (is_bg_service) continue;
+                if (is_bg_service) return;
                 rank = cmd.has_service_suffix ? 1 : 2;
             }
         } else {
             const bool has_rt = !cmd.has_service_suffix && process_has_render_thread(pid);
-            if (is_bg_service && !has_rt) continue;
+            if (require_adj_zero_and_rt && !has_rt) return;
+            if (is_bg_service && !has_rt) return;
             rank = has_rt ? 6 : (cmd.has_service_suffix ? 3 : 4);
         }
 
@@ -586,6 +589,32 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
             best_rank = rank;
             best_pid = pid;
             best_pkg = cmd.name;
+        }
+    };
+
+    if (!content.empty()) {
+        std::istringstream ss(content);
+        std::string line;
+        while (std::getline(ss, line)) {
+            int32_t pid = 0;
+            if (parse_i32(line, pid)) {
+                consider_pid(pid, false);
+            }
+        }
+    }
+
+    // Android 15 / HyperOS 4 cgroup v2 fallback: when apps live in per-UID leaf cgroups
+    // (uid_10xxx/pid_xxxx) and top-app/cgroup.procs is empty or misses the active UI process,
+    // perform a bounded scan of /proc for oom_score_adj == 0 user apps owning a RenderThread.
+    if (best_pid <= 0 && (content.empty() || procfs_root_ == "/proc")) {
+        std::error_code pec;
+        size_t scanned_procs = 0U;
+        for (fs::directory_iterator pit(procfs_root_, fs::directory_options::skip_permission_denied, pec), pend;
+             !pec && pit != pend && scanned_procs < 768U; pit.increment(pec)) {
+            int32_t pid = 0;
+            if (!parse_i32(pit->path().filename().string(), pid)) continue;
+            ++scanned_procs;
+            consider_pid(pid, true);
         }
     }
 

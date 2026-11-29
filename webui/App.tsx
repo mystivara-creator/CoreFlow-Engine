@@ -492,7 +492,7 @@ export const App: React.FC = () => {
       } else {
         setStatus((prev) => ({ ...prev, running: true, pid: 1428, inspectionMode: false }));
       }
-      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.1.1 Unified Autonomous daemon started.');
+      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.1.2 Unified Autonomous daemon started.');
       setFeedback(isId ? 'Daemon CoreFlow aktif.' : 'CoreFlow daemon started.');
     } catch (err) {
       setErrorMsg(`Unable to start daemon: ${String(err)}`);
@@ -972,6 +972,40 @@ export const App: React.FC = () => {
                           : status.hardware.refreshHz >= 85
                             ? '850ms'
                             : '750ms'}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2 mt-2">
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">
+                      {status.thermalModel?.closedLoopActive ? 'RC Budget' : 'RC Model'}
+                    </div>
+                    <div className="cf-metric-value">
+                      {status.thermalModel?.powerBudgetMw != null
+                        ? `${(status.thermalModel.powerBudgetMw / 1000).toFixed(2)}W`
+                        : status.thermalModel?.sustainablePowerMw != null
+                          ? `${(status.thermalModel.sustainablePowerMw / 1000).toFixed(2)}W`
+                          : status.thermalModel && status.thermalModel.steps > 0
+                            ? `${status.thermalModel.confidence}%`
+                            : '--'}
+                    </div>
+                  </div>
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">EDP Knee</div>
+                    <div className="cf-metric-value">
+                      {status.siliconEdp?.calibrated
+                        ? `${status.siliconEdp.kneeScale.toFixed(2)}x`
+                        : status.siliconEdp && status.siliconEdp.samples > 0
+                          ? `${status.siliconEdp.populatedBins}/8`
+                          : '--'}
+                    </div>
+                  </div>
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">Causal</div>
+                    <div className="cf-metric-value">
+                      {status.causalVerification
+                        ? `${status.causalVerification.effectiveCount}✓ / ${status.causalVerification.bypassedCount}⊘`
+                        : '--'}
                     </div>
                   </div>
                 </div>

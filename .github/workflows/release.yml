@@ -132,6 +132,12 @@ jobs:
             fi
           fi
 
+          if [ -f "module/update.json" ]; then
+            cp -f "module/update.json" "$STAGE_DIR/update.json"
+            ASSETS+=("$STAGE_DIR/update.json")
+            echo "Bundled KernelSU/Companion update manifest: update.json"
+          fi
+
           (cd "$STAGE_DIR" && sha256sum * > SHA256SUMS.txt)
           ASSETS+=("$STAGE_DIR/SHA256SUMS.txt")
           cat "$STAGE_DIR/SHA256SUMS.txt"

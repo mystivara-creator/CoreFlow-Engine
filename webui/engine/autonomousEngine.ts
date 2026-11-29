@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.1.1 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.1.2 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -188,6 +188,43 @@ export interface HistorySample {
   mode: string;
 }
 
+export interface ThermalModelTelemetry {
+  valid: boolean;
+  confidence: number;
+  steps: number;
+  closedLoopActive: boolean;
+  chassisFused: boolean;
+  powerBudgetMw: number | null;
+  rThetaCPerW: number | null;
+  tauSec: number | null;
+  sustainablePowerMw: number | null;
+}
+
+export interface SiliconEdpTelemetry {
+  calibrated: boolean;
+  confidence: number;
+  blend: number;
+  kneeScale: number;
+  powerExponent: number;
+  effectiveExponent: number;
+  samples: number;
+  populatedBins: number;
+}
+
+export interface CausalDomainTelemetry {
+  key: string;
+  state: string;
+  samples: number;
+  score: number;
+  confidence: number;
+}
+
+export interface CausalVerificationTelemetry {
+  effectiveCount: number;
+  bypassedCount: number;
+  domains: CausalDomainTelemetry[];
+}
+
 export interface CoreFlowV5Status {
   version: string;
   running: boolean;
@@ -223,6 +260,9 @@ export interface CoreFlowV5Status {
   recoveryPending: boolean;
   features: CoreFlowFeatures;
   hyperFluid: HyperFluidTelemetry;
+  thermalModel?: ThermalModelTelemetry;
+  siliconEdp?: SiliconEdpTelemetry;
+  causalVerification?: CausalVerificationTelemetry;
   tamperGuard: TamperGuardTelemetry;
   coupledOrchestration: CoupledOrchestrationTelemetry;
   conflictingModules: string[];
@@ -541,7 +581,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.1.1',
+    version: typeof raw.version === 'string' ? raw.version : '6.1.2',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -604,6 +644,72 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       appDnaFlushCount: isFiniteNum(hf.appDnaFlushCount) ? hf.appDnaFlushCount : 0,
       chargingDamped: hf.chargingDamped === true,
     },
+    thermalModel: (() => {
+      const tm = (raw.thermalModel && typeof raw.thermalModel === 'object'
+        ? raw.thermalModel
+        : {}) as Record<string, unknown>;
+      return {
+        valid: tm.valid === true,
+        confidence: isFiniteNum(tm.confidence) ? tm.confidence : 0,
+        steps: isFiniteNum(tm.steps) ? tm.steps : 0,
+        closedLoopActive: tm.closedLoopActive === true,
+        chassisFused: tm.chassisFused === true,
+        powerBudgetMw: isFiniteNum(tm.powerBudgetMw) ? tm.powerBudgetMw : null,
+        rThetaCPerW: isFiniteNum(tm.rThetaCPerW) ? tm.rThetaCPerW : null,
+        tauSec: isFiniteNum(tm.tauSec) ? tm.tauSec : null,
+        sustainablePowerMw: isFiniteNum(tm.sustainablePowerMw) ? tm.sustainablePowerMw : null,
+      };
+    })(),
+    siliconEdp: (() => {
+      const edp = (raw.siliconEdp && typeof raw.siliconEdp === 'object'
+        ? raw.siliconEdp
+        : {}) as Record<string, unknown>;
+      return {
+        calibrated: edp.calibrated === true,
+        confidence: isFiniteNum(edp.confidence) ? edp.confidence : 0,
+        blend: isFiniteNum(edp.blend) ? edp.blend : 0,
+        kneeScale: isFiniteNum(edp.kneeScale) ? edp.kneeScale : 0.78,
+        powerExponent: isFiniteNum(edp.powerExponent) ? edp.powerExponent : 1.8,
+        effectiveExponent: isFiniteNum(edp.effectiveExponent) ? edp.effectiveExponent : 1.8,
+        samples: isFiniteNum(edp.samples) ? edp.samples : 0,
+        populatedBins: isFiniteNum(edp.populatedBins) ? edp.populatedBins : 0,
+      };
+    })(),
+    causalVerification: (() => {
+      const cv = (raw.causalVerification && typeof raw.causalVerification === 'object'
+        ? raw.causalVerification
+        : {}) as Record<string, unknown>;
+      const doms = (cv.domains && typeof cv.domains === 'object'
+        ? cv.domains
+        : {}) as Record<string, unknown>;
+      const keys = [
+        'thermal_uclamp_cap',
+        'thermal_gpu_cap',
+        'cpu_gov_tuning',
+        'semantic_cpu_gpu_boost',
+        'memory_bus_floor',
+        'storage_memory_tuning',
+      ];
+      const domains: CausalDomainTelemetry[] = [];
+      for (const k of keys) {
+        const entry = doms[k];
+        if (entry && typeof entry === 'object') {
+          const e = entry as Record<string, unknown>;
+          domains.push({
+            key: k,
+            state: typeof e.state === 'string' ? e.state : 'probing',
+            samples: isFiniteNum(e.samples) ? e.samples : 0,
+            score: isFiniteNum(e.score) ? e.score : 0,
+            confidence: isFiniteNum(e.confidence) ? e.confidence : 0,
+          });
+        }
+      }
+      return {
+        effectiveCount: isFiniteNum(cv.effectiveCount) ? cv.effectiveCount : 0,
+        bypassedCount: isFiniteNum(cv.bypassedCount) ? cv.bypassedCount : 0,
+        domains,
+      };
+    })(),
     tamperGuard: {
       enabled: tg.enabled !== false,
       lockedNodes: isFiniteNum(tg.lockedNodes) ? tg.lockedNodes : 0,
@@ -781,7 +887,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.1.1',
+    version: '6.1.2',
     running: true,
     pid: 1428,
     profile: 'autonomous',
