@@ -725,6 +725,7 @@ fun LiveFeedTab(
                         }
 
                         if (cv.domains.isNotEmpty()) {
+                            var selectedCausalKey by remember { mutableStateOf<String?>(null) }
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = if (strings.isIndonesian) {
@@ -762,8 +763,31 @@ fun LiveFeedTab(
                                         "bypassed" -> "⊘"
                                         else -> "…"
                                     }
-                                    BadgeTag("$shortName $icon", domColor)
+                                    Box(
+                                        modifier = Modifier.clickable {
+                                            selectedCausalKey = if (selectedCausalKey == dom.key) null else dom.key
+                                        },
+                                    ) {
+                                        BadgeTag("$shortName $icon", domColor)
+                                    }
                                 }
+                            }
+                            val picked = cv.domains.firstOrNull { it.key == selectedCausalKey }
+                            if (picked != null) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = String.format(
+                                        Locale.US,
+                                        "%s · %s · score %+.3f · %d samples (%d%%)",
+                                        picked.key,
+                                        picked.state,
+                                        picked.score,
+                                        picked.samples,
+                                        picked.confidence,
+                                    ),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
                             }
                         }
                     }

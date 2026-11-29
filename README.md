@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.1.1">
+  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.1.2">
 </p>
 
 <p align="center">

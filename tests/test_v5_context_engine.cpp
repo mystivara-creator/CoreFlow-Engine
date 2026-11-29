@@ -355,6 +355,15 @@ int main() {
         assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
     }
 
+    // 17. Android 15 / HyperOS 4 empty top-app/cgroup.procs fallback:
+    //     when apps live in per-UID leaf cgroups and top-app/cgroup.procs is empty,
+    //     resolve_foreground_app() falls back to /proc (oom_score_adj == 0 + RenderThread).
+    write_file(root / "a15_empty_top_app", "");
+    const auto a15_fg = engine.resolve_foreground_app((root / "a15_empty_top_app").string(), 120000ULL);
+    assert(a15_fg.pid == 18000 || a15_fg.pid == 44500);
+    assert(!a15_fg.package_name.empty());
+    assert(a15_fg.has_render_thread);
+
     fs::remove_all(root);
     std::cout << "v5 ContextEngine tests passed\n";
     return 0;

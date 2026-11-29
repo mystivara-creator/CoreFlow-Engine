@@ -2,6 +2,12 @@
 
 # CFAE System Framework Release History
 
+## v6.1.2 — Android 15 Foreground Resolver, Dynamic Multi-CRTC p99 & WebUI Physics Sync
+- **Android 15 / HyperOS 4 Foreground Resolution:** Added a bounded `/proc` (`oom_score_adj == 0` + `RenderThread`) fallback in `ContextEngine::resolve_foreground_app()` when cgroup v2 per-UID leaf hierarchies leave `top-app/cgroup.procs` empty — restoring full Per-TID UClamp, `AppDNA`, and 3D game-engine tracking.
+- **Dynamic Multi-CRTC `measured_fps` Selection:** Upgraded `FramePacingSensor` to scan sibling Qualcomm `sde-crtc-*` nodes and dynamically pick the active non-zero CRTC instead of stopping at an idle secondary CRTC (`0.0 fps`), keeping `p99` deadline control active under load.
+- **WebUI & Companion Parity:** Synced the KernelSU/Magisk WebUI with Phase 1–3 physics telemetry (`RC Budget`, `EDP Knee`, `Causal`), and made `CFEM2` domain chips in Companion App tappable to inspect live score, sample count, and confidence.
+- **One-Step Release Automation:** Bundled `update.json` directly inside `release.yml` so every future release ships Module ZIP, Companion APK, `SHA256SUMS.txt`, and `update.json` atomically.
+
 ## v6.1.1 — Physics-Driven Thermal/EDP Control, Causal Verification & Companion Sync
 - **Closed-Loop RC Thermal Model & Power Budget (`P_budget`):** Online RLS chassis thermal resistance (`R_θ`), time constant (`τ`), and sustainable power estimation with dual-layer 1°C integer battery quantization fusion (`ChassisTempFuser`) — automatically adapts headroom to ambient temperature and external coolers.
 - **Per-Frame `p99` Deadline Control & Online Silicon EDP Knee (`CFEDP2`):** Zero-heap 64-entry `p99` frame deadline controller with static-screen/LTPO idle protection, coupled with steady-state CPU+GPU silicon EDP knee calibration, bounded rolling bin EWMA, and boot-time self-healing (`CFEDP2` auto-upgrade).

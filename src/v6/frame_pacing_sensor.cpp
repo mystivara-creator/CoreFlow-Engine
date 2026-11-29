@@ -382,23 +382,32 @@ FramePacingSample FramePacingSensor::sample(
     double measured = -1.0;
     char text_buf[256];
 
-    auto read_first_from = [&](const std::vector<std::string>& paths) -> double {
+    auto read_best_from = [&](const std::vector<std::string>& paths) -> double {
+        double best_fps = -1.0;
+        const std::string* best_path = nullptr;
         for (const auto& path : paths) {
             const size_t n = read_small_buf(path.c_str(), text_buf, sizeof(text_buf));
             if (n == 0U) continue;
             const double parsed = parse_fps_token(std::string_view(text_buf, n));
-            if (parsed >= 0.0) {
-                if (active_source_ != path) active_source_ = path;
-                return parsed;
+            if (parsed < 0.0) continue;
+            if (parsed > best_fps) {
+                best_fps = parsed;
+                best_path = &path;
+                // Fast exit once an active CRTC (> 0.5 fps) is found; if 0.0, keep checking
+                // sibling CRTCs (e.g. sde-crtc-0 vs sde-crtc-1 on Qualcomm Android 15).
+                if (parsed > 0.5) break;
             }
         }
-        return -1.0;
+        if (best_path != nullptr && active_source_ != *best_path) {
+            active_source_ = *best_path;
+        }
+        return best_fps;
     };
 
     if (source_tier_ == FrameSourceTier::VerifiedCommit) {
-        measured = read_first_from(verified_fps_paths_);
+        measured = read_best_from(verified_fps_paths_);
     } else if (!unverified_fps_paths_.empty()) {
-        measured = read_first_from(unverified_fps_paths_);
+        measured = read_best_from(unverified_fps_paths_);
     } else if (!vblank_irq_token_.empty()) {
         uint64_t cur_irqs = 0U;
         if (read_vblank_irq_total(proc_interrupts_path_, vblank_irq_token_, cur_irqs)) {

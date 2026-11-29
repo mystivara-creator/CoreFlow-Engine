@@ -106,9 +106,33 @@ void test_p99_deadline_estimation_trim_rescue_and_cadence_switch() {
     assert(std::abs(s.frame_budget_ms - (1000.0 / 60.0)) < 0.05);
     assert(s.p99_deadline_util < 0.70);
 
+    // 4. Multi-CRTC dynamic selection (Qualcomm Android 15): when secondary sde-crtc-1 reads 0.0
+    //    while active primary sde-crtc-0 reads 119.5 fps, sensor MUST pick the active non-zero CRTC!
+    {
+        const fs::path mtmp = make_temp_dir("p99_multi_crtc");
+        const fs::path msys = mtmp / "sys";
+        const fs::path mproc = mtmp / "proc";
+        const fs::path crtc0 = msys / "class/drm/card0/sde-crtc-0/measured_fps";
+        const fs::path crtc1 = msys / "class/drm/card0/sde-crtc-1/measured_fps";
+        write_text(crtc0, "fps: 119.5 duration: 1000.0 frame_count: 119\n");
+        write_text(crtc1, "fps: 0.0 duration: 1000.0 frame_count: 0\n");
+        FramePacingSensor msensor;
+        msensor.discover(msys.string(), mproc.string());
+        uint64_t t_ms = 5000ULL;
+        FramePacingSample ms{};
+        for (int i = 0; i < 4; ++i) {
+            t_ms += 1000ULL;
+            ms = msensor.sample(120U, t_ms, true, nullptr, false, 0.2, 0.50);
+        }
+        assert(ms.available && ms.measured_fps > 110.0);
+        assert(ms.p99_available);
+        std::error_code mec;
+        fs::remove_all(mtmp, mec);
+    }
+
     std::error_code ec;
     fs::remove_all(tmp, ec);
-    std::cout << "[PASS] Per-frame p99 deadline estimation, proportional trim/rescue, and cadence shift\n";
+    std::cout << "[PASS] Per-frame p99 deadline estimation, proportional trim/rescue, cadence shift & multi-CRTC\n";
 }
 
 void test_p99_anti_false_boost_static_ltpo_and_non_ltpo_fail_closed() {
