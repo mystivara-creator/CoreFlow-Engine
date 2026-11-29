@@ -428,6 +428,12 @@ int main() {
     assert(ContextEngine::is_background_system_service("com.google.android.permissioncontroller"));
     assert(ContextEngine::is_background_system_service("com.miui.thirdappassistant"));
     assert(ContextEngine::is_background_system_service("com.mi.appfinder"));
+    assert(ContextEngine::is_background_system_service("com.google.android.inputmethod.latin"));
+    assert(ContextEngine::is_background_system_service("com.touchtype.swiftkey"));
+    assert(ContextEngine::is_background_system_service("com.preff.kb.xm"));
+    assert(ContextEngine::is_background_system_service("com.milink.runtime"));
+    assert(ContextEngine::is_background_system_service("com.miui.screenshot"));
+    assert(ContextEngine::is_background_system_service("com.google.android.packageinstaller"));
     assert(!ContextEngine::is_background_system_service("com.google.android.gm"));
 
     fs::remove_all(root);

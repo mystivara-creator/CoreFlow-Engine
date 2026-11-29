@@ -333,6 +333,7 @@ void FramePacingSensor::reset() noexcept {
     has_vblank_baseline_ = false;
     last_sample_ms_ = 0U;
     clear_p99_ring();
+    stutter_streak_ = 0U;
     last_sample_ = {};
 }
 
@@ -479,6 +480,7 @@ FramePacingSample FramePacingSensor::sample(
     // Anti-false-boost guard: static screen / idle hint NEVER pushes into p99 ring or triggers rescue.
     if (!active_workload || screen_idle_hint) {
         clear_p99_ring();
+        stutter_streak_ = 0U;
         out.available = false;
         out.jank_ratio = -1.0;
         last_sample_ = out;
@@ -495,6 +497,7 @@ FramePacingSample FramePacingSensor::sample(
         ewma_jank_ = -1.0;
         prev_measured_fps_ = -1.0;
         ewma_jitter_ = 0.0;
+        stutter_streak_ = 0U;
         clear_p99_ring();
         out.jank_ratio = -1.0;
         last_sample_ = out;
@@ -517,6 +520,23 @@ FramePacingSample FramePacingSensor::sample(
     const double frame_budget_ms = 1000.0 / std::max(cadence_target, 1.0);
     out.frame_budget_ms = frame_budget_ms;
 
+    // Demand-Gated LTPO / Slow-Scroll Idle Guard (PARROTPRO v6.1.2 field fix):
+    // When measured_fps dips below cadence_target while live silicon demand is light
+    // (render_load_ratio < 22% AND runqueue_delay_ms < 2 ms), the lower frame rate is
+    // content-driven / variable refresh (scroll coasting or reading), NOT CPU/GPU starvation.
+    // Keep jank_ratio neutral (-1.0) so AppDnaStore uclampBias is never inflated to 1.18.
+    const bool live_demand_known = std::isfinite(render_load_ratio) && render_load_ratio >= 0.0;
+    const double rq_ms_check = (std::isfinite(runqueue_delay_ms) && runqueue_delay_ms > 0.0)
+        ? runqueue_delay_ms : 0.0;
+    if (live_demand_known && measured < cadence_target * 0.92 &&
+        render_load_ratio < 0.22 && rq_ms_check < 2.0) {
+        stutter_streak_ = 0U;
+        prev_measured_fps_ = measured;
+        out.jank_ratio = -1.0;
+        last_sample_ = out;
+        return out;
+    }
+
     const double deficit = std::max(0.0, cadence_target - measured) / std::max(cadence_target, 1.0);
     // Cadence jitter variance against prior sample detects micro-stutter oscillation even when mean FPS looks high.
     double jitter_penalty = 0.0;
@@ -534,6 +554,14 @@ FramePacingSample FramePacingSensor::sample(
     const double instant_jank = std::clamp(base_jank + jitter_penalty, 0.0, 1.0);
     ewma_jank_ = (ewma_jank_ < 0.0) ? instant_jank : (ewma_jank_ * 0.65 + instant_jank * 0.35);
     out.jank_ratio = ewma_jank_;
+
+    // Hysteretic stutter confirmation (adopted from Autonomous-Engine InteractivityModel):
+    // require kStutterEnterTicks consecutive jank samples before emitting FrameJankRescue events.
+    if (out.jank_ratio >= 0.08) {
+        if (stutter_streak_ < 1000U) ++stutter_streak_;
+    } else {
+        stutter_streak_ = 0U;
+    }
 
     // Phase 3: Zero-heap Per-Frame p99 Effective Frame-Time Estimation.
     // Reset ring when cadence anchor shifts (e.g. 120 Hz UI -> 60 FPS game) so budgets never mix.
@@ -580,7 +608,8 @@ FramePacingSample FramePacingSensor::sample(
 
     last_sample_ = out;
 
-    if (bridge != nullptr && now_ms > 0U) {
+    if (bridge != nullptr && now_ms > 0U &&
+        (out.jank_ratio < 0.08 || stutter_streak_ >= kStutterEnterTicks)) {
         FrameEvent ev{};
         ev.kind = FrameEventKind::FrameTimelineWindow;
         ev.vsync_timestamp_ns = now_ms * 1000000ULL;

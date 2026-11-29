@@ -55,6 +55,7 @@ struct FramePacingSample {
 class FramePacingSensor {
 public:
     static constexpr uint32_t kFixedHzQuarantineStrikes = 3U;
+    static constexpr uint32_t kStutterEnterTicks = 2U;
     static constexpr size_t kP99WindowSize = 64U;
     static constexpr size_t kP99MinSamples = 3U;
 
@@ -136,6 +137,7 @@ private:
     size_t p99_ring_head_{0U};
     size_t p99_ring_len_{0U};
     double p99_cadence_anchor_{0.0};
+    uint32_t stutter_streak_{0U};
 };
 
 } // namespace coreflow::v6
