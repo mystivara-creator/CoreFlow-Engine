@@ -364,6 +364,72 @@ int main() {
     assert(!a15_fg.package_name.empty());
     assert(a15_fg.has_render_thread);
 
+    // 18a. Android 15 cgroup v2 per-UID leaf hierarchy (<top-app>/uid_*/pid_*/cgroup.procs):
+    //      resolves the leaf PID directly without needing a full /proc scan.
+    {
+        const fs::path a15_cg = root / "a15_cgroup" / "top-app";
+        write_file(a15_cg / "cgroup.procs", "");
+        write_file(a15_cg / "uid_10250" / "pid_44500" / "cgroup.procs", "44500\n");
+        ContextEngine leaf_engine(proc.string());
+        const auto leaf_fg = leaf_engine.resolve_foreground_app((a15_cg / "cgroup.procs").string(), 150000ULL);
+        assert(leaf_fg.pid == 44500);
+        assert(leaf_fg.package_name == "com.tencent.ig");
+        assert(leaf_fg.engine_class == AppEngineClass::HeavyGame3D);
+    }
+
+    // 18b. O(1) sticky cache + 1000ms /proc fallback throttle with instant app-switch detection
+    {
+        const fs::path throttle_proc = root / "throttle_proc";
+        write_file(throttle_proc / "51000/cmdline", std::string("com.example.reader\0", 19));
+        write_file(throttle_proc / "51000/oom_score_adj", "0\n");
+        write_file(throttle_proc / "51000/task/51000/comm", "example.reader\n");
+        write_file(throttle_proc / "51000/task/51001/comm", "RenderThread\n");
+        write_file(root / "throttle_empty_procs", "");
+
+        ContextEngine thr_engine(throttle_proc.string());
+        const auto t1 = thr_engine.resolve_foreground_app((root / "throttle_empty_procs").string(), 200000ULL);
+        assert(t1.pid == 51000 && t1.package_name == "com.example.reader");
+
+        // Add another adj=0 app; within < 1000ms sticky O(1) cache must keep 51000 with 0 /proc scan
+        write_file(throttle_proc / "52000/cmdline", std::string("com.example.chat\0", 17));
+        write_file(throttle_proc / "52000/oom_score_adj", "0\n");
+        write_file(throttle_proc / "52000/task/52000/comm", "example.chat\n");
+        write_file(throttle_proc / "52000/task/52001/comm", "RenderThread\n");
+        const auto t2 = thr_engine.resolve_foreground_app((root / "throttle_empty_procs").string(), 200200ULL);
+        assert(t2.pid == 51000 && t2.package_name == "com.example.reader");
+
+        // As soon as 51000 moves to background (adj=700), instant switch detection finds 52000 at +400ms
+        write_file(throttle_proc / "51000/oom_score_adj", "700\n");
+        const auto t3 = thr_engine.resolve_foreground_app((root / "throttle_empty_procs").string(), 200400ULL);
+        assert(t3.pid == 52000 && t3.package_name == "com.example.chat");
+
+        // When no foreground app remains, empty fallback stays throttled until >= 1000ms elapses
+        write_file(throttle_proc / "52000/oom_score_adj", "700\n");
+        const auto t4 = thr_engine.resolve_foreground_app((root / "throttle_empty_procs").string(), 200600ULL);
+        assert(t4.pid == 0);
+        write_file(throttle_proc / "52000/oom_score_adj", "0\n");
+        const auto t5 = thr_engine.resolve_foreground_app((root / "throttle_empty_procs").string(), 200800ULL);
+        assert(t5.pid == 0); // throttled (< 1000ms since 200600)
+        const auto t6 = thr_engine.resolve_foreground_app((root / "throttle_empty_procs").string(), 201700ULL);
+        assert(t6.pid == 52000); // refreshed after >= 1000ms
+    }
+
+    // 18c. Expanded HyperOS / Android background service hygiene (App DNA pollution guard)
+    assert(ContextEngine::is_background_system_service("com.google.android.gms.persistent"));
+    assert(ContextEngine::is_background_system_service("android.process.acore"));
+    assert(ContextEngine::is_background_system_service("com.google.android.syncadapters.contacts"));
+    assert(ContextEngine::is_background_system_service("com.google.ar.core"));
+    assert(ContextEngine::is_background_system_service("com.facebook.services"));
+    assert(ContextEngine::is_background_system_service("com.facebook.appmanager"));
+    assert(ContextEngine::is_background_system_service("com.facebook.system"));
+    assert(ContextEngine::is_background_system_service("com.google.android.partnersetup"));
+    assert(ContextEngine::is_background_system_service("com.google.android.tts"));
+    assert(ContextEngine::is_background_system_service("com.google.android.cellbroadcastreceiver"));
+    assert(ContextEngine::is_background_system_service("com.google.android.permissioncontroller"));
+    assert(ContextEngine::is_background_system_service("com.miui.thirdappassistant"));
+    assert(ContextEngine::is_background_system_service("com.mi.appfinder"));
+    assert(!ContextEngine::is_background_system_service("com.google.android.gm"));
+
     fs::remove_all(root);
     std::cout << "v5 ContextEngine tests passed\n";
     return 0;

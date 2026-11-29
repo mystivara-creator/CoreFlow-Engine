@@ -283,7 +283,7 @@ bool is_excluded_non_thermal_peripheral(std::string_view raw_type) {
 void ThermalMonitor::discover_sensors_locked(uint64_t virtual_now_ns) const {
     if (virtual_now_ns > 0U) {
         const uint64_t refresh_period_ns = (sysfs_root_ == "/sys/class/thermal")
-            ? 180'000'000'000ULL
+            ? 3600'000'000'000ULL
             : 30'000'000'000ULL;
         if (!sensors_.empty() && discovery_at_virtual_ns_ > 0U &&
             virtual_now_ns >= discovery_at_virtual_ns_ &&
@@ -294,7 +294,7 @@ void ThermalMonitor::discover_sensors_locked(uint64_t virtual_now_ns) const {
     } else {
         const auto now = std::chrono::steady_clock::now();
         const auto refresh_period = (sysfs_root_ == "/sys/class/thermal")
-            ? std::chrono::seconds(180)
+            ? std::chrono::seconds(3600)
             : std::chrono::seconds(30);
         if (!sensors_.empty() && now - discovery_at_ < refresh_period) return;
         discovery_at_ = now;

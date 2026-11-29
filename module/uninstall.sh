@@ -26,4 +26,6 @@ STATE="${COREFLOW_STATE_DIR:-/data/adb/coreflow}"
 rm -f "$STATE/direct-adaptive.wal" "$STATE/coreflowd.pid" "$STATE/status.json" \
   "$STATE/status.json.tmp" "$STATE"/status.json.tmp.*
 rm -f "$STATE"/coreflowd.pid.tmp.* "$STATE"/direct-adaptive.wal.tmp.*
+rm -f /dev/.coreflow/status.json /dev/.coreflow/status.json.tmp.* 2>/dev/null || true
+rmdir /dev/.coreflow 2>/dev/null || true
 exit 0

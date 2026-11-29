@@ -1150,6 +1150,15 @@ bool BaselineStore::has_active_mutations() const {
     return false;
 }
 
+size_t BaselineStore::modified_node_count() const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    size_t count = 0U;
+    for (const auto& [_, snap] : store_) {
+        if (snap.is_modified) ++count;
+    }
+    return count;
+}
+
 bool BaselineStore::verify_and_persist_clear_state() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!recovery_checked_ || identity_unavailable_) return false;
