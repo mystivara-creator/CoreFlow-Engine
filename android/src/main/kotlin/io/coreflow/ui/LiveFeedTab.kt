@@ -65,7 +65,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.text.SimpleDateFormat
@@ -455,8 +454,6 @@ fun LiveFeedTab(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(15.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
-                    onClick = {},
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -653,8 +650,6 @@ fun LiveFeedTab(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(15.dp),
-                        pressFeedbackType = PressFeedbackType.Tilt,
-                        onClick = {},
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -838,8 +833,6 @@ fun LiveFeedTab(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(13.dp),
-                        pressFeedbackType = PressFeedbackType.Tilt,
-                        onClick = {},
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

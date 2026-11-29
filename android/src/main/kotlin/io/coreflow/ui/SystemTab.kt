@@ -255,8 +255,6 @@ fun SystemTab(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
-                    onClick = {},
                 ) {
                     if (selfAuditReport != null) {
                         Text(
@@ -359,8 +357,6 @@ fun SystemTab(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
-                    onClick = {},
                 ) {
                     Text(
                         text = headerText,
@@ -454,7 +450,7 @@ fun SystemTab(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
+                    pressFeedbackType = PressFeedbackType.Sink,
                     onClick = { if (!busy) confirmRollback = !confirmRollback },
                 ) {
                     Text(
@@ -547,8 +543,6 @@ private fun UpdateCenterCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(16.dp),
-        pressFeedbackType = PressFeedbackType.Tilt,
-        onClick = {},
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

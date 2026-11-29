@@ -106,7 +106,7 @@ fun HomeTab(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(16.dp),
-                        pressFeedbackType = PressFeedbackType.Tilt,
+                        pressFeedbackType = PressFeedbackType.Sink,
                         onClick = onRefresh,
                     ) {
                         Text(
@@ -151,7 +151,7 @@ fun HomeTab(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(14.dp),
-                        pressFeedbackType = PressFeedbackType.Tilt,
+                        pressFeedbackType = PressFeedbackType.Sink,
                         onClick = onOpenUpdateCenter,
                     ) {
                         Row(
@@ -226,8 +226,6 @@ fun HomeTab(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.defaultColors(color = heroBgColor),
                     insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
-                    onClick = {},
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
                         // Subtle HyperOS Watermark Emblem (KernelSU style)
@@ -450,7 +448,7 @@ fun HomeTab(
                         color = if (dark) Color(0xFF101722) else MiuixTheme.colorScheme.surfaceContainer,
                     ),
                     insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
+                    pressFeedbackType = PressFeedbackType.Sink,
                     onClick = { onOpenDialogue(null) },
                 ) {
                     Row(
@@ -569,7 +567,7 @@ fun HomeTab(
                             RoundedCornerShape(16.dp),
                         ),
                     insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
+                    pressFeedbackType = PressFeedbackType.Sink,
                     onClick = {
                         onOpenDialogue(
                             if (strings.isIndonesian) "Status suhu & beban sekarang?" else "Current thermal & load status?",
@@ -702,8 +700,6 @@ fun HomeTab(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.Tilt,
-                    onClick = {},
                 ) {
                     Row(
                         modifier = Modifier
@@ -817,8 +813,6 @@ private fun LiveSparklineCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         insideMargin = PaddingValues(14.dp),
-        pressFeedbackType = PressFeedbackType.Tilt,
-        onClick = {},
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

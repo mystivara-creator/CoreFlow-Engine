@@ -267,7 +267,7 @@ fun AppsTab(
                                 },
                             ),
                         insideMargin = PaddingValues(13.dp),
-                        pressFeedbackType = PressFeedbackType.Tilt,
+                        pressFeedbackType = PressFeedbackType.Sink,
                         onClick = {
                             expandedPackage = if (isExpanded) null else app.packageName
                         },
