@@ -1,6 +1,7 @@
 package io.coreflow.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -609,14 +611,47 @@ private fun UpdateCenterCard(
             it.isNotBlank() && report.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE
         }
         if (changelog != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = changelog,
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-            )
+            var expandedInline by remember(changelog) { mutableStateOf(false) }
+            Spacer(Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (strings.isIndonesian) "Catatan Perubahan" else "What's New",
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (expandedInline) {
+                            if (strings.isIndonesian) "Ringkas" else "Show less"
+                        } else {
+                            if (strings.isIndonesian) "Lihat semua" else "Expand all"
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF0D84FF),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { expandedInline = !expandedInline }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                CoreFlowChangelogMarkdown(
+                    markdown = changelog,
+                    maxItems = if (expandedInline) Int.MAX_VALUE else 3,
+                )
+            }
         }
 
         val errMsg = report?.errorMessage?.takeIf {

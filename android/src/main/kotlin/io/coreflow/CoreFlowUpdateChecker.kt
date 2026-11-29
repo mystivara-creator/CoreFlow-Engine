@@ -93,6 +93,7 @@ object CoreFlowUpdateChecker {
         val changelogSummary: String,
         val checkedAtMs: Long,
         val errorMessage: String? = null,
+        val publishedAt: String = "",
     )
 
     fun isTrustedUrl(raw: String?): Boolean {
@@ -213,11 +214,12 @@ object CoreFlowUpdateChecker {
         }
 
         val summary = body.lineSequence()
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("#") }
-            .take(4)
+            .map { it.trimEnd() }
+            .dropWhile { it.isBlank() }
+            .filterNot { it.trim().startsWith(">") && it.contains("P1 feature-accountability") }
             .joinToString("\n")
-            .take(360)
+            .trim()
+            .take(4096)
 
         return PublishedReleaseInfo(
             tagName = tagName,
@@ -367,6 +369,7 @@ object CoreFlowUpdateChecker {
                     releasePageUrl = manifest.releasePageUrl ?: DEFAULT_RELEASE_PAGE,
                     changelogSummary = published?.changelogSummary.orEmpty(),
                     checkedAtMs = nowMs,
+                    publishedAt = published?.publishedAt.orEmpty(),
                 )
             }
         }
@@ -416,6 +419,7 @@ object CoreFlowUpdateChecker {
                 releasePageUrl = published.releasePageUrl,
                 changelogSummary = published.changelogSummary,
                 checkedAtMs = nowMs,
+                publishedAt = published.publishedAt,
             )
         }
 
