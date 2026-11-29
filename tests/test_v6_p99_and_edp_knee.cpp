@@ -210,6 +210,31 @@ void test_p99_anti_false_boost_static_ltpo_and_non_ltpo_fail_closed() {
         fs::remove_all(tmp, ec);
     }
 
+    // Part C: Demand-Gated LTPO / Slow-Scroll Idle Guard (PARROTPRO v6.1.2 field regression)
+    //         38.9 fps on 60 Hz panel at light render_load_ratio=0.14 + rq=0.02ms is content-driven
+    //         (coasting scroll / reading), NOT starvation -> jank_ratio stays neutral (-1.0).
+    //         Same 38.9 fps at heavy render_load_ratio=0.55 -> genuine jank detected (> 0.30).
+    {
+        const fs::path tmp = make_temp_dir("p99_ltpo_demand_gate");
+        const fs::path sys = tmp / "sys";
+        const fs::path proc = tmp / "proc";
+        const fs::path sde_fps = sys / "class/drm/card0/sde-crtc-0/measured_fps";
+        write_text(sde_fps, "fps: 38.9 duration: 1000.0 frame_count: 39\n");
+
+        FramePacingSensor sensor;
+        sensor.discover(sys.string(), proc.string());
+        assert(sensor.verified());
+
+        const auto s_light = sensor.sample(60U, 2000ULL, true, nullptr, false, 0.02, 0.14);
+        assert(s_light.available && s_light.jank_ratio < 0.0 && !s_light.p99_available);
+
+        const auto s_heavy = sensor.sample(60U, 3000ULL, true, nullptr, false, 0.50, 0.55);
+        assert(s_heavy.available && s_heavy.jank_ratio >= 0.30);
+
+        std::error_code ec;
+        fs::remove_all(tmp, ec);
+    }
+
     std::cout << "[PASS] Anti-false-boost on static screen / LTPO idle and strict fail-closed non-LTPO\n";
 }
 

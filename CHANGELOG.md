@@ -2,6 +2,12 @@
 
 # CFAE System Framework Release History
 
+## v6.1.3 — LTPO Demand-Gated Jank Guard, Hysteretic Stutter Confirmation & HyperOS Updater Polish
+- **Demand-Gated LTPO / Slow-Scroll Jank Guard:** Upgraded `FramePacingSensor::sample()` so content-driven / variable-refresh FPS dips during light render load (`< 22%` render load and `< 2 ms` runqueue delay) remain neutral instead of triggering false `FrameJankRescue` boosts or inflating `AppDnaStore` `uclampBias` to `1.18`.
+- **Hysteretic Stutter Confirmation & Fail-Closed `SafetyHold` (from `Autonomous-Engine`):** Adopted 2-tick consecutive stutter confirmation (`kStutterEnterTicks = 2`) before emitting `FrameJankRescue` journal episodes, and hardened `marker_exists()` so unexpected `lstat` errors other than `ENOENT`/`ENOTDIR` fail closed into a safety hold.
+- **IME Keyboard Hygiene & Automatic Legacy `AppDNA` Pruning:** Filtered IME keyboards (Gboard, SwiftKey, etc.) and transient system utilities from `AppDNA` / `AppPreloader` learning, and added `AppDnaStore::prune_if()` on daemon startup to automatically purge legacy background/launcher/IME entries from `app_dna.map` with zero manual user cleanup.
+- **Companion App UX Polish (`v6.1.3`):** Includes the native Xiaomi / HyperOS System Updater modal with formatted scrollable & expandable Markdown changelog and removes 3D card tilt wobble during scrolling across all tabs.
+
 ## v6.1.2 — Android 15 Foreground Resolver, Dynamic Multi-CRTC p99 & Zero-Wear Hardening
 - **Canonical AOSP `top-app` + Android 15 Leaf Resolution:** Fixed `HardwareProbe` to prefer canonical `top-app/cgroup.procs` over the generic process-count heuristic (preventing `background` cgroup hijacking), added a bounded Android 15 `uid_*/pid_*/cgroup.procs` leaf scan, and upgraded the `/proc` fallback with an `O(1)` sticky PID cache + 1000 ms throttle and expanded HyperOS/Android background service hygiene for clean `AppDNA` learning.
 - **Zero-Wear RAM Telemetry & Adaptive Screen-Off Sleep:** Relocated live `status.json` snapshots to RAM `tmpfs` (`/dev/.coreflow/status.json` with automatic `/data/adb/coreflow` fallback) to eliminate continuous UFS/F2FS flash wear, and upgraded the epoll scheduler to disarm the 200 ms foreground timer and slow the thermal loop to `10s` cool / `4s` charging-or-warm during `SCREEN_OFF` (cutting idle wakeups by ~98% with `< 50 ms` instant wake-up).

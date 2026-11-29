@@ -261,6 +261,17 @@ int main() {
         AppDnaStore reloaded_lru;
         reloaded_lru.initialize(state.string());
         assert(reloaded_lru.learned_count() == AppDnaStore::kMaxEntries);
+
+        // prune_if removes legacy background/IME entries without touching real apps
+        reloaded_lru.record_launch("com.google.android.inputmethod.latin", 90000ULL);
+        const size_t pruned = reloaded_lru.prune_if([](std::string_view pkg) noexcept -> bool {
+            return pkg.find("inputmethod") != std::string_view::npos;
+        });
+        assert(pruned == 1U);
+        assert(reloaded_lru.flush_if_dirty());
+        AppDnaStore reloaded_pruned;
+        reloaded_pruned.initialize(state.string());
+        assert(reloaded_pruned.uclamp_bias_for("com.google.android.inputmethod.latin") == 1.0);
     }
 
     // 4. BootCalmSanctuary: 3-phase kernel quiescence gate, Screen-On Gate, Touch Soft Bypass & alpha(t) ramp

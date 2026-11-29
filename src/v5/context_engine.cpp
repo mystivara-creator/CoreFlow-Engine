@@ -298,7 +298,9 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
         starts_with("com.google.android.syncadapters.") ||
         starts_with("com.qualcomm.") ||
         starts_with("com.qti.") ||
-        starts_with("com.mediatek.")) {
+        starts_with("com.mediatek.") ||
+        starts_with("com.preff.kb.") ||
+        lower.find("inputmethod") != std::string::npos) {
         return true;
     }
     return lower == "com.xiaomi.xmsf" ||
@@ -311,6 +313,7 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.xiaomi.barrage" ||
            lower == "com.xiaomi.simactivate.service" ||
            lower == "com.xiaomi.aiasst.service" ||
+           lower == "com.xiaomi.discover" ||
            lower == "com.miui.daemon" ||
            lower == "com.miui.analytics" ||
            lower == "com.miui.powerkeeper" ||
@@ -327,7 +330,12 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.miui.aod" ||
            lower == "com.miui.mishare.connectivity" ||
            lower == "com.miui.thirdappassistant" ||
+           lower == "com.miui.android.fashiongallery" ||
+           lower == "com.miui.screenshot" ||
+           lower == "com.miui.screenrecorder" ||
+           lower == "com.miui.global.packageinstaller" ||
            lower == "com.mi.appfinder" ||
+           lower == "com.milink.runtime" ||
            lower == "com.xiaomi.glgm" ||
            lower == "com.xiaomi.mirror" ||
            lower == "com.android.externalstorage" ||
@@ -338,6 +346,7 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.android.ims" ||
            lower == "com.android.ons" ||
            lower == "com.android.stk" ||
+           lower == "com.android.rkpdapp" ||
            lower == "com.android.server.telecom" ||
            lower == "com.android.cellbroadcastreceiver" ||
            lower == "com.android.dynsystem" ||
@@ -365,6 +374,11 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.google.android.tts" ||
            lower == "com.google.android.cellbroadcastreceiver" ||
            lower == "com.google.android.permissioncontroller" ||
+           lower == "com.google.android.packageinstaller" ||
+           lower == "com.google.android.apps.wellbeing" ||
+           lower == "com.touchtype.swiftkey" ||
+           lower == "com.baidu.input" ||
+           lower == "com.emoji.keyboard" ||
            lower == "com.facebook.services" ||
            lower == "com.facebook.appmanager" ||
            lower == "com.facebook.system";

@@ -62,6 +62,10 @@ public:
     // Loads existing DNA table (CFDNA2 or backward-compatible CFDNA1) from <state_dir>/app_dna.map.
     void initialize(const std::string& state_dir) noexcept;
 
+    // Removes entries matching predicate (e.g., legacy background services, launchers, or IMEs)
+    // and marks the table dirty for automatic zero-wear cleanup on next ScreenOff/shutdown.
+    size_t prune_if(bool (*predicate)(std::string_view) noexcept) noexcept;
+
     // Records a foreground app launch event with optional Bayesian engine-signature prior.
     void record_launch(const std::string& package_name,
                        uint64_t now_ms,

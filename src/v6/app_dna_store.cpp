@@ -110,6 +110,23 @@ void AppDnaStore::initialize(const std::string& state_dir) noexcept {
     }
 }
 
+size_t AppDnaStore::prune_if(bool (*predicate)(std::string_view) noexcept) noexcept {
+    if (predicate == nullptr) return 0U;
+    size_t removed = 0U;
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        if (predicate(it->first)) {
+            it = entries_.erase(it);
+            ++removed;
+        } else {
+            ++it;
+        }
+    }
+    if (removed > 0U) {
+        dirty_ = true;
+    }
+    return removed;
+}
+
 void AppDnaStore::evict_lru_if_needed() noexcept {
     while (entries_.size() >= kMaxEntries) {
         auto victim = entries_.begin();
