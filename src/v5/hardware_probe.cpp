@@ -553,7 +553,10 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 folded.find("gpubw") != std::string::npos ||
                 folded.find("memlat") != std::string::npos ||
                 folded.find("dram") != std::string::npos ||
-                folded.find("l3-cpu") != std::string::npos;
+                folded.find("l3-cpu") != std::string::npos ||
+                folded.find("bwmon") != std::string::npos ||
+                folded.find("bus_dcvs") != std::string::npos ||
+                folded.find("bus-dcvs") != std::string::npos;
             if (!is_mem_bus) continue;
             // Exclude thermal/voltage/clock/debug devfreq nodes defensively
             if (folded.find("thermal") != std::string::npos ||
@@ -839,22 +842,44 @@ HardwareTopology HardwareProbe::discover() const noexcept {
     // 8. Cgroup v2 topology (dynamic via MountTopologyResolver, never hardcoded vendor paths)
     {
         MountTopologyResolver resolver(procfs_root_);
-        if (const auto fg = resolver.resolve_foreground_uclamp_group()) {
-            topo.cgroups.top_app_dir = fg->absolute_path;
-            const fs::path procs = fs::path(fg->absolute_path) / "cgroup.procs";
-            if (is_regular_readable(procs)) topo.cgroups.top_app_procs_path = procs.string();
+        const auto cg_mounts = resolver.discover_cgroup_mounts();
+        // Prefer canonical AOSP `top-app/cgroup.procs` first (preferring a mount that also exposes
+        // `cpu.uclamp.max` so cpuctl/cgroup2 top-app wins consistently). The generic resolver's
+        // "most app processes" heuristic frequently lands on `background` on real Android devices.
+        fs::path fallback_top_app_dir;
+        for (const auto& m : cg_mounts) {
+            const fs::path dir = fs::path(m.mount_point) / "top-app";
+            if (!is_regular_readable(dir / "cgroup.procs")) continue;
+            if (is_regular_readable(dir / "cpu.uclamp.max") || is_regular_writable(dir / "cpu.uclamp.max")) {
+                topo.cgroups.top_app_dir = dir.string();
+                topo.cgroups.top_app_procs_path = (dir / "cgroup.procs").string();
+                break;
+            }
+            if (fallback_top_app_dir.empty()) fallback_top_app_dir = dir;
+        }
+        if (topo.cgroups.top_app_procs_path.empty() && !fallback_top_app_dir.empty()) {
+            topo.cgroups.top_app_dir = fallback_top_app_dir.string();
+            topo.cgroups.top_app_procs_path = (fallback_top_app_dir / "cgroup.procs").string();
         }
         if (topo.cgroups.top_app_procs_path.empty()) {
-            for (const auto& m : resolver.discover_cgroup_mounts()) {
-                for (const char* sub : {"top-app", "foreground"}) {
-                    const fs::path dir = fs::path(m.mount_point) / sub;
-                    if (is_regular_readable(dir / "cgroup.procs")) {
-                        topo.cgroups.top_app_dir = dir.string();
-                        topo.cgroups.top_app_procs_path = (dir / "cgroup.procs").string();
-                        break;
-                    }
+            if (const auto fg = resolver.resolve_foreground_uclamp_group()) {
+                const std::string leaf_name = fs::path(fg->absolute_path).filename().string();
+                const fs::path procs = fs::path(fg->absolute_path) / "cgroup.procs";
+                if (leaf_name != "background" && leaf_name != "system-background" &&
+                    is_regular_readable(procs)) {
+                    topo.cgroups.top_app_dir = fg->absolute_path;
+                    topo.cgroups.top_app_procs_path = procs.string();
                 }
-                if (!topo.cgroups.top_app_procs_path.empty()) break;
+            }
+        }
+        if (topo.cgroups.top_app_procs_path.empty()) {
+            for (const auto& m : cg_mounts) {
+                const fs::path dir = fs::path(m.mount_point) / "foreground";
+                if (is_regular_readable(dir / "cgroup.procs")) {
+                    topo.cgroups.top_app_dir = dir.string();
+                    topo.cgroups.top_app_procs_path = (dir / "cgroup.procs").string();
+                    break;
+                }
             }
         }
         bool uclamp_format_detected = false;
@@ -868,11 +893,8 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 uclamp_format_detected = true;
             }
         };
-        // The generic resolver above picks the cpu group with the MOST verified app processes,
-        // which on real Android is frequently `background` (dozens of cached apps) rather than
-        // the visible `top-app` group. A power cap must only ever target the AOSP-canonical
-        // `top-app` group, otherwise we would throttle cached apps while believing we paced the
-        // foreground (and fight the background/foreground owners over the same node).
+        // A power cap must only ever target the AOSP-canonical `top-app` group, otherwise we would
+        // throttle cached apps while believing we paced the foreground (and fight other owners).
         if (!topo.cgroups.top_app_dir.empty() &&
             fs::path(topo.cgroups.top_app_dir).filename() == "top-app") {
             const fs::path ta_max = fs::path(topo.cgroups.top_app_dir) / "cpu.uclamp.max";
@@ -881,7 +903,7 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 detect_uclamp_format(ta_max);
             }
         }
-        for (const auto& m : resolver.discover_cgroup_mounts()) {
+        for (const auto& m : cg_mounts) {
             const fs::path root(m.mount_point);
             if (topo.cgroups.top_app_uclamp_max_path.empty()) {
                 const fs::path ta_max = root / "top-app" / "cpu.uclamp.max";

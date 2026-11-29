@@ -293,6 +293,9 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
         return true;
     }
     if (starts_with("com.android.providers.") ||
+        starts_with("android.process.") ||
+        starts_with("com.google.android.gms.") ||
+        starts_with("com.google.android.syncadapters.") ||
         starts_with("com.qualcomm.") ||
         starts_with("com.qti.") ||
         starts_with("com.mediatek.")) {
@@ -323,6 +326,8 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.miui.miwallpaper" ||
            lower == "com.miui.aod" ||
            lower == "com.miui.mishare.connectivity" ||
+           lower == "com.miui.thirdappassistant" ||
+           lower == "com.mi.appfinder" ||
            lower == "com.xiaomi.glgm" ||
            lower == "com.xiaomi.mirror" ||
            lower == "com.android.externalstorage" ||
@@ -354,7 +359,15 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.google.android.adservices.api" ||
            lower == "com.google.android.as" ||
            lower == "com.google.android.as.oss" ||
-           lower == "com.google.android.modulemetadata";
+           lower == "com.google.android.modulemetadata" ||
+           lower == "com.google.ar.core" ||
+           lower == "com.google.android.partnersetup" ||
+           lower == "com.google.android.tts" ||
+           lower == "com.google.android.cellbroadcastreceiver" ||
+           lower == "com.google.android.permissioncontroller" ||
+           lower == "com.facebook.services" ||
+           lower == "com.facebook.appmanager" ||
+           lower == "com.facebook.system";
 }
 
 ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcept {
@@ -603,18 +616,86 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         }
     }
 
-    // Android 15 / HyperOS 4 cgroup v2 fallback: when apps live in per-UID leaf cgroups
-    // (uid_10xxx/pid_xxxx) and top-app/cgroup.procs is empty or misses the active UI process,
-    // perform a bounded scan of /proc for oom_score_adj == 0 user apps owning a RenderThread.
+    // Android 15 / cgroup v2 per-UID leaf hierarchy scan (<top_app_dir>/uid_*/[pid_*/]cgroup.procs):
+    // Bounded to <= 32 UID directories and <= 64 PID leaf directories so it stays microseconds fast
+    // and avoids scanning hundreds of /proc entries when apps live in per-UID leaf cgroups.
+    if (best_pid <= 0 && !top_app_procs_path.empty()) {
+        const fs::path top_app_dir = fs::path(top_app_procs_path).parent_path();
+        std::error_code uec;
+        size_t scanned_uids = 0U;
+        size_t scanned_leaves = 0U;
+        for (fs::directory_iterator uit(top_app_dir, fs::directory_options::skip_permission_denied, uec), uend;
+             !uec && uit != uend && scanned_uids < 32U && scanned_leaves < 64U; uit.increment(uec)) {
+            const std::string uname = uit->path().filename().string();
+            if (uname.rfind("uid_", 0) != 0) continue;
+            ++scanned_uids;
+            const auto scan_leaf_procs = [&](const fs::path& leaf_procs) {
+                const std::string leaf_content = read_small_file(leaf_procs, 4096U);
+                if (leaf_content.empty()) return;
+                std::istringstream lss(leaf_content);
+                std::string lline;
+                while (std::getline(lss, lline)) {
+                    int32_t pid = 0;
+                    if (parse_i32(lline, pid)) consider_pid(pid, false);
+                }
+            };
+            scan_leaf_procs(uit->path() / "cgroup.procs");
+            std::error_code pec;
+            for (fs::directory_iterator pit(uit->path(), fs::directory_options::skip_permission_denied, pec), pend;
+                 !pec && pit != pend && scanned_leaves < 64U; pit.increment(pec)) {
+                const std::string pname = pit->path().filename().string();
+                if (pname.rfind("pid_", 0) != 0) continue;
+                ++scanned_leaves;
+                scan_leaf_procs(pit->path() / "cgroup.procs");
+            }
+        }
+    }
+
+    // Android 15 / HyperOS 4 /proc fallback: when apps live outside top-app/cgroup.procs and leaf
+    // scan found no active UI process, validate the cached foreground PID in O(1) first and rate-limit
+    // full /proc scans to <= 1 Hz (or immediately if the cached foreground PID lost oom_score_adj == 0).
+    const uint64_t now = (now_ms_override > 0U) ? now_ms_override : steady_now_ms();
     if (best_pid <= 0 && (content.empty() || procfs_root_ == "/proc")) {
-        std::error_code pec;
-        size_t scanned_procs = 0U;
-        for (fs::directory_iterator pit(procfs_root_, fs::directory_options::skip_permission_denied, pec), pend;
-             !pec && pit != pend && scanned_procs < 768U; pit.increment(pec)) {
-            int32_t pid = 0;
-            if (!parse_i32(pit->path().filename().string(), pid)) continue;
-            ++scanned_procs;
-            consider_pid(pid, true);
+        bool sticky_valid = false;
+        bool cached_lost_fg = false;
+        if (cached_fg_pid_ > 0 && !cached_fg_pkg_.empty() && cached_fg_has_render_thread_) {
+            const fs::path pdir = fs::path(procfs_root_) / std::to_string(cached_fg_pid_);
+            const auto adj = read_oom_score_adj(pdir);
+            if (adj.has_value() && *adj == 0) {
+                const auto cmd = read_cmdline_parsed(pdir);
+                if (cmd.name == cached_fg_pkg_) {
+                    sticky_valid = true;
+                } else {
+                    cached_lost_fg = true;
+                }
+            } else {
+                cached_lost_fg = true;
+            }
+        }
+        const bool fallback_throttled =
+            (last_proc_fallback_ms_ > 0U) &&
+            (now >= last_proc_fallback_ms_) &&
+            (now - last_proc_fallback_ms_ < 1000ULL);
+        if (fallback_throttled && sticky_valid) {
+            best_pid = cached_fg_pid_;
+            best_pkg = cached_fg_pkg_;
+            best_rank = 6;
+        } else if (!fallback_throttled || cached_lost_fg) {
+            last_proc_fallback_ms_ = now;
+            std::error_code pec;
+            size_t scanned_procs = 0U;
+            for (fs::directory_iterator pit(procfs_root_, fs::directory_options::skip_permission_denied, pec), pend;
+                 !pec && pit != pend && scanned_procs < 768U; pit.increment(pec)) {
+                int32_t pid = 0;
+                if (!parse_i32(pit->path().filename().string(), pid)) continue;
+                ++scanned_procs;
+                consider_pid(pid, true);
+            }
+            if (best_pid <= 0) {
+                cached_fg_pid_ = 0;
+                cached_fg_pkg_.clear();
+                cached_fg_has_render_thread_ = false;
+            }
         }
     }
 
@@ -624,7 +705,6 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
     result.is_camera_app = is_camera_package(result.package_name);
     result.has_render_thread = (best_rank == 6);
 
-    const uint64_t now = (now_ms_override > 0U) ? now_ms_override : steady_now_ms();
     if (best_pid == cached_fg_pid_ && now >= cached_fg_tids_ms_ &&
         now - cached_fg_tids_ms_ < 3000ULL && !cached_fg_tids_.empty()) {
         result.critical_tids = cached_fg_tids_;
@@ -632,7 +712,10 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         result.has_game_thread = cached_fg_has_game_thread_;
         result.has_media_thread = cached_fg_has_media_thread_;
         result.engine_class = cached_fg_engine_class_;
-        result.has_render_thread = result.has_render_thread || (cached_fg_tids_.size() > 1U);
+        result.has_render_thread = result.has_render_thread || cached_fg_has_render_thread_ ||
+                                   (cached_fg_tids_.size() > 1U);
+        cached_fg_pkg_ = result.package_name;
+        cached_fg_has_render_thread_ = result.has_render_thread;
         return result;
     }
 
@@ -693,6 +776,8 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         : AppEngineClass::StandardUi;
 
     cached_fg_pid_ = best_pid;
+    cached_fg_pkg_ = result.package_name;
+    cached_fg_has_render_thread_ = result.has_render_thread;
     cached_fg_tids_ms_ = now;
     cached_fg_tids_ = result.critical_tids;
     cached_fg_helper_tids_ = result.helper_tids;

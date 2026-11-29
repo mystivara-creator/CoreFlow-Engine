@@ -84,6 +84,8 @@ public:
 
     /// Query if any system node currently differs from factory baseline
     [[nodiscard]] bool has_active_mutations() const;
+    /// Zero-allocation count of nodes currently modified relative to factory baseline
+    [[nodiscard]] size_t modified_node_count() const noexcept;
 
     /// Verify no node remains modified and atomically persist an empty journal.
     /// Used before recovering detached controller leases.

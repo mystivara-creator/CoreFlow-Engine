@@ -138,6 +138,9 @@ private:
     std::vector<int32_t> cached_cam_tids_;
 
     mutable int32_t cached_fg_pid_{0};
+    mutable std::string cached_fg_pkg_;
+    mutable bool cached_fg_has_render_thread_{false};
+    mutable uint64_t last_proc_fallback_ms_{0};
     mutable uint64_t cached_fg_tids_ms_{0};
     mutable std::vector<int32_t> cached_fg_tids_;
     mutable std::vector<int32_t> cached_fg_helper_tids_;

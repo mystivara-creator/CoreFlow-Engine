@@ -299,6 +299,28 @@ int main() {
         assert(no_volt_sample.available);
         assert(!no_volt_sample.fast_charging);
         assert(no_volt_sample.current_ma >= 14.5 && no_volt_sample.current_ma <= 15.5);
+
+        // 7. Xiaomi/Qualcomm HyperOS sibling USB power_supply bypass node (power_supply/usb/input_suspend)
+        const auto usb_bp_sys = root / "v6_usb_bypass_sys";
+        const auto usb_bp_bat = usb_bp_sys / "class/power_supply/battery";
+        const auto usb_bp_usb = usb_bp_sys / "class/power_supply/usb";
+        put(usb_bp_bat / "type", "Battery");
+        put(usb_bp_bat / "temp", "345");
+        put(usb_bp_bat / "status", "Charging");
+        put(usb_bp_bat / "capacity", "65");
+        put(usb_bp_usb / "type", "USB");
+        put(usb_bp_usb / "input_suspend", "0");
+
+        coreflow::HardwareLongevityManager mgr5(coord2, usb_bp_sys.string(), (root / "proc").string());
+        mgr5.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(mgr5.is_bypass_supported());
+        assert(mgr5.apply_power_control(true, false, false, 0));
+        assert(mgr5.is_bypass_active());
+        assert(get(usb_bp_usb / "input_suspend") == "1");
+        assert(mgr5.apply_power_control(false, false, false, 0));
+        assert(!mgr5.is_bypass_active());
+        assert(get(usb_bp_usb / "input_suspend") == "0");
+        assert(coord2.active_leases().empty());
     }
 
     fs::remove_all(root);

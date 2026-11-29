@@ -181,6 +181,9 @@ int main() {
         }
         HardwareProbe cg_probe(cg_sys.string(), cg_proc.string());
         const HardwareTopology cg_topo = cg_probe.discover();
+        assert(fs::path(cg_topo.cgroups.top_app_dir).filename() == "top-app");
+        assert(fs::path(cg_topo.cgroups.top_app_procs_path).parent_path().filename() ==
+               "top-app");
         assert(fs::path(cg_topo.cgroups.top_app_uclamp_max_path).parent_path().filename() ==
                "top-app");
         assert(fs::path(cg_topo.cgroups.foreground_uclamp_max_path).parent_path().filename() ==

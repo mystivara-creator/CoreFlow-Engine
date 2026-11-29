@@ -61,6 +61,7 @@
 #include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/timerfd.h>
+#include <sys/vfs.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -77,6 +78,7 @@ using namespace coreflow::v5;
 namespace {
 
 constexpr char kStateDir[] = "/data/adb/coreflow";
+constexpr char kRamStatusDir[] = "/dev/.coreflow";
 constexpr char kPidPath[] = "/data/adb/coreflow/coreflowd.pid";
 constexpr char kVersion[] = "6.1.2";
 
@@ -313,6 +315,20 @@ size_t count_journal_entries(const std::string& state_dir = kStateDir) {
     return count;
 }
 
+std::string resolve_live_status_dir(const std::string& state_dir) noexcept {
+    if (state_dir != kStateDir) return state_dir;
+    struct statfs sfs{};
+    constexpr unsigned long kTmpfsMagic = 0x01021994UL;
+    if (::statfs("/dev", &sfs) != 0 ||
+        static_cast<unsigned long>(sfs.f_type) != kTmpfsMagic) {
+        return state_dir;
+    }
+    if (!ensure_secure_state_dir(kRamStatusDir)) {
+        return state_dir;
+    }
+    return kRamStatusDir;
+}
+
 bool write_status_snapshot(std::string_view payload, const std::string& state_dir = kStateDir) noexcept {
     if (payload.empty() || payload.size() > 512U * 1024U || !ensure_secure_state_dir(state_dir.c_str())) {
         return false;
@@ -416,9 +432,8 @@ void load_preloader_state(engine::AppPreloader& preloader,
     }
 }
 
-bool read_live_status_snapshot_str(pid_t expected_pid, std::string& out_payload) {
-    if (expected_pid <= 0) return false;
-    UniqueFd fd(::open("/data/adb/coreflow/status.json", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
+bool read_status_snapshot_from_path(const char* path, pid_t expected_pid, std::string& out_payload) {
+    UniqueFd fd(::open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
     if (!fd.valid()) return false;
     struct stat st{};
     if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 512 * 1024) {
@@ -440,6 +455,14 @@ bool read_live_status_snapshot_str(pid_t expected_pid, std::string& out_payload)
     }
     out_payload = std::move(payload);
     return true;
+}
+
+bool read_live_status_snapshot_str(pid_t expected_pid, std::string& out_payload) {
+    if (expected_pid <= 0) return false;
+    if (read_status_snapshot_from_path("/dev/.coreflow/status.json", expected_pid, out_payload)) {
+        return true;
+    }
+    return read_status_snapshot_from_path("/data/adb/coreflow/status.json", expected_pid, out_payload);
 }
 
 bool print_live_status_snapshot(pid_t expected_pid) {
@@ -2309,13 +2332,62 @@ int main(int argc, char* argv[]) {
         return oem_map.active_contended_paths(now_ms);
     };
 
+    const std::string live_status_dir = resolve_live_status_dir(state_dir);
+    int fg_timer_fd = -1;
     int thermal_timer_fd = -1;
+    bool timers_in_screen_off = false;
+    uint32_t active_thermal_interval_ms = 0U;
+    uint64_t last_status_write_ms = 0U;
+    ContextMode prev_published_mode = live_status.ctx.mode;
+    bool prev_published_guard = live_status.thermal_guard;
+    bool prev_published_emergency = live_status.thermal_emergency;
+    bool prev_published_bypass = false;
+
+    const auto update_timer_cadence = [&](bool is_screen_off, bool charging_or_warm,
+                                          bool fire_fg_now, bool fire_thermal_now) {
+        if (sim_mode) return;
+        const uint32_t base_ms = std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u);
+        const uint32_t target_thermal_ms = is_screen_off
+            ? std::max(base_ms, charging_or_warm ? 4000u : 10000u)
+            : base_ms;
+        if (!fire_fg_now && !fire_thermal_now &&
+            is_screen_off == timers_in_screen_off &&
+            target_thermal_ms == active_thermal_interval_ms) {
+            return;
+        }
+        timers_in_screen_off = is_screen_off;
+        active_thermal_interval_ms = target_thermal_ms;
+        if (fg_timer_fd >= 0) {
+            itimerspec fts{};
+            if (!is_screen_off) {
+                fts.it_interval.tv_sec = 0;
+                fts.it_interval.tv_nsec = 200'000'000L;
+                fts.it_value.tv_sec = 0;
+                fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : 200'000'000L;
+            }
+            (void)::timerfd_settime(fg_timer_fd, 0, &fts, nullptr);
+        }
+        if (thermal_timer_fd >= 0) {
+            itimerspec tts{};
+            tts.it_interval.tv_sec = target_thermal_ms / 1000u;
+            tts.it_interval.tv_nsec = (target_thermal_ms % 1000u) * 1'000'000L;
+            if (fire_thermal_now) {
+                tts.it_value.tv_sec = 0;
+                tts.it_value.tv_nsec = 50'000'000L;
+            } else {
+                tts.it_value = tts.it_interval;
+            }
+            (void)::timerfd_settime(thermal_timer_fd, 0, &tts, nullptr);
+        }
+    };
 
     const auto handle_touch = [&](uint64_t now_ms) {
         if (config.inspection_mode || live_status.thermal_emergency) return;
         if (last_screen_off) {
             last_screen_off = probe.is_screen_off(topo);
             if (last_screen_off) return;
+            // Instant wake-up: re-arm 200 ms foreground timer and base thermal timer within 50 ms.
+            update_timer_cadence(false, false, true, true);
         }
         const uint64_t ctx_clock_override = sim_mode ? now_ms : 0ULL;
         feedforward_freeze_until_ms = std::max<uint64_t>(feedforward_freeze_until_ms, now_ms + uint64_t{700});
@@ -2395,14 +2467,13 @@ int main(int argc, char* argv[]) {
         live_status.ctx.effective_profile = context_engine.profile();
         live_status.autonomous_regime = compute_autonomous_regime(live_status);
         if (!sim_mode) {
-            const uint32_t ms = std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u);
-            itimerspec ts{};
-            ts.it_interval.tv_sec = ms / 1000;
-            ts.it_interval.tv_nsec = (ms % 1000) * 1000000L;
+            active_thermal_interval_ms = 0U;
             // Fire the first post-reload actuation tick promptly (50 ms) so new settings apply immediately.
-            ts.it_value.tv_sec = 0;
-            ts.it_value.tv_nsec = 50'000'000L;
-            if (thermal_timer_fd >= 0) (void)::timerfd_settime(thermal_timer_fd, 0, &ts, nullptr);
+            update_timer_cadence(
+                last_screen_off,
+                live_status.battery.charging || live_status.thermal_guard,
+                !last_screen_off,
+                true);
             emit_log(false, std::string("[CoreFlow] Configuration reloaded (mode=autonomous, paused=") +
                      (config.inspection_mode ? "yes" : "no") + ").");
         }
@@ -2414,7 +2485,7 @@ int main(int argc, char* argv[]) {
             "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
         live_status.episodes = decision_journal.recent(16U);
         if (!sim_mode) {
-            (void)write_status_snapshot(build_status_json(live_status), state_dir);
+            (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
         }
     };
 
@@ -2460,6 +2531,7 @@ int main(int argc, char* argv[]) {
             pid_initialized = true;
         }
 
+        const bool prev_screen_off = last_screen_off;
         const bool screen_off = probe.is_screen_off(topo);
         last_screen_off = screen_off;
         if (!screen_off && (last_refresh_check_ms == 0U || now_ms >= last_refresh_check_ms + 5000ULL)) {
@@ -2470,7 +2542,7 @@ int main(int argc, char* argv[]) {
             }
         }
         const double cpu_util = cpu_sampler.sample();
-        const auto gpu_busy = probe.read_gpu_busy_pct(topo);
+        const auto gpu_busy = screen_off ? std::optional<double>{} : probe.read_gpu_busy_pct(topo);
         const auto cpu_psi = probe.read_psi_avg10("cpu");
         const auto mem_psi = probe.read_psi_avg10("memory");
         const auto io_psi = probe.read_psi_avg10("io");
@@ -2522,9 +2594,11 @@ int main(int argc, char* argv[]) {
         live_status.io_psi = io_psi;
         live_status.memory = last_mem_snap;
         live_status.cluster_cur_khz.clear();
-        live_status.cluster_cur_khz.reserve(topo.cpu_clusters.size());
-        for (const auto& c : topo.cpu_clusters) {
-            live_status.cluster_cur_khz.push_back(probe.read_cluster_cur_freq_khz(c).value_or(0U));
+        if (!screen_off) {
+            live_status.cluster_cur_khz.reserve(topo.cpu_clusters.size());
+            for (const auto& c : topo.cpu_clusters) {
+                live_status.cluster_cur_khz.push_back(probe.read_cluster_cur_freq_khz(c).value_or(0U));
+            }
         }
 
         if (std::isfinite(soc_temp) && soc_temp > 0.0f) {
@@ -2547,8 +2621,10 @@ int main(int argc, char* argv[]) {
         live_status.thermal_chassis_fused = chassis_fuser.fused_active();
         live_status.thermal_battery_coarse_1c = chassis_fuser.battery_coarse_1c();
 
-        const auto record_history_and_publish = [&]() {
-            live_status.battery = longevity.sample_battery_telemetry();
+        const auto record_history_and_publish = [&](bool refresh_battery) {
+            if (refresh_battery) {
+                live_status.battery = longevity.sample_battery_telemetry();
+            }
             live_status.low_battery_eco = compute_low_battery_eco(live_status.battery);
             live_status.autonomous_regime = compute_autonomous_regime(live_status);
             live_status.app_dna_entries = app_dna.snapshot_entries();
@@ -2577,10 +2653,7 @@ int main(int argc, char* argv[]) {
                     "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
             prev_contended_count = live_status.contended_paths.size();
-            size_t active_nodes = 0U;
-            for (const auto& entry : baseline.get_audit_trail()) {
-                if (entry.is_modified) ++active_nodes;
-            }
+            const size_t active_nodes = baseline.modified_node_count();
             live_status.baseline_nodes = active_nodes;
             live_status.recovery_pending = active_nodes > 0U;
             live_status.locked_nodes = baseline.locked_node_count();
@@ -2659,8 +2732,32 @@ int main(int argc, char* argv[]) {
                     power_ok ? live_status.battery.power_mw / 1000.0 : -1.0,
                     kChassisTargetCelsius);
             }
+            // Adaptive Screen-Off Sleep: disarm 200ms foreground timer and slow control cadence
+            // during ScreenOff (10s cool / 4s charging-or-warm), restoring immediately on wake.
+            const bool charging_or_warm =
+                live_status.battery.charging || live_status.thermal_guard || live_status.thermal_emergency ||
+                (std::isfinite(soc_temp) && soc_temp >= 45.0f) ||
+                (std::isfinite(batt_temp) && batt_temp >= 39.0f);
+            update_timer_cadence(screen_off, charging_or_warm, prev_screen_off && !screen_off, false);
             if (!sim_mode) {
-                (void)write_status_snapshot(build_status_json(live_status), state_dir);
+                const bool now_bypass = longevity.is_bypass_active();
+                const bool status_urgent =
+                    !screen_off ||
+                    live_status.ctx.mode != prev_published_mode ||
+                    live_status.thermal_guard != prev_published_guard ||
+                    live_status.thermal_emergency != prev_published_emergency ||
+                    now_bypass != prev_published_bypass ||
+                    last_status_write_ms == 0U ||
+                    now_ms < last_status_write_ms ||
+                    (now_ms - last_status_write_ms >= 15'000ULL);
+                if (status_urgent) {
+                    last_status_write_ms = now_ms;
+                    prev_published_mode = live_status.ctx.mode;
+                    prev_published_guard = live_status.thermal_guard;
+                    prev_published_emergency = live_status.thermal_emergency;
+                    prev_published_bypass = now_bypass;
+                    (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
+                }
             }
         };
 
@@ -2688,7 +2785,7 @@ int main(int argc, char* argv[]) {
                     emit_log(true, "[CoreFlow][Safety] Extreme thermal threshold reached; rolled back to OEM baseline.");
                 }
             }
-            record_history_and_publish();
+            record_history_and_publish(true);
             return;
         }
         live_status.thermal_emergency = false;
@@ -2713,30 +2810,36 @@ int main(int argc, char* argv[]) {
         live_status.session.prev_thermal_guard = thermal_guard;
         live_status.thermal_guard = thermal_guard;
 
-        // 10s Hybrid CFW2/ONNX + Online RLS thermal & jank-risk lookahead
-        const double charging_mw = live_status.battery.charging
-            ? std::clamp(live_status.battery.power_mw, 0.0, 25000.0)
-            : 0.0;
-        const auto ai = neural.infer_and_learn({
-            .thermal_pressure = std::clamp(thermal.pressure, 0.0, 130.0),
-            .cpu_psi = std::clamp(cpu_psi.value_or(0.0), 0.0, 100.0),
-            .memory_psi = std::clamp(mem_psi.value_or(0.0), 0.0, 100.0),
-            .io_psi = std::clamp(io_psi.value_or(0.0), 0.0, 100.0),
-            .cpu_psi_valid = cpu_psi.has_value(),
-            .memory_psi_valid = mem_psi.has_value(),
-            .io_psi_valid = io_psi.has_value(),
-            .current_scale = live_status.capacity_scale,
-            .elapsed_seconds = elapsed,
-            .gpu_busy_pct = std::clamp(gpu_busy.value_or(0.0), 0.0, 100.0),
-            .render_pressure = std::clamp(live_status.render_pressure, 0.0, 1.0),
-            .jank_ratio = live_status.jank_ratio >= 0.0 ? std::clamp(live_status.jank_ratio, 0.0, 1.0) : 0.0,
-            .charging_power_mw = charging_mw,
-        });
-        live_status.ai_predicted_10s = ai.valid ? ai.predicted_pressure_10s : 0.0;
-        live_status.ai_confidence = ai.valid ? ai.confidence : 0.0;
-        live_status.ai_jank_risk = ai.valid ? ai.jank_risk : 0.0;
-        live_status.ai_workload_class = ai.valid ? std::string(ai.workload_class) : "balanced";
-        live_status.ai_backend = ai.valid ? std::string(ai.backend) : "embedded-rls-mlp";
+        // 10s Hybrid CFW2/ONNX + Online RLS thermal & jank-risk lookahead (paused during ScreenOff)
+        NeuralPrediction ai{};
+        if (!screen_off) {
+            const double charging_mw = live_status.battery.charging
+                ? std::clamp(live_status.battery.power_mw, 0.0, 25000.0)
+                : 0.0;
+            ai = neural.infer_and_learn({
+                .thermal_pressure = std::clamp(thermal.pressure, 0.0, 130.0),
+                .cpu_psi = std::clamp(cpu_psi.value_or(0.0), 0.0, 100.0),
+                .memory_psi = std::clamp(mem_psi.value_or(0.0), 0.0, 100.0),
+                .io_psi = std::clamp(io_psi.value_or(0.0), 0.0, 100.0),
+                .cpu_psi_valid = cpu_psi.has_value(),
+                .memory_psi_valid = mem_psi.has_value(),
+                .io_psi_valid = io_psi.has_value(),
+                .current_scale = live_status.capacity_scale,
+                .elapsed_seconds = elapsed,
+                .gpu_busy_pct = std::clamp(gpu_busy.value_or(0.0), 0.0, 100.0),
+                .render_pressure = std::clamp(live_status.render_pressure, 0.0, 1.0),
+                .jank_ratio = live_status.jank_ratio >= 0.0 ? std::clamp(live_status.jank_ratio, 0.0, 1.0) : 0.0,
+                .charging_power_mw = charging_mw,
+            });
+            live_status.ai_predicted_10s = ai.valid ? ai.predicted_pressure_10s : 0.0;
+            live_status.ai_confidence = ai.valid ? ai.confidence : 0.0;
+            live_status.ai_jank_risk = ai.valid ? ai.jank_risk : 0.0;
+            live_status.ai_workload_class = ai.valid ? std::string(ai.workload_class) : "balanced";
+            live_status.ai_backend = ai.valid ? std::string(ai.backend) : "embedded-rls-mlp";
+        } else {
+            live_status.ai_jank_risk = 0.0;
+            live_status.ai_workload_class = "idle";
+        }
 
         double eff_pressure = std::clamp(thermal.pressure, 0.0, 130.0);
         if (ai.valid && ai.confidence >= 0.55 && ai.predicted_pressure_10s > eff_pressure) {
@@ -2947,22 +3050,27 @@ int main(int argc, char* argv[]) {
                                  !ContextEngine::is_system_launcher_package(last_fg.package_name);
         const bool touch_active_now = (now_ms <= feedforward_freeze_until_ms) ||
                                       (live_status.ctx.touch_hold_remaining_ms > 0U);
-        boot_dec = boot_calm.evaluate({
-            .kernel_uptime_sec = v6::BootCalmSanctuary::read_kernel_uptime_sec(procfs_root),
-            .now_ms = now_ms,
-            .screen_off = screen_off,
-            .thermal_guard = effective_thermal_guard,
-            .cpu_util_pct = cpu_util,
-            .io_psi_pct = io_psi.value_or(0.0),
-            .soc_temp_c = static_cast<double>(soc_temp),
-            .thermal_velocity_cpm = live_status.thermal_velocity_cpm,
-            .touch_active = touch_active_now,
-            .real_foreground_app = real_fg_app,
-        });
-        live_status.boot_settle_active = boot_dec.boot_settle_active;
-        live_status.boot_settle_duration_sec = boot_dec.settle_duration_sec;
-        live_status.boot_settle_exit_reason = boot_dec.exit_reason;
-        live_status.boot_ramp_progress = boot_dec.ramp_alpha;
+        if (boot_dec.boot_settle_active || boot_dec.needs_late_baseline_snapshot ||
+            boot_dec.ramp_alpha < 0.999 || !boot_dec.allow_storage_and_symbiotic) {
+            boot_dec = boot_calm.evaluate({
+                .kernel_uptime_sec = boot_dec.boot_settle_active
+                    ? v6::BootCalmSanctuary::read_kernel_uptime_sec(procfs_root)
+                    : -1.0,
+                .now_ms = now_ms,
+                .screen_off = screen_off,
+                .thermal_guard = effective_thermal_guard,
+                .cpu_util_pct = cpu_util,
+                .io_psi_pct = io_psi.value_or(0.0),
+                .soc_temp_c = static_cast<double>(soc_temp),
+                .thermal_velocity_cpm = live_status.thermal_velocity_cpm,
+                .touch_active = touch_active_now,
+                .real_foreground_app = real_fg_app,
+            });
+            live_status.boot_settle_active = boot_dec.boot_settle_active;
+            live_status.boot_settle_duration_sec = boot_dec.settle_duration_sec;
+            live_status.boot_settle_exit_reason = boot_dec.exit_reason;
+            live_status.boot_ramp_progress = boot_dec.ramp_alpha;
+        }
 
         if (boot_dec.needs_late_baseline_snapshot) {
             // Phase 3 Entry (Screen-ON): Re-discover & capture true post-boot OEM baselines AFTER
@@ -3050,8 +3158,12 @@ int main(int argc, char* argv[]) {
         live_status.ctx = context_engine.evaluate(sig);
         live_status.autonomous_regime = compute_autonomous_regime(live_status);
         const bool fg_is_launcher = ContextEngine::is_system_launcher_package(last_fg.package_name);
-        if (boot_dec.allow_learning && !fg_is_launcher && live_status.ctx.newly_launched_app &&
-            (last_fg.has_render_thread || last_fg.has_game_thread)) {
+        const bool fg_learnable =
+            !last_fg.package_name.empty() &&
+            !fg_is_launcher &&
+            (last_fg.has_render_thread || last_fg.has_game_thread) &&
+            !ContextEngine::is_background_system_service(last_fg.package_name);
+        if (boot_dec.allow_learning && fg_learnable && live_status.ctx.newly_launched_app) {
             ++live_status.session.launch_bursts;
             if (config.enable_predictive_preload) {
                 record_preloader_launch(last_fg.package_name);
@@ -3115,7 +3227,7 @@ int main(int argc, char* argv[]) {
                     "Fixed-Hz non-LTPO display clock detected; quarantined unverified VBlank/fps source to prevent false 0% jank trims",
                     "fail_closed", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
-            if (!last_fg.package_name.empty()) {
+            if (fg_learnable) {
                 if (active_workload && boot_dec.allow_learning) {
                     v6::ContextLearningSample ctx_sample{};
                     ctx_sample.jank_ratio = live_status.jank_ratio;
@@ -3327,7 +3439,8 @@ int main(int argc, char* argv[]) {
             }
             if (khz_cnt > 0U) mean_khz /= static_cast<double>(khz_cnt);
 
-            const auto batt_causal = longevity.sample_battery_telemetry();
+            live_status.battery = longevity.sample_battery_telemetry();
+            const auto& batt_causal = live_status.battery;
             if (cap_weight_sum > 0.0 && !screen_off && !boot_dec.boot_settle_active &&
                 batt_causal.available && !batt_causal.charging &&
                 std::isfinite(batt_causal.power_mw) && batt_causal.power_mw >= 150.0) {
@@ -3425,7 +3538,7 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
-        record_history_and_publish();
+        record_history_and_publish(false);
     };
 
 #ifdef COREFLOW_ENABLE_TEST_HOOKS
@@ -3541,7 +3654,7 @@ int main(int argc, char* argv[]) {
                                     live_status.total_tamper_events = coordinator.total_tamper_events();
                                     live_status.tamper_events = coordinator.recent_tamper_events(12U);
                                     live_status.episodes = decision_journal.recent(16U);
-                                    (void)write_status_snapshot(build_status_json(live_status), state_dir);
+                                    (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
                                 }
                             }
                         }
@@ -3556,8 +3669,8 @@ int main(int argc, char* argv[]) {
             return 1;
         }
 
-        // Fast path 2 (200 ms while screen ON): Rapid foreground app change & launch burst trigger
-        (void)reactor.create_timerfd(std::chrono::milliseconds(200), [&](uint32_t) {
+        // Fast path 2 (200 ms while screen ON; disarmed while ScreenOff): Rapid foreground app change & launch burst trigger
+        fg_timer_fd = reactor.create_timerfd(std::chrono::milliseconds(200), [&](uint32_t) {
             if (last_screen_off || config.inspection_mode || live_status.thermal_emergency) return;
             const auto fg = context_engine.resolve_foreground_app(topo.cgroups.top_app_procs_path);
             const bool changed = fg.pid != last_fg.pid || fg.package_name != last_fg.package_name;
@@ -3590,8 +3703,12 @@ int main(int argc, char* argv[]) {
             live_status.ctx = context_engine.evaluate(sig);
             live_status.autonomous_regime = compute_autonomous_regime(live_status);
             const bool is_launcher = ContextEngine::is_system_launcher_package(fg.package_name);
-            if (boot_dec.allow_learning && !is_launcher && live_status.ctx.newly_launched_app &&
-                (fg.has_render_thread || fg.has_game_thread)) {
+            const bool fg_learnable =
+                !fg.package_name.empty() &&
+                !is_launcher &&
+                (fg.has_render_thread || fg.has_game_thread) &&
+                !ContextEngine::is_background_system_service(fg.package_name);
+            if (boot_dec.allow_learning && fg_learnable && live_status.ctx.newly_launched_app) {
                 ++live_status.session.launch_bursts;
                 if (config.enable_predictive_preload) {
                     record_preloader_launch(fg.package_name);
@@ -3608,7 +3725,7 @@ int main(int argc, char* argv[]) {
                     "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
             if (changed) {
-                live_status.active_app_bias = app_dna.uclamp_bias_for(fg.package_name);
+                live_status.active_app_bias = fg_learnable ? app_dna.uclamp_bias_for(fg.package_name) : 1.0;
             }
             if (changed || live_status.ctx.mode != prev_mode) {
                 if (boot_dec.allow_uclamp) {
@@ -3658,7 +3775,7 @@ int main(int argc, char* argv[]) {
             }
         });
 
-        // Main control path (default 1000 ms)
+        // Main control path (default 1000 ms; adaptive 4s/10s during ScreenOff)
         const auto interval = std::chrono::milliseconds(std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u));
         thermal_timer_fd = reactor.create_timerfd(interval, [&](uint32_t) {
             if (safety_halt_requested()) {
@@ -3671,8 +3788,10 @@ int main(int argc, char* argv[]) {
             last_thermal_tick = now_tp;
             run_control_tick(steady_now_ms(), elapsed);
         });
+        active_thermal_interval_ms = static_cast<uint32_t>(interval.count());
+        update_timer_cadence(last_screen_off, live_status.battery.charging, false, false);
 
-        (void)write_status_snapshot(build_status_json(live_status), state_dir);
+        (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
         emit_log(false, "[CFAE] CoreFlow Engine v6.1.2 Unified Autonomous Daemon started (mode=autonomous" +
                  std::string(", storage=") + HardwareProbe::storage_type_name(topo.primary_storage) +
                  ", hz=" + std::to_string(topo.refresh_hz) +
@@ -3683,6 +3802,7 @@ int main(int argc, char* argv[]) {
                  ", oemYielded=" + std::to_string(oem_map.yielded_count()) +
                  ", perThreadUclamp=" + (thread_scheduler.stats().supported ? "yes" : "no") +
                  ", bypassSupported=" + (longevity.is_bypass_supported() ? "yes" : "no") +
+                 ", ramStatus=" + (live_status_dir != state_dir ? "yes" : "no") +
                  ", aiBackend=" + live_status.ai_backend + ").");
 
         reactor.run();
@@ -3706,10 +3826,7 @@ int main(int argc, char* argv[]) {
     live_status.locked_nodes = baseline.locked_node_count();
 #ifdef COREFLOW_ENABLE_TEST_HOOKS
     if (sim_mode) {
-        size_t active_mutations = 0U;
-        for (const auto& entry : baseline.get_audit_trail()) {
-            if (entry.is_modified) ++active_mutations;
-        }
+        const size_t active_mutations = baseline.modified_node_count();
         const size_t j_entries = count_journal_entries(state_dir);
         const bool j_clear = journal_clear(state_dir);
         const uint32_t rem_tids = thread_scheduler.stats().active_boosted_tids;
@@ -3724,6 +3841,10 @@ int main(int argc, char* argv[]) {
     }
 #endif
     (void)write_status_snapshot(build_status_json(live_status), state_dir);
+    if (live_status_dir != state_dir) {
+        const std::string ram_status_path = live_status_dir + "/status.json";
+        (void)::unlink(ram_status_path.c_str());
+    }
     clear_pid(pid_lock);
     emit_log(false, "[CFAE] CoreFlow Engine v6.1.2 Unified Autonomous Daemon stopped; OEM baseline restored.");
     return 0;
