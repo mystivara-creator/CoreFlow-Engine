@@ -548,9 +548,10 @@ bool SemanticKnobEngine::write_knob(
             }
             // Slow-cadence persistent OEM daemon detection (e.g. HyperOS 4 perfd/joyose rewriting
             // WALT boost/colocation every 4-15s, just outside the 5s fast circuit-breaker window):
-            // after 6 cumulative rewrites on the same node, roll back cleanly and yield to
+            // after 4 cumulative rewrites on the same node, roll back cleanly and yield to
             // OemCollaborationMap to guarantee 0 perpetual write-wars.
-            if (coordinator_->node_tamper_count(knob.path) >= 6U) {
+            if (coordinator_->breaker_trip_count(knob.path) == 0U &&
+                coordinator_->node_tamper_count(knob.path) >= 4U) {
                 (void)baseline_.rollback(knob.path);
                 oem_map_.record_contention(knob.path, live, now_ms);
                 last_written_.erase(knob.path);
