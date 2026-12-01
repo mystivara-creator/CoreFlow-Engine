@@ -1,4 +1,4 @@
-# CFAE System Framework / CoreFlow Engine v6.1.3 Security Model
+# CFAE System Framework / CoreFlow Engine v6.1.4 Security Model
 
 CoreFlow Engine (`coreflowd`, C++23 + Rust) is a privileged Android 13+ (API 33+) daemon. It operates strictly on allowlisted, verified kernel interfaces.
 

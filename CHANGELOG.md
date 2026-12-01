@@ -2,6 +2,10 @@
 
 # CFAE System Framework Release History
 
+## v6.1.4 — iOS-Style Zero-Refresh Theme Transition & Faster Android 17 / HyperOS 4 OEM Co-op
+- **iOS-Style Smooth Dark/Light Theme Crossfade (Companion App):** Added in-place `uiMode` configuration handling (`android:configChanges`) and a `360 ms` GPU-accelerated snapshot crossfade (`CubicBezierEasing`) in `MainActivity` with synchronized status/navigation bar contrast — switching Dark ↔ Light mode from HyperOS Control Center or Settings is now silky smooth with zero Activity refresh, zero scroll reset, and zero splash replay.
+- **Faster Slow-Cadence OEM Auto-Yield (`SemanticKnobEngine`):** Tightened cumulative slow-cadence OEM rewrite detection from `6` → `4` rewrites so HyperOS 4 / Android 17 `perfd` WALT writes (`sched_min_task_util_for_boost` / `colocation`) hand over cleanly to `OemCollaborationMap` with minimal reclaim noise while keeping the fast `3x/5s` Sovereign Tamper Guard intact.
+
 ## v6.1.3 — LTPO Demand-Gated Jank Guard, Hysteretic Stutter Confirmation & HyperOS Updater Polish
 - **Demand-Gated LTPO / Slow-Scroll Jank Guard:** Upgraded `FramePacingSensor::sample()` so content-driven / variable-refresh FPS dips during light render load (`< 22%` render load and `< 2 ms` runqueue delay) remain neutral instead of triggering false `FrameJankRescue` boosts or inflating `AppDnaStore` `uclampBias` to `1.18`.
 - **Hysteretic Stutter Confirmation & Fail-Closed `SafetyHold` (from `Autonomous-Engine`):** Adopted 2-tick consecutive stutter confirmation (`kStutterEnterTicks = 2`) before emitting `FrameJankRescue` journal episodes, and hardened `marker_exists()` so unexpected `lstat` errors other than `ENOENT`/`ENOTDIR` fail closed into a safety hold.
