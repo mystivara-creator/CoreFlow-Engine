@@ -69,6 +69,8 @@ fun AppsTab(
     scrollBehavior: ScrollBehavior,
     onReloadApps: () -> Unit,
     onToggleExcluded: (String, Boolean) -> Unit,
+    graphicsStackState: io.coreflow.GraphicsApiController.GraphicsStackState? = null,
+    onSetAppGraphicsDriver: (String, io.coreflow.GraphicsApiController.AppGraphicsMode) -> Unit = { _, _ -> },
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Games (Auto), 2 = Stock OEM (Excluded)
@@ -427,6 +429,67 @@ fun AppsTab(
                                             "Bypass CoreFlow completely while this app is in foreground"
                                         },
                                     )
+                                }
+
+                                if (graphicsStackState != null) {
+                                    val activeMode = io.coreflow.GraphicsApiController.getAppGraphicsMode(
+                                        app.packageName,
+                                        graphicsStackState,
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = if (strings.isIndonesian) {
+                                            "API Grafis Per-Aplikasi (ANGLE / Driver GPU)"
+                                        } else {
+                                            "Per-App Graphics API (ANGLE / GPU Driver)"
+                                        },
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                    Spacer(Modifier.height(5.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        io.coreflow.GraphicsApiController.AppGraphicsMode.entries.forEach { mode ->
+                                            val selected = activeMode == mode
+                                            val supported = when (mode) {
+                                                io.coreflow.GraphicsApiController.AppGraphicsMode.ANGLE_VULKAN -> graphicsStackState.angleAvailable
+                                                io.coreflow.GraphicsApiController.AppGraphicsMode.UPDATABLE_DRIVER -> graphicsStackState.updatableDriverSupported
+                                                else -> true
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(
+                                                        when {
+                                                            selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                            !supported -> MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
+                                                            else -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                                        },
+                                                    )
+                                                    .clickable(enabled = supported) {
+                                                        onSetAppGraphicsDriver(app.packageName, mode)
+                                                    }
+                                                    .padding(vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = mode.shortLabel,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = when {
+                                                        selected -> MiuixTheme.colorScheme.primary
+                                                        !supported -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
+                                                        else -> MiuixTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

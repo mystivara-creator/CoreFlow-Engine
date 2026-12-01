@@ -95,6 +95,22 @@ object CoreFlowManager {
         val cgroupV2Available: Boolean = false,
     )
 
+    data class GraphicsTelemetry(
+        val gpuVendor: String = "Unknown",
+        val gpuModel: String = "Unknown",
+        val vulkanAvailable: Boolean = false,
+        val vulkanHal: String = "none",
+        val vulkanDriverPath: String = "",
+        val angleAvailable: Boolean = false,
+        val customDriverDetected: Boolean = false,
+        val customDriverName: String = "",
+        val hwuiRenderer: String = "auto",
+        val renderEngineBackend: String = "auto",
+        val eglDriver: String = "default",
+        val foregroundApi: String = "Auto",
+        val vulkanPipelineBoost: Boolean = false,
+    )
+
     data class MemoryInfo(
         val totalBytes: Long = 0L,
         val availableBytes: Long = 0L,
@@ -396,6 +412,7 @@ object CoreFlowManager {
         val powerConfig: PowerConfig = PowerConfig(),
         val batteryPower: BatteryPower = BatteryPower(),
         val hardware: HardwareInfo = HardwareInfo(),
+        val graphics: GraphicsTelemetry = GraphicsTelemetry(),
         val memory: MemoryInfo = MemoryInfo(),
         val cpuClusters: List<CpuCluster> = emptyList(),
         val thermalZones: List<ThermalZone> = emptyList(),
@@ -452,6 +469,7 @@ object CoreFlowManager {
             val powerCfgJson = json.optJSONObject("powerConfig")
             val battJson = json.optJSONObject("batteryPower")
             val hardwareJson = json.optJSONObject("hardware")
+            val graphicsJson = json.optJSONObject("graphics")
             val memJson = json.optJSONObject("memory")
             val sessionJson = json.optJSONObject("session")
             val appsJson = json.optJSONObject("apps")
@@ -811,6 +829,21 @@ object CoreFlowManager {
                     cpuClusters = hardwareJson?.optInt("cpuClusters", 0) ?: 0,
                     mglruAvailable = hardwareJson?.optBoolean("mglruAvailable", false) ?: false,
                     cgroupV2Available = hardwareJson?.optBoolean("cgroupV2Available", false) ?: false,
+                ),
+                graphics = GraphicsTelemetry(
+                    gpuVendor = graphicsJson?.optString("gpuVendor", "Unknown").orEmpty().ifBlank { "Unknown" },
+                    gpuModel = graphicsJson?.optString("gpuModel", "Unknown").orEmpty().ifBlank { "Unknown" },
+                    vulkanAvailable = graphicsJson?.optBoolean("vulkanAvailable", false) ?: false,
+                    vulkanHal = graphicsJson?.optString("vulkanHal", "none").orEmpty().ifBlank { "none" },
+                    vulkanDriverPath = graphicsJson?.optString("vulkanDriverPath", "").orEmpty(),
+                    angleAvailable = graphicsJson?.optBoolean("angleAvailable", false) ?: false,
+                    customDriverDetected = graphicsJson?.optBoolean("customDriverDetected", false) ?: false,
+                    customDriverName = graphicsJson?.optString("customDriverName", "").orEmpty(),
+                    hwuiRenderer = graphicsJson?.optString("hwuiRenderer", "auto").orEmpty().ifBlank { "auto" },
+                    renderEngineBackend = graphicsJson?.optString("renderEngineBackend", "auto").orEmpty().ifBlank { "auto" },
+                    eglDriver = graphicsJson?.optString("eglDriver", "default").orEmpty().ifBlank { "default" },
+                    foregroundApi = graphicsJson?.optString("foregroundApi", "Auto").orEmpty().ifBlank { "Auto" },
+                    vulkanPipelineBoost = graphicsJson?.optBoolean("vulkanPipelineBoost", false) ?: false,
                 ),
                 memory = MemoryInfo(
                     totalBytes = memJson?.optLong("totalBytes", 0L) ?: 0L,

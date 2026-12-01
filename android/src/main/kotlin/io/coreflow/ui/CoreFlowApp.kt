@@ -132,6 +132,7 @@ fun CoreFlowApp(
     var updateReport by remember { mutableStateOf<CoreFlowUpdateChecker.UpdateCheckReport?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
     var neuralModelInfo by remember { mutableStateOf(CoreFlowManager.InstalledNeuralModelInfo()) }
+    var graphicsStackState by remember { mutableStateOf<io.coreflow.GraphicsApiController.GraphicsStackState?>(null) }
     var startupLoading by remember { mutableStateOf(true) }
     var startupStatusLabel by remember { mutableStateOf("") }
     var showOnboarding by remember { mutableStateOf(!AppPreferences.isOnboardingCompleted(context)) }
@@ -348,13 +349,19 @@ fun CoreFlowApp(
     }
 
     LaunchedEffect(selectedTab) {
-        if (selectedTab == 3 && installedApps.isEmpty() && !appsLoading) {
-            appsLoading = true
-            installedApps = AppCatalog.loadLaunchableApps(context)
-            appsLoading = false
+        if (selectedTab == 3) {
+            if (installedApps.isEmpty() && !appsLoading) {
+                appsLoading = true
+                installedApps = AppCatalog.loadLaunchableApps(context)
+                appsLoading = false
+            }
+            if (graphicsStackState == null) {
+                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+            }
         }
         if (selectedTab == 4) {
             neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+            graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
         }
     }
 
@@ -664,6 +671,17 @@ fun CoreFlowApp(
                                     }
                             }
                         },
+                        graphicsStackState = graphicsStackState,
+                        onSetAppGraphicsDriver = { pkg, mode ->
+                            val current = graphicsStackState ?: return@AppsTab
+                            scope.launch {
+                                busyAction = true
+                                val (_, msg) = io.coreflow.GraphicsApiController.setAppGraphicsDriver(pkg, mode, current)
+                                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+                                snackbarHostState.showSnackbar(msg)
+                                busyAction = false
+                            }
+                        },
                     )
 
                     4 -> SystemTab(
@@ -739,6 +757,57 @@ fun CoreFlowApp(
                                     .onFailure { err ->
                                         snackbarHostState.showSnackbar(err.message ?: "Failed to remove CFW2")
                                     }
+                                busyAction = false
+                            }
+                        },
+                        graphicsStackState = graphicsStackState,
+                        onRefreshGraphicsStack = {
+                            scope.launch {
+                                busyAction = true
+                                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+                                snackbarHostState.showSnackbar(
+                                    if (strings.isIndonesian) "Stack API Grafis diperbarui" else "Graphics API stack refreshed",
+                                )
+                                busyAction = false
+                            }
+                        },
+                        onSetHwuiRenderer = { mode ->
+                            scope.launch {
+                                busyAction = true
+                                val vkAvail = graphicsStackState?.vulkanAvailable
+                                    ?: (status?.graphics?.vulkanAvailable == true)
+                                val (_, msg) = io.coreflow.GraphicsApiController.setRuntimeHwuiRenderer(mode, vkAvail)
+                                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+                                snackbarHostState.showSnackbar(msg)
+                                busyAction = false
+                            }
+                        },
+                        onToggleGlobalAngle = { enabled ->
+                            scope.launch {
+                                busyAction = true
+                                val angleAvail = graphicsStackState?.angleAvailable
+                                    ?: (status?.graphics?.angleAvailable == true)
+                                val (_, msg) = io.coreflow.GraphicsApiController.setGlobalAngleMode(enabled, angleAvail)
+                                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+                                snackbarHostState.showSnackbar(msg)
+                                busyAction = false
+                            }
+                        },
+                        onFlushShaderCache = {
+                            scope.launch {
+                                busyAction = true
+                                val (_, msg) = io.coreflow.GraphicsApiController.flushGpuShaderCaches()
+                                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+                                snackbarHostState.showSnackbar(msg)
+                                busyAction = false
+                            }
+                        },
+                        onResetGraphicsStack = {
+                            scope.launch {
+                                busyAction = true
+                                val (_, msg) = io.coreflow.GraphicsApiController.resetGraphicsStackToStock()
+                                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+                                snackbarHostState.showSnackbar(msg)
                                 busyAction = false
                             }
                         },

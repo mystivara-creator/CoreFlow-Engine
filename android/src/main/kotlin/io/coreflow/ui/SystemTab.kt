@@ -95,6 +95,12 @@ fun SystemTab(
     neuralModelInfo: CoreFlowManager.InstalledNeuralModelInfo = CoreFlowManager.InstalledNeuralModelInfo(),
     onImportCfw2: () -> Unit = {},
     onRemoveCfw2: () -> Unit = {},
+    graphicsStackState: io.coreflow.GraphicsApiController.GraphicsStackState? = null,
+    onRefreshGraphicsStack: () -> Unit = {},
+    onSetHwuiRenderer: (String) -> Unit = {},
+    onToggleGlobalAngle: (Boolean) -> Unit = {},
+    onFlushShaderCache: () -> Unit = {},
+    onResetGraphicsStack: () -> Unit = {},
     onRunSelfAudit: () -> Unit,
     onShareSelfAudit: (String) -> Unit,
     onLoadJournal: () -> Unit,
@@ -139,6 +145,22 @@ fun SystemTab(
                     checking = updateBusy,
                     onCheckNow = onCheckUpdates,
                     onOpenTrustedUrl = onOpenTrustedUrl,
+                )
+            }
+
+            // Graphics API Studio (Vulkan / SkiaVK / ANGLE / Custom GPU Driver / AGSL Shader)
+            item { SmallTitle(text = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio") }
+            item {
+                GraphicsApiStudioCard(
+                    strings = strings,
+                    daemonGraphics = status?.graphics,
+                    stackState = graphicsStackState,
+                    busy = busy,
+                    onRefreshStack = onRefreshGraphicsStack,
+                    onSetHwuiRenderer = onSetHwuiRenderer,
+                    onToggleGlobalAngle = onToggleGlobalAngle,
+                    onFlushShaderCache = onFlushShaderCache,
+                    onResetToStock = onResetGraphicsStack,
                 )
             }
 
