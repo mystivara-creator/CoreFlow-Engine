@@ -198,6 +198,7 @@ bool ContextEngine::is_game_engine_thread_name(std::string_view comm) noexcept {
            comm == "GameThread" ||
            comm == "RHIThread" ||
            comm == "VulkanThread" ||
+           comm == "VkThread" ||
            comm == "RenderThread 0" ||
            comm == "Godot" ||
            comm == "RenderServer" ||
@@ -212,19 +213,24 @@ bool ContextEngine::is_helper_pipeline_thread_name(std::string_view comm) noexce
            comm == "Compositor" ||
            comm == "VizCompositorTh" ||
            comm == "SkiaOutput" ||
+           comm == "skia_vk" ||
+           comm == "angle_worker" ||
+           comm == "GPU completion" ||
            comm == "mali-cmar-backe" ||
+           comm == "kgsl_worker" ||
            comm == "adreno-worker";
 }
 
 bool ContextEngine::is_critical_render_thread_name(std::string_view comm) noexcept {
     if (comm.empty()) return false;
     if (is_game_engine_thread_name(comm)) return true;
-    // Android UI / HWUI / Compositor / Chromium WebView / GLSurfaceView & GPU driver worker threads
+    // Android UI / HWUI / Compositor / Chromium WebView / GLSurfaceView / Vulkan & GPU worker threads
     return comm == "RenderThread" ||
            comm == "surfaceflinger" ||
            comm == "RenderEngine" ||
            comm == "Binder:sf" ||
            comm.rfind("RenderThread", 0) == 0 ||
+           comm.rfind("vkQueue", 0) == 0 ||
            comm.rfind("GLThread", 0) == 0 ||
            is_helper_pipeline_thread_name(comm);
 }
@@ -726,6 +732,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         result.has_game_thread = cached_fg_has_game_thread_;
         result.has_media_thread = cached_fg_has_media_thread_;
         result.engine_class = cached_fg_engine_class_;
+        result.graphics_api = cached_fg_graphics_api_;
         result.has_render_thread = result.has_render_thread || cached_fg_has_render_thread_ ||
                                    (cached_fg_tids_.size() > 1U);
         cached_fg_pkg_ = result.package_name;
@@ -737,6 +744,10 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         result.critical_tids.push_back(best_pid); // Main UI thread always has TID == PID
     }
 
+    bool saw_vulkan_thread = false;
+    bool saw_angle_thread = false;
+    bool saw_skiavk_thread = false;
+
     const fs::path task_dir = fs::path(procfs_root_) / std::to_string(best_pid) / "task";
     std::error_code ec;
     for (fs::directory_iterator it(task_dir, fs::directory_options::skip_permission_denied, ec), end;
@@ -746,6 +757,13 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         if (!parse_i32(it->path().filename().string(), tid) || tid == best_pid) continue;
         std::string comm = read_small_file(it->path() / "comm", 64U);
         while (!comm.empty() && (comm.back() == '\n' || comm.back() == '\r')) comm.pop_back();
+        if (comm == "VulkanThread" || comm == "VkThread" || comm.rfind("vkQueue", 0) == 0) {
+            saw_vulkan_thread = true;
+        } else if (comm == "angle_worker") {
+            saw_angle_thread = true;
+        } else if (comm == "skia_vk") {
+            saw_skiavk_thread = true;
+        }
         if (is_game_engine_thread_name(comm)) {
             result.has_game_thread = true;
         }
@@ -771,20 +789,40 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         }
     }
 
-    // Bounded one-shot runtime engine library signature check (<= 48 KB read, cached per PID)
-    // detects Unreal/Unity/Godot binaries even before dedicated render/RHI threads spin up.
-    if (!result.has_game_thread) {
-        const fs::path maps_path = fs::path(procfs_root_) / std::to_string(best_pid) / "maps";
-        const std::string maps_head = read_small_file(maps_path, 49152U);
-        if (!maps_head.empty() &&
-            (maps_head.find("libUE4.so") != std::string::npos ||
-             maps_head.find("libUnreal.so") != std::string::npos ||
-             maps_head.find("libunity.so") != std::string::npos ||
-             maps_head.find("libil2cpp.so") != std::string::npos ||
-             maps_head.find("libgodot") != std::string::npos)) {
-            result.has_game_thread = true;
-        }
+    // Bounded one-shot runtime engine & graphics API library signature check (<= 48 KB read, cached per PID)
+    // detects Unreal/Unity/Godot binaries and active Vulkan / ANGLE / SkiaVK / OpenGL ES renderers.
+    const fs::path maps_path = fs::path(procfs_root_) / std::to_string(best_pid) / "maps";
+    const std::string maps_head = read_small_file(maps_path, 49152U);
+    if (!result.has_game_thread && !maps_head.empty() &&
+        (maps_head.find("libUE4.so") != std::string::npos ||
+         maps_head.find("libUnreal.so") != std::string::npos ||
+         maps_head.find("libunity.so") != std::string::npos ||
+         maps_head.find("libil2cpp.so") != std::string::npos ||
+         maps_head.find("libgodot") != std::string::npos)) {
+        result.has_game_thread = true;
     }
+
+    if (saw_angle_thread ||
+        (!maps_head.empty() &&
+         (maps_head.find("libEGL_angle.so") != std::string::npos ||
+          maps_head.find("libGLESv2_angle.so") != std::string::npos))) {
+        result.graphics_api = ForegroundGraphicsApi::AngleVulkan;
+    } else if (saw_vulkan_thread ||
+               (!maps_head.empty() &&
+                (maps_head.find("/hw/vulkan.") != std::string::npos ||
+                 maps_head.find("libvulkan.so") != std::string::npos))) {
+        result.graphics_api = (saw_skiavk_thread || (!result.has_game_thread && !saw_vulkan_thread && result.has_render_thread))
+            ? ForegroundGraphicsApi::SkiaVk
+            : ForegroundGraphicsApi::Vulkan;
+    } else if (saw_skiavk_thread) {
+        result.graphics_api = ForegroundGraphicsApi::SkiaVk;
+    } else if (!maps_head.empty() &&
+               (maps_head.find("libGLESv3") != std::string::npos ||
+                maps_head.find("libGLESv2") != std::string::npos ||
+                maps_head.find("libEGL") != std::string::npos)) {
+        result.graphics_api = ForegroundGraphicsApi::OpenGles;
+    }
+
     result.engine_class = result.has_game_thread
         ? AppEngineClass::HeavyGame3D
         : AppEngineClass::StandardUi;
@@ -798,6 +836,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
     cached_fg_has_game_thread_ = result.has_game_thread;
     cached_fg_has_media_thread_ = result.has_media_thread;
     cached_fg_engine_class_ = result.engine_class;
+    cached_fg_graphics_api_ = result.graphics_api;
     return result;
 }
 

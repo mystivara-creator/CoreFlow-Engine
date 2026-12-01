@@ -57,6 +57,7 @@ set(COREFLOW_V5_SOURCES
     src/v6/semantic_knob_engine.cpp
     src/v6/boot_calm_sanctuary.cpp
     src/v6/frame_pacing_sensor.cpp
+    src/v6/graphics_api_probe.cpp
     src/v6/app_dna_store.cpp
     src/v6/schedstat_sensor.cpp
     src/v6/vmstat_thrashing_sensor.cpp
@@ -196,6 +197,13 @@ if(CORE_FLOW_BUILD_TESTS)
         src/v6/vmstat_thrashing_sensor.cpp
     )
     add_test(NAME V6UniversalSensorsTest COMMAND test_v6_universal_sensors)
+
+    add_executable(test_v6_graphics_api_probe
+        tests/test_v6_graphics_api_probe.cpp
+        src/v6/graphics_api_probe.cpp
+        src/v5/context_engine.cpp
+    )
+    add_test(NAME V6GraphicsApiProbeTest COMMAND test_v6_graphics_api_probe)
 
     add_executable(test_v6_p99_and_edp_knee
         tests/test_v6_p99_and_edp_knee.cpp

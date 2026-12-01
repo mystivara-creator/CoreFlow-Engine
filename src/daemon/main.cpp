@@ -34,6 +34,7 @@
 #include "coreflow/v6/decision_journal.hpp"
 #include "coreflow/v6/edp_knee_calibrator.hpp"
 #include "coreflow/v6/frame_pacing_sensor.hpp"
+#include "coreflow/v6/graphics_api_probe.hpp"
 #include "coreflow/v6/oem_collaboration_map.hpp"
 #include "coreflow/v6/schedstat_sensor.hpp"
 #include "coreflow/v6/semantic_knob_engine.hpp"
@@ -783,6 +784,8 @@ struct RuntimeStatusData {
     uint32_t causal_effective_count{0};
     uint32_t causal_bypassed_count{0};
     uint64_t causal_flush_count{0};
+    // Graphics API & Renderer Pipeline Telemetry (Vulkan / ANGLE / SkiaVK / Custom Driver)
+    v6::GraphicsApiSnapshot graphics{};
     // Phase 3: Online Silicon EDP Knee Discovery (`silicon_edp.map`, CFEDP2)
     v6::EdpSnapshot silicon_edp{};
     std::vector<v6::AppDnaEntry> app_dna_entries{};
@@ -1170,6 +1173,21 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"cpuClusters\":" << s.topo.cpu_clusters.size()
         << ",\"mglruAvailable\":" << (!s.topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
         << ",\"cgroupV2Available\":" << (!s.topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
+        << "}"
+        << ",\"graphics\":{"
+        << "\"gpuVendor\":" << json_str(s.graphics.gpu_vendor)
+        << ",\"gpuModel\":" << json_str(s.graphics.gpu_model)
+        << ",\"vulkanAvailable\":" << (s.graphics.vulkan_available ? "true" : "false")
+        << ",\"vulkanHal\":" << json_str(s.graphics.vulkan_hal)
+        << ",\"vulkanDriverPath\":" << json_str(s.graphics.vulkan_driver_path)
+        << ",\"angleAvailable\":" << (s.graphics.angle_available ? "true" : "false")
+        << ",\"customDriverDetected\":" << (s.graphics.custom_driver_detected ? "true" : "false")
+        << ",\"customDriverName\":" << json_str(s.graphics.custom_driver_name)
+        << ",\"hwuiRenderer\":" << json_str(s.graphics.hwui_renderer)
+        << ",\"renderEngineBackend\":" << json_str(s.graphics.render_engine_backend)
+        << ",\"eglDriver\":" << json_str(s.graphics.egl_driver)
+        << ",\"foregroundApi\":" << json_str(v6::GraphicsApiProbe::foreground_api_name(s.graphics.foreground_api))
+        << ",\"vulkanPipelineBoost\":" << (s.graphics.vulkan_pipeline_boost ? "true" : "false")
         << "}"
         << ",\"memory\":{"
         << "\"totalBytes\":" << s.memory.total_bytes
@@ -2004,6 +2022,8 @@ int main(int argc, char* argv[]) {
     semantic_knobs.discover(topo, sysfs_root, procfs_root);
     v6::FramePacingSensor frame_pacing;
     frame_pacing.discover(sysfs_root, procfs_root, topo.vblank_irq_token);
+    v6::GraphicsApiProbe graphics_probe(sysfs_root);
+    graphics_probe.discover(topo.gpu.model);
     bool frame_pacing_quarantine_logged = false;
     v6::SchedstatSensor schedstat_sensor(procfs_root);
     v6::VmstatThrashingSensor vmstat_sensor(procfs_root);
@@ -3419,6 +3439,16 @@ int main(int argc, char* argv[]) {
         live_status.storage_stats = storage_memory.stats();
         live_status.envelope_stats = thermal_envelope.stats();
         live_status.semantic_stats = semantic_knobs.stats();
+        {
+            const bool vk_active =
+                last_fg.graphics_api == ForegroundGraphicsApi::Vulkan ||
+                last_fg.graphics_api == ForegroundGraphicsApi::AngleVulkan ||
+                last_fg.graphics_api == ForegroundGraphicsApi::SkiaVk;
+            live_status.graphics = graphics_probe.sample(
+                now_ms,
+                last_fg.graphics_api,
+                vk_active && live_status.thread_stats.active_boosted_tids > 0U);
+        }
         {
             double mean_khz = 0.0;
             size_t khz_cnt = 0U;

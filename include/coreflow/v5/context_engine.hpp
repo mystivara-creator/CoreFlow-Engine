@@ -35,6 +35,14 @@ enum class AppEngineClass : uint8_t {
     HeavyGame3D = 1,
 };
 
+enum class ForegroundGraphicsApi : uint8_t {
+    Unknown = 0,
+    OpenGles = 1,
+    Vulkan = 2,
+    AngleVulkan = 3,
+    SkiaVk = 4,
+};
+
 struct ForegroundAppInfo {
     int32_t pid{0};
     std::string package_name;
@@ -45,6 +53,7 @@ struct ForegroundAppInfo {
     bool is_camera_app{false};
     bool has_media_thread{false};
     AppEngineClass engine_class{AppEngineClass::StandardUi};
+    ForegroundGraphicsApi graphics_api{ForegroundGraphicsApi::Unknown};
 };
 
 struct ContextSignalInput {
@@ -147,6 +156,7 @@ private:
     mutable bool cached_fg_has_game_thread_{false};
     mutable bool cached_fg_has_media_thread_{false};
     mutable AppEngineClass cached_fg_engine_class_{AppEngineClass::StandardUi};
+    mutable ForegroundGraphicsApi cached_fg_graphics_api_{ForegroundGraphicsApi::Unknown};
 };
 
 } // namespace coreflow::v5
