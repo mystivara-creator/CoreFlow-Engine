@@ -2,6 +2,7 @@ package io.coreflow.ui
 
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,12 +71,12 @@ fun GraphicsApiStudioCard(
         else -> 0
     }
     val hwuiItems = listOf(
-        if (isIndonesian) "Auto (OEM Default)" else "Auto (OEM Default)",
+        if (isIndonesian) "Auto (OEM)" else "Auto (OEM)",
         "SkiaVK (Vulkan)",
-        "SkiaGL (OpenGL ES)",
+        "SkiaGL (GLES)",
     )
 
-    val agslLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "AGSL GPU Active" else "Compose Fallback"
+    val agslLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "AGSL Active" else "GPU Fallback"
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -95,13 +96,16 @@ fun GraphicsApiStudioCard(
                     )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
                                 text = gpuModel,
                                 fontSize = 16.sp,
@@ -123,20 +127,22 @@ fun GraphicsApiStudioCard(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (vkBoost) Color(0xFF10B981).copy(alpha = 0.18f)
-                                    else accentPrimary.copy(alpha = 0.14f),
+                                    else accentPrimary.copy(alpha = 0.16f),
                                 )
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .clickable(enabled = !busy, onClick = onRefreshStack)
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
                         ) {
                             Text(
                                 text = if (vkBoost) "VK Boost · $fgApi" else "Live: $fgApi",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (vkBoost) Color(0xFF10B981) else accentPrimary,
+                                maxLines = 1,
                             )
                         }
                     }
 
-                    // Compact telemetry chips row
+                    // 3 equal-width non-truncating telemetry chips
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -160,13 +166,13 @@ fun GraphicsApiStudioCard(
                 }
             }
 
-            // Runtime HWUI Renderer Selector (Zero-Bootloop, resets on reboot)
+            // Crisp 1-line Runtime HWUI Renderer Selector (Zero-Bootloop, resets on reboot)
             OverlayDropdownPreference(
-                title = if (isIndonesian) "Renderer HWUI (Runtime Aman)" else "HWUI Renderer (Safe Runtime)",
+                title = if (isIndonesian) "Renderer HWUI" else "HWUI Renderer",
                 summary = if (isIndonesian) {
-                    "Aktif untuk aplikasi baru, otomatis kembali normal saat reboot (bebas bootloop)"
+                    "Runtime aman · Otomatis reset saat reboot"
                 } else {
-                    "Applies to new app launches, auto-resets on reboot (zero bootloop risk)"
+                    "Safe runtime-only · Auto-resets on reboot"
                 },
                 items = hwuiItems,
                 selectedIndex = hwuiIndex,
@@ -181,30 +187,38 @@ fun GraphicsApiStudioCard(
                 },
             )
 
-            // Global ANGLE (OpenGL ES over Vulkan) Toggle
+            // Crisp 1-line Global ANGLE (OpenGL ES over Vulkan) Toggle
             SwitchPreference(
-                title = if (isIndonesian) "Global ANGLE (OpenGL ES → Vulkan)" else "Global ANGLE (OpenGL ES → Vulkan)",
+                title = if (isIndonesian) "ANGLE Global" else "Global ANGLE",
                 summary = if (!angleAvailable) {
-                    if (isIndonesian) "Driver ANGLE tidak tersedia pada ROM ini (diblokir otomatis)"
-                    else "ANGLE driver not installed on this ROM (fail-closed)"
+                    if (isIndonesian) "Driver ANGLE tidak tersedia di ROM ini"
+                    else "ANGLE driver not installed on this ROM"
                 } else if (stackState?.angleGlobalEnabled == true) {
-                    if (isIndonesian) "Aktif global · Atur pengecualian per-aplikasi di tab Aplikasi"
-                    else "Active globally · Configure per-app overrides in Apps tab"
+                    if (isIndonesian) "OpenGL ES → Vulkan aktif · Kelola per-app di tab Aplikasi"
+                    else "OpenGL ES → Vulkan active · Manage per-app in Apps tab"
                 } else {
-                    if (isIndonesian) "Nonaktif global · Bisa diaktifkan khusus per-game di tab Aplikasi"
-                    else "Global off · Enable selectively per-game in Apps tab"
+                    if (isIndonesian) "OpenGL ES → Vulkan · Atau aktifkan per-game di tab Aplikasi"
+                    else "OpenGL ES → Vulkan · Or enable per-game in Apps tab"
                 },
                 checked = stackState?.angleGlobalEnabled == true,
                 enabled = !busy && angleAvailable,
                 onCheckedChange = onToggleGlobalAngle,
             )
 
-            // Custom GPU / Updatable Driver Inspector Block
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(0.5.dp)
+                    .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.25f)),
+            )
+
+            // Custom GPU / Updatable Driver Inspector + Balanced 2-Button Action Row
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -212,7 +226,7 @@ fun GraphicsApiStudioCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (isIndonesian) "Driver GPU / Vulkan Aktif" else "Active GPU / Vulkan Driver",
+                        text = if (isIndonesian) "Driver GPU / Vulkan" else "GPU / Vulkan Driver",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface,
@@ -223,46 +237,66 @@ fun GraphicsApiStudioCard(
                         fontFamily = FontFamily.Monospace,
                         color = if (stackState?.customDriverDetected == true) Color(0xFF10B981)
                         else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 val perAppCount = (stackState?.anglePerAppMap?.size ?: 0) +
                     (stackState?.updatableDriverOptInApps?.size ?: 0)
-                Text(
-                    text = if (isIndonesian) {
-                        "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Override per-app aktif: $perAppCount aplikasi (kelola di tab Aplikasi)"
-                    } else {
-                        "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Active per-app rules: $perAppCount apps (manage in Apps tab)"
-                    },
-                    fontSize = 11.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Action Row: Refresh, Flush Shader Cache, Reset Stock
+                val perAppLabel = if (isIndonesian) {
+                    "$perAppCount aplikasi"
+                } else {
+                    if (perAppCount == 1) "1 app" else "$perAppCount apps"
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (isIndonesian) {
+                            "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Per-app: $perAppLabel"
+                        } else {
+                            "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Per-app: $perAppLabel"
+                        },
+                        fontSize = 11.5.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (isIndonesian) "Probe Ulang" else "Re-probe",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !busy, onClick = onRefreshStack)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                // Symmetrical, single-line, equal-height 2-button footer
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     TextButton(
-                        text = if (isIndonesian) "Probe" else "Probe",
-                        onClick = onRefreshStack,
-                        enabled = !busy,
-                        modifier = Modifier.weight(0.9f),
-                    )
-                    TextButton(
-                        text = if (isIndonesian) "Bersihkan Shader" else "Flush Shaders",
+                        text = if (isIndonesian) "Hapus Shader" else "Flush Cache",
                         onClick = onFlushShaderCache,
                         enabled = !busy,
-                        modifier = Modifier.weight(1.3f),
+                        modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         text = if (isIndonesian) "Reset Stock" else "Reset Stock",
                         onClick = onResetToStock,
                         enabled = !busy,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1.1f),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -280,10 +314,10 @@ private fun GraphicsMiniChip(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (highlight) MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-                else MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                if (highlight) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
+                else MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
             )
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
