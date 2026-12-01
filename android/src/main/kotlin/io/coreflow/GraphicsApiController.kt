@@ -170,7 +170,7 @@ object GraphicsApiController {
             val cacheText = when {
                 cacheKb >= 1024L -> String.format(java.util.Locale.US, "%.1f MB", cacheKb / 1024.0)
                 cacheKb > 0L -> "$cacheKb KB"
-                else -> "Clean (0 KB)"
+                else -> "0 KB"
             }
 
             GraphicsStackState(
