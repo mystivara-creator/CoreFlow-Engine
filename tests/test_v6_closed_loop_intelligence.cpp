@@ -417,6 +417,27 @@ int main() {
         zw2.initialize(zw_state.string());
         assert(zw2.uclamp_bias_for("com.legacy.app") < 0.90);
         assert(zw2.efficiency_weight_for("com.legacy.app") < 0.98);
+
+        // Universal App DNA Probation Gate: transient popup (< 15 samples) stays RAM-only (zero disk wear!)
+        for (uint64_t i = 0; i < 6; ++i) {
+            zw2.observe_context("com.transient.popup", tiny_sample, 20000ULL + i * 1000ULL);
+        }
+        assert(!zw2.has_significant_drift());
+        assert(zw2.flush_if_significant());
+        assert(zw2.flush_count() == 0U);
+        // Once a real app crosses kMinSamplesForCommit (15 samples), it commits cleanly on next flush.
+        for (uint64_t i = 0; i < AppDnaStore::kMinSamplesForCommit; ++i) {
+            zw2.observe_context("com.real.engaged.app", tiny_sample, 30000ULL + i * 1000ULL);
+        }
+        assert(zw2.has_significant_drift());
+        assert(zw2.flush_if_significant());
+        assert(zw2.flush_count() == 1U);
+        // Reload: com.real.engaged.app is persisted, while 6-sample com.transient.popup was NOT written!
+        AppDnaStore zw3;
+        zw3.initialize(zw_state.string());
+        assert(zw3.learned_count() == 2U); // com.legacy.app + com.real.engaged.app
+        // prune_below_samples removes legacy low-sample entries cleanly
+        assert(zw3.prune_below_samples(15U) == 0U); // com.legacy.app had 19 samples, com.real.engaged.app had 15
     }
 
     fs::remove_all(root);

@@ -122,6 +122,13 @@ public:
     [[nodiscard]] static bool is_background_system_service(std::string_view pkg) noexcept;
     [[nodiscard]] static bool is_system_launcher_package(std::string_view pkg) noexcept;
 
+    // Universal zero-subprocess IME auto-discovery from AOSP settings_secure.xml
+    // (extracts package name from default_input_method="pkg/class" on any OEM/ROM).
+    [[nodiscard]] static std::string discover_active_ime_package(
+        std::string_view settings_secure_xml_path = "/data/system/users/0/settings_secure.xml") noexcept;
+    void set_active_ime_package(std::string pkg) noexcept;
+    [[nodiscard]] const std::string& active_ime_package() const noexcept { return active_ime_pkg_; }
+
 private:
     std::string procfs_root_;
     PerformanceProfile profile_{PerformanceProfile::Balanced};
@@ -129,6 +136,7 @@ private:
     std::unordered_set<std::string> excluded_apps_;
     std::unordered_set<std::string> smoothness_apps_;
     std::unordered_set<std::string> battery_apps_;
+    std::string active_ime_pkg_;
 
     uint64_t last_touch_ms_{0};
     uint64_t launch_burst_until_ms_{0};

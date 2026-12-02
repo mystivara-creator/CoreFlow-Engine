@@ -54,6 +54,7 @@ public:
     static constexpr size_t kMaxEntries = 64U;
     static constexpr double kBayesianHeavyGamePrior = 1.10;
     static constexpr uint32_t kBayesianPriorSamples = 3U;
+    static constexpr uint32_t kMinSamplesForCommit = 15U;
     static constexpr double kMinBiasDriftForFlush = 0.025;
     static constexpr double kMinEfficiencyDriftForFlush = 0.05;
 
@@ -65,6 +66,12 @@ public:
     // Removes entries matching predicate (e.g., legacy background services, launchers, or IMEs)
     // and marks the table dirty for automatic zero-wear cleanup on next ScreenOff/shutdown.
     size_t prune_if(bool (*predicate)(std::string_view) noexcept) noexcept;
+
+    // Removes a single dynamically discovered package (e.g., active default_input_method IME).
+    bool prune_package(std::string_view package_name) noexcept;
+
+    // Removes low-engagement transient entries (< min_samples) so popups/pickers never pollute DNA.
+    size_t prune_below_samples(uint32_t min_samples = kMinSamplesForCommit) noexcept;
 
     // Records a foreground app launch event with optional Bayesian engine-signature prior.
     void record_launch(const std::string& package_name,
@@ -90,10 +97,11 @@ public:
     // Returns the learned cost-to-gain efficiency weight for this package (1.0 if unknown).
     [[nodiscard]] double efficiency_weight_for(const std::string& package_name) const noexcept;
 
-    // True iff a new app was learned or any entry drifted past zero-wear significance thresholds.
+    // True iff a committed app (>= kMinSamplesForCommit) was learned or drifted past thresholds.
     [[nodiscard]] bool has_significant_drift() const noexcept;
 
-    // Zero-wear atomic flush: writes CFDNA2 ONLY when has_significant_drift() is true.
+    // Zero-wear atomic flush: writes CFDNA2 ONLY when has_significant_drift() is true, skipping
+    // unpersisted probation entries (< kMinSamplesForCommit) so transient overlays never touch flash.
     bool flush_if_significant() noexcept;
 
     // Unconditional atomic flush when dirty (e.g., clean daemon shutdown).
@@ -105,7 +113,7 @@ public:
 
 private:
     void evict_lru_if_needed() noexcept;
-    bool flush_atomic_now() noexcept;
+    bool flush_atomic_now(bool skip_probation) noexcept;
 
     std::string store_path_;
     std::unordered_map<std::string, AppDnaEntry> entries_;
