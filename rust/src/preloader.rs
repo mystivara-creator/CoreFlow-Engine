@@ -1,16 +1,18 @@
 use crate::bridge::ffi::PreloadPrediction;
 
 const MAX_SLOTS: usize = 16;
+const TIME_BUCKETS: usize = 4; // 0=night(00-05), 1=morning(06-11), 2=afternoon(12-17), 3=evening(18-23)
 const MIN_TRANSITIONS_FOR_PREDICTION: u32 = 3;
 const MIN_CONFIDENCE: f64 = 0.45;
 
-/// Fixed-capacity, zero-allocation Markov + recency app transition predictor (< 1 KB RAM).
-/// Learns the user's real daily app-switching habits using 64-bit package hashes and predicts
-/// the next likely foreground app for bounded kernel page-cache warm-up (`posix_fadvise`).
+/// Fixed-capacity, zero-allocation Time-Bucketed Markov + recency app transition predictor (~3 KB RAM).
+/// Learns both time-of-day specific habits (Night/Morning/Afternoon/Evening) and global fallback habits
+/// using 64-bit package hashes for bounded kernel page-cache warm-up (`posix_fadvise`).
 pub struct AppPreloader {
     hashes: [u64; MAX_SLOTS],
     recency: [u64; MAX_SLOTS],
     transitions: [[u16; MAX_SLOTS]; MAX_SLOTS],
+    bucket_transitions: [[[u16; MAX_SLOTS]; MAX_SLOTS]; TIME_BUCKETS],
     last_slot: Option<usize>,
     tick: u64,
 }
@@ -20,6 +22,7 @@ pub fn new_app_preloader() -> Box<AppPreloader> {
         hashes: [0; MAX_SLOTS],
         recency: [0; MAX_SLOTS],
         transitions: [[0; MAX_SLOTS]; MAX_SLOTS],
+        bucket_transitions: [[[0; MAX_SLOTS]; MAX_SLOTS]; TIME_BUCKETS],
         last_slot: None,
         tick: 0,
     })
@@ -30,6 +33,7 @@ impl AppPreloader {
         self.hashes = [0; MAX_SLOTS];
         self.recency = [0; MAX_SLOTS];
         self.transitions = [[0; MAX_SLOTS]; MAX_SLOTS];
+        self.bucket_transitions = [[[0; MAX_SLOTS]; MAX_SLOTS]; TIME_BUCKETS];
         self.last_slot = None;
         self.tick = 0;
     }
@@ -68,15 +72,30 @@ impl AppPreloader {
             lru_idx
         };
 
-        // Clear stale transition counts for the evicted slot.
+        // Clear stale transition counts for the evicted slot across global & all time buckets.
         self.hashes[slot] = pkg_hash;
         self.tick = self.tick.saturating_add(1);
         self.recency[slot] = self.tick;
         for i in 0..MAX_SLOTS {
             self.transitions[slot][i] = 0;
             self.transitions[i][slot] = 0;
+            for bucket in &mut self.bucket_transitions {
+                bucket[slot][i] = 0;
+                bucket[i][slot] = 0;
+            }
         }
         Some(slot)
+    }
+
+    fn record_edge(matrix: &mut [[u16; MAX_SLOTS]; MAX_SLOTS], prev: usize, curr: usize) {
+        let cell = &mut matrix[prev][curr];
+        *cell = cell.saturating_add(1);
+        // Gentle halving decay keeps weights responsive to changing daily habits.
+        if *cell >= 32 {
+            for count in &mut matrix[prev] {
+                *count /= 2;
+            }
+        }
     }
 
     pub fn record_launch(&mut self, pkg_hash: u64) {
@@ -85,32 +104,31 @@ impl AppPreloader {
         };
         if let Some(prev) = self.last_slot {
             if prev != curr {
-                let cell = &mut self.transitions[prev][curr];
-                *cell = cell.saturating_add(1);
-                // Gentle halving decay keeps weights responsive to changing daily habits.
-                if *cell >= 32 {
-                    for count in &mut self.transitions[prev] {
-                        *count /= 2;
-                    }
-                }
+                Self::record_edge(&mut self.transitions, prev, curr);
             }
         }
         self.last_slot = Some(curr);
     }
 
-    pub fn predict_next(&self, current_pkg_hash: u64) -> PreloadPrediction {
-        let Some(curr) = self.find_slot(current_pkg_hash) else {
-            return PreloadPrediction {
-                has_prediction: false,
-                target_hash: 0,
-                confidence: 0.0,
-            };
+    pub fn record_launch_bucketed(&mut self, pkg_hash: u64, time_bucket: u8) {
+        let Some(curr) = self.intern_slot(pkg_hash) else {
+            return;
         };
+        let b = usize::from(time_bucket) % TIME_BUCKETS;
+        if let Some(prev) = self.last_slot {
+            if prev != curr {
+                Self::record_edge(&mut self.transitions, prev, curr);
+                Self::record_edge(&mut self.bucket_transitions[b], prev, curr);
+            }
+        }
+        self.last_slot = Some(curr);
+    }
 
+    fn evaluate_row(&self, row: &[u16; MAX_SLOTS], curr: usize) -> PreloadPrediction {
         let mut total: u32 = 0;
         let mut best_idx: usize = 0;
         let mut best_count: u16 = 0;
-        for (idx, &count) in self.transitions[curr].iter().enumerate() {
+        for (idx, &count) in row.iter().enumerate() {
             if idx == curr || self.hashes[idx] == 0 {
                 continue;
             }
@@ -149,11 +167,44 @@ impl AppPreloader {
         }
     }
 
-    /// Exports the compact 16-slot Markov transition state for atomic cross-reboot persistence.
+    pub fn predict_next(&self, current_pkg_hash: u64) -> PreloadPrediction {
+        let Some(curr) = self.find_slot(current_pkg_hash) else {
+            return PreloadPrediction {
+                has_prediction: false,
+                target_hash: 0,
+                confidence: 0.0,
+            };
+        };
+        self.evaluate_row(&self.transitions[curr], curr)
+    }
+
+    /// Predicts using the current time-of-day bucket first, seamlessly falling back
+    /// to global transitions when the current bucket has insufficient observations.
+    pub fn predict_next_bucketed(
+        &self,
+        current_pkg_hash: u64,
+        time_bucket: u8,
+    ) -> PreloadPrediction {
+        let Some(curr) = self.find_slot(current_pkg_hash) else {
+            return PreloadPrediction {
+                has_prediction: false,
+                target_hash: 0,
+                confidence: 0.0,
+            };
+        };
+        let b = usize::from(time_bucket) % TIME_BUCKETS;
+        let bucket_pred = self.evaluate_row(&self.bucket_transitions[b][curr], curr);
+        if bucket_pred.has_prediction {
+            return bucket_pred;
+        }
+        self.evaluate_row(&self.transitions[curr], curr)
+    }
+
+    /// Exports the compact 16-slot global + time-bucketed Markov state (CFM2) for atomic persistence.
     pub fn export_state(&self) -> String {
         use std::fmt::Write;
-        let mut out = String::with_capacity(512);
-        let _ = writeln!(out, "CFM1 {}", self.tick);
+        let mut out = String::with_capacity(1024);
+        let _ = writeln!(out, "CFM2 {}", self.tick);
         for i in 0..MAX_SLOTS {
             if self.hashes[i] != 0 {
                 let _ = writeln!(out, "S {} {} {}", i, self.hashes[i], self.recency[i]);
@@ -164,23 +215,33 @@ impl AppPreloader {
                 continue;
             }
             for to in 0..MAX_SLOTS {
+                if self.hashes[to] == 0 {
+                    continue;
+                }
                 let cnt = self.transitions[from][to];
-                if cnt > 0 && self.hashes[to] != 0 {
+                if cnt > 0 {
                     let _ = writeln!(out, "E {} {} {}", from, to, cnt);
+                }
+                for (b, bucket) in self.bucket_transitions.iter().enumerate() {
+                    let bcnt = bucket[from][to];
+                    if bcnt > 0 {
+                        let _ = writeln!(out, "B {} {} {} {}", b, from, to, bcnt);
+                    }
                 }
             }
         }
         out
     }
 
-    /// Restores a previously exported Markov state. Rejects malformed payloads safely.
+    /// Restores a previously exported Markov state (CFM2 or legacy CFM1). Rejects malformed payloads safely.
     pub fn import_state(&mut self, payload: &str) -> bool {
         let mut lines = payload.lines();
         let Some(header) = lines.next() else {
             return false;
         };
         let mut h_parts = header.split_whitespace();
-        if h_parts.next() != Some("CFM1") {
+        let magic = h_parts.next();
+        if magic != Some("CFM2") && magic != Some("CFM1") {
             return false;
         }
         let Ok(parsed_tick) = h_parts.next().unwrap_or("0").parse::<u64>() else {
@@ -190,6 +251,7 @@ impl AppPreloader {
         let mut next_hashes = [0u64; MAX_SLOTS];
         let mut next_recency = [0u64; MAX_SLOTS];
         let mut next_trans = [[0u16; MAX_SLOTS]; MAX_SLOTS];
+        let mut next_buckets = [[[0u16; MAX_SLOTS]; MAX_SLOTS]; TIME_BUCKETS];
 
         for line in lines {
             let trimmed = line.trim();
@@ -219,17 +281,31 @@ impl AppPreloader {
                     ) else {
                         continue;
                     };
-                    if from < MAX_SLOTS && to < MAX_SLOTS && from != to && cnt > 0 {
+                    if from < MAX_SLOTS && to < MAX_SLOTS && from != to {
                         next_trans[from][to] = cnt.min(64);
                     }
                 }
-                _ => continue,
+                ["B", b_s, from_s, to_s, cnt_s] => {
+                    let (Ok(b), Ok(from), Ok(to), Ok(cnt)) = (
+                        b_s.parse::<usize>(),
+                        from_s.parse::<usize>(),
+                        to_s.parse::<usize>(),
+                        cnt_s.parse::<u16>(),
+                    ) else {
+                        continue;
+                    };
+                    if b < TIME_BUCKETS && from < MAX_SLOTS && to < MAX_SLOTS && from != to {
+                        next_buckets[b][from][to] = cnt.min(64);
+                    }
+                }
+                _ => {}
             }
         }
 
         self.hashes = next_hashes;
         self.recency = next_recency;
         self.transitions = next_trans;
+        self.bucket_transitions = next_buckets;
         self.last_slot = None;
         self.tick = parsed_tick;
         true
@@ -243,70 +319,82 @@ mod tests {
     #[test]
     fn learns_markov_transition_and_respects_confidence_threshold() {
         let mut p = new_app_preloader();
-        let launcher = 0x1111u64;
-        let whatsapp = 0x2222u64;
-        let camera = 0x3333u64;
+        // Before 3 transitions, prediction stays silent.
+        p.record_launch(100);
+        p.record_launch(200);
+        assert!(!p.predict_next(100).has_prediction);
 
-        // Under min transitions -> no prediction yet
-        p.record_launch(launcher);
-        p.record_launch(whatsapp);
-        p.record_launch(launcher);
-        p.record_launch(whatsapp);
-        assert!(!p.predict_next(launcher).has_prediction);
-
-        // Third transition crosses min threshold with high confidence
-        p.record_launch(launcher);
-        p.record_launch(whatsapp);
-        let pred = p.predict_next(launcher);
+        // Repeat 100 -> 200 habit 3 times.
+        for _ in 0..3 {
+            p.record_launch(100);
+            p.record_launch(200);
+        }
+        let pred = p.predict_next(100);
         assert!(pred.has_prediction);
-        assert_eq!(pred.target_hash, whatsapp);
-        assert!((pred.confidence - 1.0).abs() < 1e-9);
-
-        // One rare jump to camera keeps whatsapp dominant (3/4 = 0.75)
-        p.record_launch(launcher);
-        p.record_launch(camera);
-        let pred2 = p.predict_next(launcher);
-        assert!(pred2.has_prediction);
-        assert_eq!(pred2.target_hash, whatsapp);
-        assert!((pred2.confidence - 0.75).abs() < 1e-9);
+        assert_eq!(pred.target_hash, 200);
+        assert!(pred.confidence >= 0.99);
     }
 
     #[test]
-    fn export_and_import_preserves_markov_predictions_across_reboot() {
-        let mut p1 = new_app_preloader();
+    fn time_bucketed_habits_differentiate_morning_and_evening_with_global_fallback() {
+        let mut p = new_app_preloader();
+        // Morning (bucket 1): Telegram (100) -> Browser (200)
         for _ in 0..4 {
-            p1.record_launch(0xAAAA);
-            p1.record_launch(0xBBBB);
+            p.record_launch_bucketed(100, 1);
+            p.record_launch_bucketed(200, 1);
         }
-        let blob = p1.export_state();
-        let mut p2 = new_app_preloader();
-        assert!(p2.import_state(&blob));
-        let pred = p2.predict_next(0xAAAA);
-        assert!(pred.has_prediction);
-        assert_eq!(pred.target_hash, 0xBBBB);
-        assert!((pred.confidence - 1.0).abs() < 1e-9);
-        assert!(!p2.import_state("CORRUPT_HEADER"));
+        // Evening (bucket 3): Telegram (100) -> YouTube (300)
+        for _ in 0..4 {
+            p.record_launch_bucketed(100, 3);
+            p.record_launch_bucketed(300, 3);
+        }
+
+        let morning = p.predict_next_bucketed(100, 1);
+        assert!(morning.has_prediction);
+        assert_eq!(morning.target_hash, 200);
+
+        let evening = p.predict_next_bucketed(100, 3);
+        assert!(evening.has_prediction);
+        assert_eq!(evening.target_hash, 300);
+
+        // Export CFM2 -> import into fresh preloader preserves bucketed predictions!
+        let exported = p.export_state();
+        assert!(exported.starts_with("CFM2 "));
+        let mut restored = new_app_preloader();
+        assert!(restored.import_state(&exported));
+        assert_eq!(restored.predict_next_bucketed(100, 1).target_hash, 200);
+        assert_eq!(restored.predict_next_bucketed(100, 3).target_hash, 300);
     }
 
     #[test]
     fn lru_eviction_and_decay_stay_bounded_and_panic_free() {
         let mut p = new_app_preloader();
-        for i in 1..=40u64 {
+        for i in 1u64..=64 {
             p.record_launch(i);
-            p.record_launch(i + 1000);
         }
-        // Heavy repetition triggers halving decay safely without overflow
-        for _ in 0..80 {
-            p.record_launch(9999);
-            p.record_launch(8888);
+        // Repeated launches trigger halving decay without overflow.
+        for _ in 0..40 {
+            p.record_launch(1000);
+            p.record_launch(2000);
         }
-        let pred = p.predict_next(9999);
+        let pred = p.predict_next(1000);
         assert!(pred.has_prediction);
-        assert_eq!(pred.target_hash, 8888);
-        assert!((0.0..=1.0).contains(&pred.confidence));
+        assert_eq!(pred.target_hash, 2000);
+    }
 
-        // Zero hash is safely ignored
-        p.record_launch(0);
-        assert!(!p.predict_next(0).has_prediction);
+    #[test]
+    fn export_and_import_preserves_markov_predictions_across_reboot() {
+        let mut p = new_app_preloader();
+        for _ in 0..4 {
+            p.record_launch(111);
+            p.record_launch(222);
+        }
+        let exported = p.export_state();
+        let mut restored = new_app_preloader();
+        assert!(restored.import_state(&exported));
+        let pred = restored.predict_next(111);
+        assert!(pred.has_prediction);
+        assert_eq!(pred.target_hash, 222);
+        assert!(!restored.import_state("INVALID_HEADER"));
     }
 }

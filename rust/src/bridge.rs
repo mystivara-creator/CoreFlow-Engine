@@ -174,7 +174,13 @@ pub mod ffi {
         type AppPreloader;
         fn new_app_preloader() -> Box<AppPreloader>;
         fn record_launch(self: &mut AppPreloader, pkg_hash: u64);
+        fn record_launch_bucketed(self: &mut AppPreloader, pkg_hash: u64, time_bucket: u8);
         fn predict_next(self: &AppPreloader, current_pkg_hash: u64) -> PreloadPrediction;
+        fn predict_next_bucketed(
+            self: &AppPreloader,
+            current_pkg_hash: u64,
+            time_bucket: u8,
+        ) -> PreloadPrediction;
         fn export_state(self: &AppPreloader) -> String;
         fn import_state(self: &mut AppPreloader, payload: &str) -> bool;
         fn reset(self: &mut AppPreloader);
