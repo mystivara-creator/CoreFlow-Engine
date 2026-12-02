@@ -436,8 +436,30 @@ int main() {
         AppDnaStore zw3;
         zw3.initialize(zw_state.string());
         assert(zw3.learned_count() == 2U); // com.legacy.app + com.real.engaged.app
-        // prune_below_samples removes legacy low-sample entries cleanly
+        // prune_below_samples removes legacy low-sample entries cleanly & triggers exactly 1 zero-wear flush
         assert(zw3.prune_below_samples(15U) == 0U); // com.legacy.app had 19 samples, com.real.engaged.app had 15
+        assert(zw3.prune_package("com.legacy.app"));
+        assert(zw3.has_significant_drift());
+        assert(zw3.flush_if_significant());
+        assert(zw3.flush_count() == 1U);
+        assert(!zw3.has_significant_drift());
+
+        // Probation-First Tiered LRU Eviction: a 2-sample transient popup must be evicted BEFORE
+        // a committed primary user app (>= 15 samples), even if the committed app has an older timestamp!
+        AppDnaStore tiered;
+        for (size_t i = 0; i < AppDnaStore::kMaxEntries - 1U; ++i) {
+            for (uint32_t s = 0; s < AppDnaStore::kMinSamplesForCommit; ++s) {
+                tiered.observe_context("com.primary.app" + std::to_string(i), tiny_sample, 1000ULL + i * 10ULL + s);
+            }
+        }
+        // Add 1 newer transient probation entry (2 samples, timestamp 90000 >> 1000)
+        tiered.observe_context("com.transient.newer", tiny_sample, 90000ULL);
+        tiered.observe_context("com.transient.newer", tiny_sample, 91000ULL);
+        assert(tiered.learned_count() == AppDnaStore::kMaxEntries);
+        // Inserting 1 more app must evict com.transient.newer, NOT com.primary.app0!
+        tiered.record_launch("com.new.candidate", 95000ULL);
+        assert(tiered.learned_count() == AppDnaStore::kMaxEntries);
+        assert(tiered.uclamp_bias_for("com.primary.app0") != 1.0); // Protected primary app survived!
     }
 
     fs::remove_all(root);

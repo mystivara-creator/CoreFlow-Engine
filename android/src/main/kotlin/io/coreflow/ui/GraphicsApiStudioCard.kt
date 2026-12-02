@@ -1,6 +1,16 @@
 package io.coreflow.ui
 
+import android.content.Context
+import android.graphics.RuntimeShader
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,16 +23,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.coreflow.CoreFlowManager
 import io.coreflow.GraphicsApiController
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -33,6 +55,116 @@ import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import kotlin.math.PI
+
+/**
+ * Hardware-accelerated AGSL RuntimeShader (Android 13+ / API 33+, SkiaVK/SkiaGL GPU pipeline).
+ * Consolidated directly inside GraphicsApiStudioCard.kt to keep the UI source tree lean.
+ *
+ * Battery & LTPO QC invariants:
+ * - Reuses a single ShaderBrush instance (zero per-frame allocations).
+ * - Automatically pauses animation when app is not RESUMED, Power Saver is active,
+ *   or Android Animator Duration Scale is disabled (0f), preserving LTPO idle refresh drops.
+ */
+private const val COREFLOW_AURORA_AGSL = """
+    uniform float2 iResolution;
+    uniform float iTime;
+    uniform half4 uColorA;
+    uniform half4 uColorB;
+    uniform half4 uBaseColor;
+    uniform float uIntensity;
+
+    half4 main(float2 fragCoord) {
+        float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
+        float wave1 = sin(uv.x * 3.4 + iTime * 0.75) * cos(uv.y * 2.6 - iTime * 0.55);
+        float wave2 = sin((uv.x * 2.1 - uv.y * 2.8) + iTime * 0.45);
+        float blend = clamp(0.5 + 0.35 * wave1 + 0.15 * wave2, 0.0, 1.0);
+        half4 glow = mix(uColorA, uColorB, half(blend));
+        float radial = 1.0 - smoothstep(0.15, 1.15, distance(uv, float2(0.82, 0.18)));
+        float alpha = clamp((0.12 + 0.22 * radial) * uIntensity, 0.0, 0.42);
+        return mix(uBaseColor, glow, half(alpha));
+    }
+"""
+
+@Composable
+private fun Modifier.coreFlowGpuAuroraBackground(
+    baseColor: Color,
+    primaryGlow: Color,
+    secondaryGlow: Color,
+    intensity: Float = 0.85f,
+): Modifier {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val allowMotion = remember(context, isResumed) {
+        if (!isResumed) {
+            false
+        } else {
+            val powerSave = runCatching {
+                (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+            }.getOrDefault(false)
+            val animScale = runCatching {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            }.getOrDefault(1f)
+            !powerSave && animScale > 0f
+        }
+    }
+
+    val timeSec: Float = if (allowMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val transition = rememberInfiniteTransition(label = "coreflow_agsl_aurora")
+        val phase by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 16000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "aurora_phase",
+        )
+        phase
+    } else {
+        0.9f
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader = remember { RuntimeShader(COREFLOW_AURORA_AGSL) }
+        val brush = remember(shader) { ShaderBrush(shader) }
+        return this.drawWithCache {
+            shader.setFloatUniform("iResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+            shader.setFloatUniform("uColorA", primaryGlow.red, primaryGlow.green, primaryGlow.blue, 1f)
+            shader.setFloatUniform("uColorB", secondaryGlow.red, secondaryGlow.green, secondaryGlow.blue, 1f)
+            shader.setFloatUniform("uBaseColor", baseColor.red, baseColor.green, baseColor.blue, 1f)
+            shader.setFloatUniform("uIntensity", intensity.coerceIn(0f, 1.2f))
+            onDrawBehind {
+                shader.setFloatUniform("iTime", timeSec)
+                drawRect(brush = brush)
+            }
+        }
+    }
+
+    return this.drawWithCache {
+        val fallbackBrush = Brush.linearGradient(
+            colors = listOf(
+                baseColor,
+                primaryGlow.copy(alpha = (0.14f * intensity).coerceIn(0f, 0.25f)),
+                secondaryGlow.copy(alpha = (0.10f * intensity).coerceIn(0f, 0.20f)),
+            ),
+        )
+        onDrawBehind {
+            drawRect(brush = fallbackBrush)
+        }
+    }
+}
 
 @Composable
 fun GraphicsApiStudioCard(
@@ -71,7 +203,7 @@ fun GraphicsApiStudioCard(
         else -> 0
     }
     val hwuiItems = listOf(
-        if (isIndonesian) "Auto (OEM)" else "Auto (OEM)",
+        "Auto (OEM)",
         "SkiaVK (Vulkan)",
         "SkiaGL (GLES)",
     )
@@ -83,7 +215,7 @@ fun GraphicsApiStudioCard(
         pressFeedbackType = PressFeedbackType.None,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // AGSL RuntimeShader GPU Aurora Hero Header
+            // AGSL RuntimeShader GPU Aurora Hero Header (LTPO & Power-Save aware)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -194,8 +326,8 @@ fun GraphicsApiStudioCard(
                     if (isIndonesian) "Driver ANGLE tidak tersedia di ROM ini"
                     else "ANGLE driver not installed on this ROM"
                 } else if (stackState?.angleGlobalEnabled == true) {
-                    if (isIndonesian) "OpenGL ES → Vulkan aktif · Kelola per-app di tab Aplikasi"
-                    else "OpenGL ES → Vulkan active · Manage per-app in Apps tab"
+                    if (isIndonesian) "OpenGL ES → Vulkan aktif · Pengecualian per-app di tab Aplikasi"
+                    else "OpenGL ES → Vulkan active · Per-app overrides in Apps tab"
                 } else {
                     if (isIndonesian) "OpenGL ES → Vulkan · Atau aktifkan per-game di tab Aplikasi"
                     else "OpenGL ES → Vulkan · Or enable per-game in Apps tab"
@@ -255,11 +387,7 @@ fun GraphicsApiStudioCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = if (isIndonesian) {
-                            "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Per-app: $perAppLabel"
-                        } else {
-                            "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Per-app: $perAppLabel"
-                        },
+                        text = "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Per-app: $perAppLabel",
                         fontSize = 11.5.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.weight(1f),

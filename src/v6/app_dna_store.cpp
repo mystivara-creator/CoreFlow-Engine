@@ -59,6 +59,7 @@ bool write_file_atomic(const std::string& target, const std::string& payload) no
 void AppDnaStore::initialize(const std::string& state_dir) noexcept {
     entries_.clear();
     dirty_ = false;
+    pruned_since_flush_ = false;
     flush_count_ = 0U;
     if (state_dir.empty()) {
         store_path_.clear();
@@ -123,6 +124,7 @@ size_t AppDnaStore::prune_if(bool (*predicate)(std::string_view) noexcept) noexc
     }
     if (removed > 0U) {
         dirty_ = true;
+        pruned_since_flush_ = true;
     }
     return removed;
 }
@@ -133,6 +135,7 @@ bool AppDnaStore::prune_package(std::string_view package_name) noexcept {
     if (it == entries_.end()) return false;
     entries_.erase(it);
     dirty_ = true;
+    pruned_since_flush_ = true;
     return true;
 }
 
@@ -148,16 +151,30 @@ size_t AppDnaStore::prune_below_samples(uint32_t min_samples) noexcept {
     }
     if (removed > 0U) {
         dirty_ = true;
+        pruned_since_flush_ = true;
     }
     return removed;
 }
 
 void AppDnaStore::evict_lru_if_needed() noexcept {
     while (entries_.size() >= kMaxEntries) {
-        auto victim = entries_.begin();
+        // Probation-First Tiered LRU Eviction:
+        // Never allow transient probation entries (< kMinSamplesForCommit) to evict
+        // long-learned primary user apps (>= kMinSamplesForCommit).
+        auto victim = entries_.end();
         for (auto it = entries_.begin(); it != entries_.end(); ++it) {
-            if (it->second.last_seen_ms < victim->second.last_seen_ms) {
-                victim = it;
+            if (it->second.sample_count < kMinSamplesForCommit) {
+                if (victim == entries_.end() || it->second.last_seen_ms < victim->second.last_seen_ms) {
+                    victim = it;
+                }
+            }
+        }
+        if (victim == entries_.end()) {
+            victim = entries_.begin();
+            for (auto it = entries_.begin(); it != entries_.end(); ++it) {
+                if (it->second.last_seen_ms < victim->second.last_seen_ms) {
+                    victim = it;
+                }
             }
         }
         entries_.erase(victim);
@@ -322,6 +339,7 @@ double AppDnaStore::efficiency_weight_for(const std::string& package_name) const
 
 bool AppDnaStore::has_significant_drift() const noexcept {
     if (!dirty_) return false;
+    if (pruned_since_flush_) return true;
     for (const auto& [_, e] : entries_) {
         if (!e.persisted_on_disk) {
             // Probation gate: transient popups/pickers (< kMinSamplesForCommit) stay RAM-only
@@ -368,6 +386,7 @@ bool AppDnaStore::flush_atomic_now(bool skip_probation) noexcept {
         e.persisted_on_disk = true;
     }
     dirty_ = false;
+    pruned_since_flush_ = false;
     ++flush_count_;
     return true;
 }

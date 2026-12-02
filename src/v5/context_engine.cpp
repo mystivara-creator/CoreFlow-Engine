@@ -401,24 +401,94 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
 
 std::string ContextEngine::discover_active_ime_package(std::string_view settings_secure_xml_path) noexcept {
     if (settings_secure_xml_path.empty()) return {};
-    std::ifstream in{std::string(settings_secure_xml_path)};
+    std::ifstream in{std::string(settings_secure_xml_path), std::ios::binary};
     if (!in.is_open()) return {};
-    std::string line;
-    size_t lines_read = 0U;
-    while (std::getline(in, line) && lines_read < 4096U) {
-        ++lines_read;
-        if (line.find("name=\"default_input_method\"") == std::string::npos) continue;
-        const size_t val_pos = line.find("value=\"");
-        if (val_pos == std::string::npos) continue;
-        const size_t start = val_pos + 7U;
-        const size_t end = line.find('"', start);
-        if (end == std::string::npos || end <= start) continue;
-        const std::string_view val(line.data() + start, end - start);
-        const size_t slash = val.find('/');
-        const std::string_view pkg = (slash == std::string_view::npos) ? val : val.substr(0U, slash);
-        if (pkg.size() >= 3U && pkg.find('.') != std::string_view::npos) {
-            return to_lower_copy(pkg);
+
+    // Read bounded payload (<= 256 KB) to handle both legacy plain XML (Android <= 11)
+    // and Android Binary XML (ABX\0, Android 12-17 / HyperOS / OneUI / Pixel).
+    constexpr size_t kMaxBytes = 262144U;
+    std::string data;
+    data.resize(kMaxBytes);
+    in.read(data.data(), static_cast<std::streamsize>(kMaxBytes));
+    const std::streamsize got = in.gcount();
+    if (got <= 0) return {};
+    data.resize(static_cast<size_t>(got));
+
+    auto is_pkg_char = [](unsigned char c) noexcept -> bool {
+        return std::isalnum(c) != 0 || c == '.' || c == '_';
+    };
+    auto is_class_char = [](unsigned char c) noexcept -> bool {
+        return std::isalnum(c) != 0 || c == '.' || c == '_' || c == '$';
+    };
+    auto validate_pkg = [&](std::string_view pkg) noexcept -> bool {
+        if (pkg.size() < 3U || pkg.size() > 128U) return false;
+        if (std::isalpha(static_cast<unsigned char>(pkg.front())) == 0) return false;
+        const size_t dot = pkg.find('.');
+        if (dot == std::string_view::npos || dot == 0U || dot + 1U >= pkg.size()) return false;
+        for (const unsigned char c : pkg) {
+            if (!is_pkg_char(c)) return false;
         }
+        return true;
+    };
+
+    const bool is_abx = data.size() >= 4U &&
+                        data[0] == 'A' && data[1] == 'B' && data[2] == 'X' && data[3] == '\0';
+    constexpr std::string_view kKey = "default_input_method";
+    size_t search_pos = 0U;
+
+    if (is_abx) {
+        while ((search_pos = data.find(kKey, search_pos)) != std::string::npos) {
+            const size_t window_start = search_pos + kKey.size();
+            const size_t window_end = std::min(data.size(), window_start + 256U);
+            // Android Binary XML (ABX) stores UTF-8 strings with a 2-byte big-endian uint16 length prefix.
+            // Decoding the exact length prefix guarantees ASCII length bytes (e.g. 0x41 'A') never bleed into pkg.
+            for (size_t i = window_start; i + 2U < window_end; ++i) {
+                const uint16_t str_len = static_cast<uint16_t>(
+                    (static_cast<uint16_t>(static_cast<unsigned char>(data[i])) << 8U) |
+                    static_cast<uint16_t>(static_cast<unsigned char>(data[i + 1U])));
+                if (str_len < 6U || str_len > 192U || i + 2U + str_len > data.size()) continue;
+                const std::string_view sv(data.data() + i + 2U, str_len);
+                const size_t slash = sv.find('/');
+                if (slash == std::string_view::npos || slash == 0U || slash + 2U > sv.size()) continue;
+                if (sv.find('/', slash + 1U) != std::string_view::npos) continue;
+                const std::string_view pkg = sv.substr(0U, slash);
+                const std::string_view cls = sv.substr(slash + 1U);
+                if (!validate_pkg(pkg)) continue;
+                bool cls_ok = cls.size() >= 2U;
+                for (const unsigned char c : cls) {
+                    if (!is_class_char(c)) {
+                        cls_ok = false;
+                        break;
+                    }
+                }
+                if (cls_ok) {
+                    return to_lower_copy(pkg);
+                }
+            }
+            search_pos = window_start;
+        }
+        return {};
+    }
+
+    // Legacy plain-text XML path (Android <= 11 and host tests)
+    constexpr std::string_view kXmlKey = "name=\"default_input_method\"";
+    while ((search_pos = data.find(kXmlKey, search_pos)) != std::string::npos) {
+        const size_t line_end = data.find('\n', search_pos);
+        const size_t bound = (line_end == std::string::npos) ? data.size() : line_end;
+        const size_t val_pos = data.find("value=\"", search_pos);
+        if (val_pos != std::string::npos && val_pos < bound) {
+            const size_t start = val_pos + 7U;
+            const size_t end = data.find('"', start);
+            if (end != std::string::npos && end <= bound && end > start) {
+                const std::string_view val(data.data() + start, end - start);
+                const size_t slash = val.find('/');
+                const std::string_view pkg = (slash == std::string_view::npos) ? val : val.substr(0U, slash);
+                if (validate_pkg(pkg)) {
+                    return to_lower_copy(pkg);
+                }
+            }
+        }
+        search_pos += kXmlKey.size();
     }
     return {};
 }
@@ -829,11 +899,13 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
     }
 
     // Streaming line-by-line executable-segment scan of /proc/<pid>/maps (cached 3s per PID).
-    // Modern Android 15-17 apps have 300 KB - 1.5 MB maps files where libvulkan.so, vulkan.*.so,
-    // libEGL_angle.so, and Unity/UE libraries sit well past the first 48 KB (which only holds
-    // Zygote's preloaded libEGL/libGLES). Streaming r-xp lines finds all of them with O(1) RAM.
+    // Modern Android 15-17 apps have 300 KB - 1.5 MB maps files where vulkan.*.so (real ICD),
+    // libEGL_angle.so, and Unity/UE libraries sit well past the first 48 KB. Distinguish real
+    // Vulkan ICD mappings (/hw/vulkan.*, libvulkan_adreno/freedreno/mali) from the generic
+    // libvulkan.so loader that Zygote often preloads into OpenGL ES apps.
     bool maps_has_angle = false;
-    bool maps_has_vulkan = false;
+    bool maps_has_vulkan_icd = false;
+    bool maps_has_vulkan_loader = false;
     bool maps_has_gles = false;
     {
         const fs::path maps_path = fs::path(procfs_root_) / std::to_string(best_pid) / "maps";
@@ -843,7 +915,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
             size_t lines_scanned = 0U;
             while (std::getline(maps_in, line) && lines_scanned < 6144U) {
                 ++lines_scanned;
-                // Only inspect executable shared-library mappings (fast reject non-exec/anon lines).
+                // Only inspect executable/rodata shared-library mappings (fast reject anon lines).
                 if (line.find(".so") == std::string::npos) continue;
                 if (line.find(" r-x") == std::string::npos && line.find(" r--") == std::string::npos) continue;
 
@@ -860,10 +932,15 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
                      line.find("libGLESv2_angle.so") != std::string::npos)) {
                     maps_has_angle = true;
                 }
-                if (!maps_has_vulkan &&
+                if (!maps_has_vulkan_icd &&
                     (line.find("/hw/vulkan.") != std::string::npos ||
-                     line.find("libvulkan.so") != std::string::npos)) {
-                    maps_has_vulkan = true;
+                     line.find("libvulkan_adreno") != std::string::npos ||
+                     line.find("libvulkan_freedreno") != std::string::npos ||
+                     line.find("libvulkan_mali") != std::string::npos ||
+                     line.find("libvulkan_powervr") != std::string::npos)) {
+                    maps_has_vulkan_icd = true;
+                } else if (!maps_has_vulkan_loader && line.find("libvulkan.so") != std::string::npos) {
+                    maps_has_vulkan_loader = true;
                 }
                 if (!maps_has_gles &&
                     (line.find("libGLESv3") != std::string::npos ||
@@ -879,7 +956,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
 
     if (saw_angle_thread || maps_has_angle) {
         result.graphics_api = ForegroundGraphicsApi::AngleVulkan;
-    } else if (saw_vulkan_thread || maps_has_vulkan) {
+    } else if (saw_vulkan_thread || maps_has_vulkan_icd) {
         result.graphics_api = (saw_skiavk_thread || (!result.has_game_thread && !saw_vulkan_thread && result.has_render_thread))
             ? ForegroundGraphicsApi::SkiaVk
             : ForegroundGraphicsApi::Vulkan;
@@ -887,6 +964,8 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         result.graphics_api = ForegroundGraphicsApi::SkiaVk;
     } else if (maps_has_gles) {
         result.graphics_api = ForegroundGraphicsApi::OpenGles;
+    } else if (maps_has_vulkan_loader) {
+        result.graphics_api = ForegroundGraphicsApi::Vulkan;
     }
 
     result.engine_class = result.has_game_thread

@@ -143,7 +143,23 @@ int main() {
         assert(!fg_skiavk.has_game_thread);
         assert(fg_skiavk.graphics_api == coreflow::v5::ForegroundGraphicsApi::SkiaVk);
 
-        // 4. Universal active IME auto-discovery & OEM-agnostic structural filter
+        // 3d. Pure OpenGL ES app that inherits Zygote's libvulkan.so loader WITHOUT a real Vulkan ICD
+        //     must remain OpenGles (zero SkiaVK false positives!).
+        write_file(top_app, "4400\n");
+        write_file(proc / "4400/cmdline", std::string("com.example.puregles\0", 21));
+        write_file(proc / "4400/oom_score_adj", "0\n");
+        write_file(proc / "4400/stat", "4400 (puregles) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+        write_file(proc / "4400/task/4401/comm", "RenderThread\n");
+        write_file(proc / "4400/task/4401/stat", "4401 (RenderThread) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+        write_file(proc / "4400/maps",
+                   "7000-8000 r-xp 0000 00:00 0 /system/lib64/libEGL.so\n"
+                   "8000-9000 r-xp 0000 00:00 0 /system/lib64/libGLESv2.so\n"
+                   "9000-a000 r-xp 0000 00:00 0 /system/lib64/libvulkan.so\n");
+        const auto fg_gles = ctx.resolve_foreground_app(top_app.string(), 13000);
+        assert(fg_gles.pid == 4400);
+        assert(fg_gles.graphics_api == coreflow::v5::ForegroundGraphicsApi::OpenGles);
+
+        // 4. Universal active IME auto-discovery (both legacy Plain XML & Android 12-17 Binary XML ABX)
         const fs::path settings_xml = root / "case3/settings_secure.xml";
         write_file(settings_xml,
                    "<settings version=\"-1\">\n"
@@ -151,6 +167,34 @@ int main() {
                    "</settings>\n");
         const std::string ime_pkg = coreflow::v5::ContextEngine::discover_active_ime_package(settings_xml.string());
         assert(ime_pkg == "com.custom.oem.superime");
+
+        // 4b. Android 12-17 Binary XML (ABX\0) payload with exact big-endian uint16 length prefixes
+        //     including a 65-byte component string whose length byte is 0x41 ('A') to prove ASCII length bytes never bleed.
+        auto append_abx_str = [](std::string& dst, std::string_view s) {
+            dst.push_back(static_cast<char>((s.size() >> 8U) & 0xFFU));
+            dst.push_back(static_cast<char>(s.size() & 0xFFU));
+            dst.append(s.data(), s.size());
+        };
+        const fs::path settings_abx = root / "case3/settings_secure_abx.xml";
+        std::string abx_payload;
+        abx_payload.append("ABX\0", 4);
+        abx_payload.push_back('\x01');
+        append_abx_str(abx_payload, "setting");
+        append_abx_str(abx_payload, "name");
+        append_abx_str(abx_payload, "default_input_method");
+        append_abx_str(abx_payload, "value");
+        const std::string ime_comp_65 = "com.vendor.customime/.VeryLongAndroidInputMethodServiceClassName1";
+        assert(ime_comp_65.size() == 65U); // 0x00 0x41 ('A')!
+        append_abx_str(abx_payload, ime_comp_65);
+        abx_payload.append("\x00\x02", 2);
+        {
+            std::ofstream bf(settings_abx, std::ios::binary | std::ios::trunc);
+            assert(bf.is_open());
+            bf.write(abx_payload.data(), static_cast<std::streamsize>(abx_payload.size()));
+        }
+        const std::string abx_ime = coreflow::v5::ContextEngine::discover_active_ime_package(settings_abx.string());
+        assert(abx_ime == "com.vendor.customime");
+
         assert(coreflow::v5::ContextEngine::is_background_system_service("com.xiaomi.type"));
         assert(coreflow::v5::ContextEngine::is_background_system_service("com.samsung.android.honeyboard"));
         assert(coreflow::v5::ContextEngine::is_background_system_service("com.hyper.gallery.plugin"));

@@ -118,6 +118,7 @@ private:
     std::string store_path_;
     std::unordered_map<std::string, AppDnaEntry> entries_;
     bool dirty_{false};
+    bool pruned_since_flush_{false};
     uint64_t flush_count_{0};
 };
 
