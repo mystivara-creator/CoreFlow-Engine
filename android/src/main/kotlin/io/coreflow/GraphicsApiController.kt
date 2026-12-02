@@ -8,15 +8,18 @@ import kotlinx.coroutines.withContext
  * GraphicsApiController: Safe, dynamic, zero-bootloop Android Graphics API manager
  * for CoreFlow Engine (Vulkan / SkiaVK / ANGLE / Updatable GPU Driver / Custom Turnip Inspector).
  *
- * Safety invariants:
+ * Quality Control & Safety Invariants:
  * - Never modifies /system or system.prop (zero bootloop surface).
- * - Runtime HWUI renderer toggles reset automatically on reboot unless re-applied.
- * - ANGLE & SkiaVK actions are strictly fail-closed behind real hardware capability probes.
- * - Every per-app & global setting is 100% reversible via 1-tap resetGraphicsStackToStock().
+ * - Runtime HWUI renderer toggles reset automatically on reboot and are readback-verified.
+ * - ANGLE, SkiaVK, and Updatable Driver actions are strictly fail-closed behind hardware probes.
+ * - Captures pre-CoreFlow OEM graphics settings once before first mutation so Reset Stock restores
+ *   the exact pre-existing OEM state rather than blindly wiping user/ROM defaults.
+ * - Shader cache flushes strictly skip SystemUI and CoreFlow Companion to avoid active-UI glitches.
  */
 object GraphicsApiController {
 
     private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+    private const val OEM_BASELINE_PATH = "/data/adb/coreflow/graphics_oem_baseline.env"
 
     enum class AppGraphicsMode(val label: String, val shortLabel: String) {
         DEFAULT("System Default", "Auto"),
@@ -47,9 +50,6 @@ object GraphicsApiController {
 
     private fun runRoot(cmd: String): Shell.Result = Shell.cmd(cmd).exec()
 
-    private fun sanitizeLine(lines: List<String>): String =
-        lines.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: ""
-
     private fun parseVulkanVersion(featureLines: List<String>): String {
         // Example: feature:android.hardware.vulkan.version=4198400 (0x401000 = 1.1.0, 0x403000 = 1.3.0, 0x404000 = 1.4.0)
         val raw = featureLines.firstOrNull { it.contains("android.hardware.vulkan.version=") }
@@ -75,6 +75,24 @@ object GraphicsApiController {
         }
     }
 
+    /**
+     * Captures the untouched OEM graphics settings once before CoreFlow's first mutation.
+     */
+    private fun ensureOemGraphicsBaseline() {
+        val cmd = """
+            if [ ! -f "$OEM_BASELINE_PATH" ]; then
+                mkdir -p /data/adb/coreflow 2>/dev/null || true
+                {
+                    echo "ANGLE_ALL=$(settings get global angle_gl_driver_all_angle 2>/dev/null)"
+                    echo "ANGLE_PKGS=$(settings get global angle_gl_driver_selection_pkgs 2>/dev/null)"
+                    echo "ANGLE_VALS=$(settings get global angle_gl_driver_selection_values 2>/dev/null)"
+                    echo "UPD_OPTIN=$(settings get global updatable_driver_production_opt_in_apps 2>/dev/null)"
+                } > "$OEM_BASELINE_PATH.tmp" && chmod 600 "$OEM_BASELINE_PATH.tmp" && mv -f "$OEM_BASELINE_PATH.tmp" "$OEM_BASELINE_PATH"
+            fi
+        """.trimIndent()
+        runRoot(cmd)
+    }
+
     suspend fun inspectGraphicsStack(daemonGraphics: CoreFlowManager.GraphicsTelemetry? = null): GraphicsStackState =
         withContext(Dispatchers.IO) {
             val script = """
@@ -91,9 +109,9 @@ object GraphicsApiController {
                 echo "ANGLE_ALL=$(settings get global angle_gl_driver_all_angle 2>/dev/null)"
                 echo "ANGLE_PKGS=$(settings get global angle_gl_driver_selection_pkgs 2>/dev/null)"
                 echo "ANGLE_VALS=$(settings get global angle_gl_driver_selection_values 2>/dev/null)"
-                echo "UPD_ALL=$(settings get global updatable_driver_all_apps 2>/dev/null)"
                 echo "UPD_OPTIN=$(settings get global updatable_driver_production_opt_in_apps 2>/dev/null)"
                 echo "UPD_DRV_PKG=$(getprop ro.gfx.driver.0 2>/dev/null)"
+                echo "UPD_DRV_PKG1=$(getprop ro.gfx.driver.1 2>/dev/null)"
                 VK_FEAT=$(pm list features 2>/dev/null | grep 'android.hardware.vulkan.version' | head -n 1)
                 echo "VK_FEAT=${'$'}VK_FEAT"
                 CUSTOM_MOD=""
@@ -109,7 +127,13 @@ object GraphicsApiController {
                     esac
                 done
                 echo "CUSTOM_MOD=${'$'}CUSTOM_MOD"
-                CACHE_KB=$(du -sk /data/user_de/0/*/code_cache/*shader* /data/data/*/code_cache/*shader* 2>/dev/null | awk '{s+=$1} END {print s+0}')
+                CACHE_KB=$(du -sk \
+                    /data/user/0/*/code_cache/com.android.opengl.shaders_cache \
+                    /data/user/0/*/code_cache/com.android.skia.shaders_cache \
+                    /data/user_de/0/*/code_cache/com.android.opengl.shaders_cache \
+                    /data/user_de/0/*/code_cache/com.android.skia.shaders_cache \
+                    /data/user/0/*/code_cache/*shader* \
+                    /data/user_de/0/*/code_cache/*shader* 2>/dev/null | sort -u -k2 | awk '{s+=$1} END {print s+0}')
                 echo "CACHE_KB=${'$'}CACHE_KB"
             """.trimIndent()
 
@@ -154,8 +178,9 @@ object GraphicsApiController {
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .toSet()
-            val updDriverPkg = kv["UPD_DRV_PKG"].orEmpty()
-            val updSupported = updDriverPkg.isNotEmpty() || updOptIn.isNotEmpty() || kv["UPD_ALL"].orEmpty().isNotEmpty()
+            val updDriverPkg = kv["UPD_DRV_PKG"].orEmpty().ifEmpty { kv["UPD_DRV_PKG1"].orEmpty() }
+            // Strictly fail-closed: only advertise Updatable GPU Driver if ROM actually declares a driver package.
+            val updSupported = updDriverPkg.isNotEmpty()
 
             val customMod = kv["CUSTOM_MOD"].orEmpty()
                 .ifEmpty { daemonGraphics?.customDriverName.orEmpty() }
@@ -195,7 +220,7 @@ object GraphicsApiController {
         }
 
     /**
-     * Runtime-only HWUI renderer switch (resets automatically on reboot -> zero bootloop risk).
+     * Runtime-only HWUI renderer switch with readback verification (resets automatically on reboot).
      * Valid modes: "auto", "skiavk", "skiagl".
      */
     suspend fun setRuntimeHwuiRenderer(mode: String, vulkanAvailable: Boolean): Pair<Boolean, String> =
@@ -207,38 +232,38 @@ object GraphicsApiController {
             if (clean == "skiavk" && !vulkanAvailable) {
                 return@withContext false to "Blocked: Vulkan HAL not detected on this device"
             }
-            val cmd = if (clean == "auto") {
-                "setprop debug.hwui.renderer \"\""
-            } else {
-                "setprop debug.hwui.renderer $clean"
-            }
+            val targetVal = if (clean == "auto") "" else clean
+            val cmd = "setprop debug.hwui.renderer \"$targetVal\" && getprop debug.hwui.renderer"
             val res = runRoot(cmd)
-            if (res.isSuccess) {
+            val readback = res.out.lastOrNull()?.trim()?.lowercase().orEmpty()
+            if (res.isSuccess && readback == targetVal) {
                 val label = when (clean) {
-                    "skiavk" -> "SkiaVK (Vulkan) active for new app launches"
-                    "skiagl" -> "SkiaGL (OpenGL ES) active for new app launches"
+                    "skiavk" -> "SkiaVK (Vulkan) verified for new app launches"
+                    "skiagl" -> "SkiaGL (OpenGL ES) verified for new app launches"
                     else -> "HWUI Renderer restored to System Auto"
                 }
                 true to label
             } else {
-                false to "Failed to set debug.hwui.renderer"
+                false to "ROM rejected debug.hwui.renderer=$clean (actual: ${readback.ifEmpty { "auto" }})"
             }
         }
 
     /**
-     * Global ANGLE (OpenGL ES over Vulkan) toggle — strictly gated on ANGLE availability.
+     * Global ANGLE (OpenGL ES over Vulkan) toggle — strictly gated on ANGLE availability + readback verified.
      */
     suspend fun setGlobalAngleMode(enabled: Boolean, angleAvailable: Boolean): Pair<Boolean, String> =
         withContext(Dispatchers.IO) {
             if (enabled && !angleAvailable) {
                 return@withContext false to "Blocked: ANGLE driver is not installed on this ROM"
             }
+            ensureOemGraphicsBaseline()
             val value = if (enabled) "1" else "0"
-            val res = runRoot("settings put global angle_gl_driver_all_angle $value")
-            if (res.isSuccess) {
-                true to (if (enabled) "Global ANGLE (Vulkan) enabled for GLES apps" else "Global ANGLE disabled (Per-App / Default)")
+            val res = runRoot("settings put global angle_gl_driver_all_angle $value && settings get global angle_gl_driver_all_angle")
+            val readback = res.out.lastOrNull()?.trim().orEmpty()
+            if (res.isSuccess && readback == value) {
+                true to (if (enabled) "Global ANGLE (Vulkan) verified active" else "Global ANGLE disabled (Per-App / Default)")
             } else {
-                false to "Failed to update angle_gl_driver_all_angle"
+                false to "Failed to verify angle_gl_driver_all_angle"
             }
         }
 
@@ -261,6 +286,7 @@ object GraphicsApiController {
             return@withContext false to "Blocked: Updatable GPU Driver not available on this ROM"
         }
 
+        ensureOemGraphicsBaseline()
         val newAngleMap = state.anglePerAppMap.toMutableMap()
         val newOptIn = state.updatableDriverOptInApps.toMutableSet()
 
@@ -310,43 +336,87 @@ object GraphicsApiController {
     }
 
     /**
-     * Safely clears stale OpenGL/Skia shader caches (never touches app databases or user data).
+     * Safely clears stale OpenGL/Skia shader caches while protecting active SystemUI & CoreFlow Companion
+     * so flushing never induces a live UI flicker or crash.
      */
     suspend fun flushGpuShaderCaches(packageName: String? = null): Pair<Boolean, String> =
         withContext(Dispatchers.IO) {
             val cmd = if (packageName != null) {
-                if (!PACKAGE_REGEX.matches(packageName.trim())) {
+                val p = packageName.trim()
+                if (!PACKAGE_REGEX.matches(p)) {
                     return@withContext false to "Invalid package name"
                 }
-                val p = packageName.trim()
-                "rm -rf /data/user_de/0/$p/code_cache/*shader* /data/data/$p/code_cache/*shader* 2>/dev/null || true"
+                """
+                    rm -rf \
+                        /data/user/0/$p/code_cache/com.android.opengl.shaders_cache \
+                        /data/user/0/$p/code_cache/com.android.skia.shaders_cache \
+                        /data/user/0/$p/code_cache/*shader* \
+                        /data/user_de/0/$p/code_cache/com.android.opengl.shaders_cache \
+                        /data/user_de/0/$p/code_cache/com.android.skia.shaders_cache \
+                        /data/user_de/0/$p/code_cache/*shader* 2>/dev/null || true
+                """.trimIndent()
             } else {
-                "rm -rf /data/user_de/0/*/code_cache/*shader* /data/data/*/code_cache/*shader* 2>/dev/null || true"
+                """
+                    for base in /data/user/0 /data/user_de/0; do
+                        for d in "${'$'}base"/*; do
+                            [ -d "${'$'}d/code_cache" ] || continue
+                            pkg=$(basename "${'$'}d")
+                            case "${'$'}pkg" in
+                                com.android.systemui|io.coreflow.companion|android) continue ;;
+                            esac
+                            rm -rf "${'$'}d/code_cache/com.android.opengl.shaders_cache" \
+                                   "${'$'}d/code_cache/com.android.skia.shaders_cache" \
+                                   "${'$'}d/code_cache/"*shader* 2>/dev/null || true
+                        done
+                    done
+                """.trimIndent()
             }
             val res = runRoot(cmd)
             if (res.isSuccess) {
-                true to (if (packageName != null) "Shader cache cleared for $packageName" else "GPU shader caches flushed cleanly")
+                true to (if (packageName != null) "Shader cache cleared for $packageName" else "GPU shader caches flushed safely")
             } else {
                 false to "Shader cache flush failed"
             }
         }
 
     /**
-     * 1-tap clean rollback of all CoreFlow Graphics API runtime & AOSP global settings to stock OEM defaults.
+     * 1-tap clean rollback of all CoreFlow Graphics API runtime & AOSP global settings back to
+     * captured pre-CoreFlow OEM baseline (or clean AOSP defaults if no baseline existed).
      */
     suspend fun resetGraphicsStackToStock(): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val cmd = """
             setprop debug.hwui.renderer "" 2>/dev/null || true
-            settings delete global angle_gl_driver_all_angle 2>/dev/null || true
-            settings delete global angle_gl_driver_selection_pkgs 2>/dev/null || true
-            settings delete global angle_gl_driver_selection_values 2>/dev/null || true
-            settings delete global updatable_driver_all_apps 2>/dev/null || true
-            settings delete global updatable_driver_production_opt_in_apps 2>/dev/null || true
-            settings delete global updatable_driver_production_opt_out_apps 2>/dev/null || true
+            restore_setting() {
+                key="${'$'}1"
+                val="${'$'}2"
+                if [ -z "${'$'}val" ] || [ "${'$'}val" = "null" ]; then
+                    settings delete global "${'$'}key" 2>/dev/null || true
+                else
+                    settings put global "${'$'}key" "${'$'}val" 2>/dev/null || true
+                fi
+            }
+            if [ -f "$OEM_BASELINE_PATH" ]; then
+                ANGLE_ALL=$(grep '^ANGLE_ALL=' "$OEM_BASELINE_PATH" | head -n 1 | cut -d= -f2-)
+                ANGLE_PKGS=$(grep '^ANGLE_PKGS=' "$OEM_BASELINE_PATH" | head -n 1 | cut -d= -f2-)
+                ANGLE_VALS=$(grep '^ANGLE_VALS=' "$OEM_BASELINE_PATH" | head -n 1 | cut -d= -f2-)
+                UPD_OPTIN=$(grep '^UPD_OPTIN=' "$OEM_BASELINE_PATH" | head -n 1 | cut -d= -f2-)
+                restore_setting angle_gl_driver_all_angle "${'$'}ANGLE_ALL"
+                restore_setting angle_gl_driver_selection_pkgs "${'$'}ANGLE_PKGS"
+                restore_setting angle_gl_driver_selection_values "${'$'}ANGLE_VALS"
+                restore_setting updatable_driver_production_opt_in_apps "${'$'}UPD_OPTIN"
+                rm -f "$OEM_BASELINE_PATH" 2>/dev/null || true
+            else
+                settings delete global angle_gl_driver_all_angle 2>/dev/null || true
+                settings delete global angle_gl_driver_selection_pkgs 2>/dev/null || true
+                settings delete global angle_gl_driver_selection_values 2>/dev/null || true
+                settings delete global updatable_driver_all_apps 2>/dev/null || true
+                settings delete global updatable_driver_production_opt_in_apps 2>/dev/null || true
+                settings delete global updatable_driver_production_opt_out_apps 2>/dev/null || true
+            fi
         """.trimIndent()
         val res = runRoot(cmd)
         if (res.isSuccess) {
-            true to "Graphics API stack restored to stock OEM defaults"
+            true to "Graphics API stack restored to OEM baseline"
         } else {
             false to "Failed to reset graphics stack"
         }
