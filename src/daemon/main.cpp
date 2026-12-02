@@ -786,6 +786,12 @@ struct RuntimeStatusData {
     uint64_t causal_flush_count{0};
     // Graphics API & Renderer Pipeline Telemetry (Vulkan / ANGLE / SkiaVK / Custom Driver)
     v6::GraphicsApiSnapshot graphics{};
+    // Autonomous Daemon Intelligence & Self-Management Telemetry
+    double awake_cadence_hz{1.0};
+    uint64_t suppressed_false_janks{0};
+    std::string preloader_bucket{"day"};
+    uint64_t preloader_dwell_filtered{0};
+    std::string sensor_health{"healthy"};
     // Phase 3: Online Silicon EDP Knee Discovery (`silicon_edp.map`, CFEDP2)
     v6::EdpSnapshot silicon_edp{};
     std::vector<v6::AppDnaEntry> app_dna_entries{};
@@ -1188,6 +1194,13 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"eglDriver\":" << json_str(s.graphics.egl_driver)
         << ",\"foregroundApi\":" << json_str(v6::GraphicsApiProbe::foreground_api_name(s.graphics.foreground_api))
         << ",\"vulkanPipelineBoost\":" << (s.graphics.vulkan_pipeline_boost ? "true" : "false")
+        << "}"
+        << ",\"daemonIntelligence\":{"
+        << "\"awakeCadenceHz\":" << safe_num(s.awake_cadence_hz, 1.0)
+        << ",\"suppressedFalseJanks\":" << s.suppressed_false_janks
+        << ",\"preloaderBucket\":" << json_str(s.preloader_bucket)
+        << ",\"preloaderDwellFiltered\":" << s.preloader_dwell_filtered
+        << ",\"sensorHealth\":" << json_str(s.sensor_health)
         << "}"
         << ",\"memory\":{"
         << "\"totalBytes\":" << s.memory.total_bytes
@@ -2171,12 +2184,65 @@ int main(int argc, char* argv[]) {
     uint64_t last_sysfs_active_ms = 0U;
     uint64_t last_state_persist_ms = 0U;
     uint64_t last_jank_episode_ms = 0U;
+    uint64_t last_touch_event_ms = 0U;
+    uint64_t last_awake_activity_ms = 0U;
+    uint32_t thermal_stale_ticks = 0U;
+    std::string pending_preload_pkg;
+    uint64_t pending_preload_since_ms = 0U;
+    bool pending_preload_committed = false;
+
+    const auto current_time_bucket = [&]() noexcept -> uint8_t {
+        const uint64_t epoch_sec = clock_epoch_ms() / 1000ULL;
+        const std::time_t tt = static_cast<std::time_t>(epoch_sec);
+        std::tm local_tm{};
+        if (::localtime_r(&tt, &local_tm) == nullptr) return 2U;
+        const int hr = local_tm.tm_hour;
+        if (hr < 6) return 0U;   // night (00-05)
+        if (hr < 12) return 1U;  // morning (06-11)
+        if (hr < 18) return 2U;  // afternoon (12-17)
+        return 3U;               // evening (18-23)
+    };
+    const auto time_bucket_name = [](uint8_t b) noexcept -> const char* {
+        switch (b & 3U) {
+            case 0U: return "night";
+            case 1U: return "morning";
+            case 2U: return "afternoon";
+            default: return "evening";
+        }
+    };
+    const auto is_preloader_utility_pkg = [](std::string_view pkg) noexcept -> bool {
+        if (pkg.empty()) return true;
+        if (ContextEngine::is_system_launcher_package(pkg) ||
+            ContextEngine::is_background_system_service(pkg)) {
+            return true;
+        }
+        return pkg == "com.android.quicksearchbox" ||
+               pkg == "com.google.android.googlequicksearchbox" ||
+               pkg == "com.miui.home" ||
+               pkg == "com.android.settings";
+    };
+    const auto is_jank_corroborated = [&](uint64_t now_ms) noexcept -> bool {
+        if (live_status.ctx.mode == ContextMode::Gaming || last_fg.has_game_thread) {
+            return true;
+        }
+        const bool recent_touch = (last_touch_event_ms > 0U && now_ms >= last_touch_event_ms &&
+                                   (now_ms - last_touch_event_ms) <= 2500ULL);
+        return recent_touch ||
+               live_status.gpu_busy_pct.value_or(0.0) >= 25.0 ||
+               live_status.cpu_util_pct >= 35.0 ||
+               live_status.runqueue_delay_ms >= 0.5 ||
+               live_status.starvation_pressure > 0.05;
+    };
+
     (void)frame_bridge.start([&](const FrameEvent& ev) {
         if (ev.kind != FrameEventKind::FrameTimelineWindow || ev.frame_count == 0U || ev.missed_frames == 0U) {
             return;
         }
         if (ev.missed_frames * 100ULL >= ev.frame_count * 8ULL) {
             const uint64_t now_ms = clock_steady_ms();
+            if (!is_jank_corroborated(now_ms)) {
+                return; // Multi-Sensor Adaptive Jank Fusion: ignore uncorroborated LTPO idle FPS dips
+            }
             if (last_jank_episode_ms == 0U || now_ms >= last_jank_episode_ms + 15'000ULL) {
                 last_jank_episode_ms = now_ms;
                 const uint64_t pct = (ev.missed_frames * 100ULL) / ev.frame_count;
@@ -2240,13 +2306,15 @@ int main(int argc, char* argv[]) {
         return h == 0ULL ? 1ULL : h;
     };
     const auto record_preloader_launch = [&](const std::string& pkg) {
-        if (pkg.empty()) return;
+        if (pkg.empty() || is_preloader_utility_pkg(pkg)) return;
         const uint64_t h = hash_pkg_fnv1a(pkg);
         if (preloader_pkg_map.size() >= 64U && !preloader_pkg_map.contains(h)) {
             preloader_pkg_map.erase(preloader_pkg_map.begin());
         }
         preloader_pkg_map[h] = pkg;
-        preloader->record_launch(h);
+        const uint8_t bucket = current_time_bucket();
+        preloader->record_launch_bucketed(h, bucket);
+        live_status.preloader_bucket = time_bucket_name(bucket);
         preloader_dirty = true;
     };
     const auto build_fg_chain_tids = [&](const ForegroundAppInfo& fg, bool camera_active, uint64_t now_ms_override = 0U) {
@@ -2374,12 +2442,16 @@ int main(int argc, char* argv[]) {
     bool prev_published_bypass = false;
 
     const auto update_timer_cadence = [&](bool is_screen_off, bool charging_or_warm,
-                                          bool fire_fg_now, bool fire_thermal_now) {
+                                          bool fire_fg_now, bool fire_thermal_now,
+                                          bool awake_idle_cool = false) {
         if (sim_mode) return;
         const uint32_t base_ms = std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u);
         const uint32_t target_thermal_ms = is_screen_off
             ? std::max(base_ms, charging_or_warm ? 4000u : 10000u)
-            : base_ms;
+            : (awake_idle_cool ? std::max(base_ms, 3000u) : base_ms);
+        live_status.awake_cadence_hz = target_thermal_ms > 0u
+            ? (1000.0 / static_cast<double>(target_thermal_ms))
+            : 1.0;
         if (!fire_fg_now && !fire_thermal_now &&
             is_screen_off == timers_in_screen_off &&
             target_thermal_ms == active_thermal_interval_ms) {
@@ -2390,10 +2462,11 @@ int main(int argc, char* argv[]) {
         if (fg_timer_fd >= 0) {
             itimerspec fts{};
             if (!is_screen_off) {
+                const long fg_ns = awake_idle_cool ? 500'000'000L : 200'000'000L;
                 fts.it_interval.tv_sec = 0;
-                fts.it_interval.tv_nsec = 200'000'000L;
+                fts.it_interval.tv_nsec = fg_ns;
                 fts.it_value.tv_sec = 0;
-                fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : 200'000'000L;
+                fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : fg_ns;
             }
             (void)::timerfd_settime(fg_timer_fd, 0, &fts, nullptr);
         }
@@ -2413,11 +2486,16 @@ int main(int argc, char* argv[]) {
 
     const auto handle_touch = [&](uint64_t now_ms) {
         if (config.inspection_mode || live_status.thermal_emergency) return;
+        last_touch_event_ms = now_ms;
+        last_awake_activity_ms = now_ms;
         if (last_screen_off) {
             last_screen_off = probe.is_screen_off(topo);
             if (last_screen_off) return;
             // Instant wake-up: re-arm 200 ms foreground timer and base thermal timer within 50 ms.
-            update_timer_cadence(false, false, true, true);
+            update_timer_cadence(false, false, true, true, false);
+        } else if (active_thermal_interval_ms > std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u)) {
+            // Instant <5ms snap-back from 0.33 Hz awake-idle cadence to 1 Hz active cadence on touch.
+            update_timer_cadence(false, false, true, false, false);
         }
         const uint64_t ctx_clock_override = sim_mode ? now_ms : 0ULL;
         feedforward_freeze_until_ms = std::max<uint64_t>(feedforward_freeze_until_ms, now_ms + uint64_t{700});
@@ -3195,10 +3273,62 @@ int main(int argc, char* argv[]) {
             !ContextEngine::is_background_system_service(last_fg.package_name);
         if (boot_dec.allow_learning && fg_learnable && live_status.ctx.newly_launched_app) {
             ++live_status.session.launch_bursts;
-            if (config.enable_predictive_preload) {
-                record_preloader_launch(last_fg.package_name);
-            }
             app_dna.record_launch(last_fg.package_name, now_ms, to_dna_signature(last_fg.engine_class));
+        }
+
+        // Dwell-gated (>= 5s) & Utility-filtered Time-Bucketed Markov Preloader tracking
+        live_status.preloader_bucket = time_bucket_name(current_time_bucket());
+        if (!screen_off && boot_dec.allow_learning && config.enable_predictive_preload) {
+            if (fg_learnable && !is_preloader_utility_pkg(last_fg.package_name)) {
+                if (last_fg.package_name != pending_preload_pkg) {
+                    if (!pending_preload_pkg.empty() && !pending_preload_committed) {
+                        ++live_status.preloader_dwell_filtered;
+                    }
+                    pending_preload_pkg = last_fg.package_name;
+                    pending_preload_since_ms = now_ms;
+                    pending_preload_committed = false;
+                } else if (!pending_preload_committed && now_ms >= pending_preload_since_ms &&
+                           (now_ms - pending_preload_since_ms) >= 5000ULL) {
+                    record_preloader_launch(pending_preload_pkg);
+                    pending_preload_committed = true;
+                }
+            }
+        } else if (screen_off) {
+            pending_preload_pkg.clear();
+            pending_preload_committed = false;
+        }
+
+        // Sensor Watchdog & Adaptive Awake Cadence (1 Hz active -> 0.33 Hz cool-idle; <5ms epoll wake on touch)
+        if (!std::isfinite(soc_temp) || soc_temp < 0.0f) {
+            ++thermal_stale_ticks;
+        } else {
+            thermal_stale_ticks = 0U;
+        }
+        if (thermal_stale_ticks >= 5U) {
+            live_status.sensor_health = "degraded_thermal";
+        } else if (frame_pacing_quarantine_logged) {
+            live_status.sensor_health = "degraded_fps";
+        } else if (!live_status.battery.available) {
+            live_status.sensor_health = "degraded_battery";
+        } else {
+            live_status.sensor_health = "healthy";
+        }
+        if (!screen_off) {
+            const bool awake_busy =
+                touch_active_now ||
+                live_status.ctx.mode != ContextMode::Efficiency ||
+                live_status.cpu_util_pct >= 20.0 ||
+                gpu_busy.value_or(0.0) >= 15.0 ||
+                (std::isfinite(soc_temp) && soc_temp >= 42.0f) ||
+                live_status.thermal_guard ||
+                boot_dec.boot_settle_active;
+            if (awake_busy || last_awake_activity_ms == 0U) {
+                last_awake_activity_ms = now_ms;
+            }
+            const bool awake_idle_cool =
+                !awake_busy && now_ms >= last_awake_activity_ms &&
+                (now_ms - last_awake_activity_ms) >= 10'000ULL;
+            update_timer_cadence(false, live_status.battery.charging, false, false, awake_idle_cool);
         }
 
         // Pillar 3: Zero-Wear On-Device Context Learning (RAM cost-to-gain; ScreenOff significant-drift flush)
@@ -3243,7 +3373,14 @@ int main(int argc, char* argv[]) {
             live_status.frame_pacing_verified = frame_pacing.verified();
             live_status.frame_pacing_source = frame_pacing.active_source().empty() ? "unavailable" : frame_pacing.active_source();
             live_status.measured_fps = fps_sample.measured_fps;
-            live_status.jank_ratio = fps_sample.jank_ratio;
+            // Multi-Sensor Adaptive Jank Fusion: suppress uncorroborated LTPO idle FPS dips
+            // when there is no active touch, GPU/CPU load, or schedstat starvation (Gaming exempt).
+            if (fps_sample.jank_ratio >= 0.08 && !is_jank_corroborated(now_ms)) {
+                live_status.jank_ratio = -1.0;
+                ++live_status.suppressed_false_janks;
+            } else {
+                live_status.jank_ratio = fps_sample.jank_ratio;
+            }
             live_status.frame_budget_ms = (topo.refresh_hz > 0U)
                 ? (1000.0 / static_cast<double>(std::clamp(topo.refresh_hz, 30U, 240U)))
                 : fps_sample.frame_budget_ms;
@@ -3381,10 +3518,13 @@ int main(int argc, char* argv[]) {
                         storage_tel.thrashing_pressure < 0.25 &&
                         !storage_tel.direct_reclaim_storm &&
                         (!last_mem_snap.valid || last_mem_snap.available_ratio() >= 0.25)) {
-                        const auto pred = preloader->predict_next(hash_pkg_fnv1a(last_fg.package_name));
+                        const auto pred = preloader->predict_next_bucketed(
+                            hash_pkg_fnv1a(last_fg.package_name), current_time_bucket());
                         if (pred.has_prediction) {
                             const auto pit = preloader_pkg_map.find(pred.target_hash);
-                            if (pit != preloader_pkg_map.end() && pit->second != last_fg.package_name) {
+                            if (pit != preloader_pkg_map.end() &&
+                                pit->second != last_fg.package_name &&
+                                !is_preloader_utility_pkg(pit->second)) {
                                 const uint64_t basis = last_mem_snap.valid
                                     ? last_mem_snap.available_bytes
                                     : topo.total_ram_bytes;
@@ -3750,9 +3890,6 @@ int main(int argc, char* argv[]) {
                 !ContextEngine::is_background_system_service(fg.package_name);
             if (boot_dec.allow_learning && fg_learnable && live_status.ctx.newly_launched_app) {
                 ++live_status.session.launch_bursts;
-                if (config.enable_predictive_preload) {
-                    record_preloader_launch(fg.package_name);
-                }
                 app_dna.record_launch(fg.package_name, now_ms, to_dna_signature(fg.engine_class));
                 live_status.app_dna_learned = app_dna.learned_count();
                 const bool cam_launch = live_status.ctx.camera_boost_active && config.enable_camera_boost;
