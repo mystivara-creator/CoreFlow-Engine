@@ -120,6 +120,41 @@ int main() {
         assert(fg_vk.pid == 4200);
         assert(fg_vk.has_game_thread);
         assert(fg_vk.graphics_api == coreflow::v5::ForegroundGraphicsApi::Vulkan);
+
+        // 3c. Modern Android 15-17 Compose SkiaVK app where libvulkan/vulkan.adreno.so sits past 100 KB
+        //     after Zygote's preloaded libEGL/libGLESv2 mappings.
+        write_file(top_app, "4300\n");
+        write_file(proc / "4300/cmdline", std::string("io.coreflow.companion\0", 22));
+        write_file(proc / "4300/oom_score_adj", "0\n");
+        write_file(proc / "4300/stat", "4300 (companion) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+        write_file(proc / "4300/task/4301/comm", "RenderThread\n");
+        write_file(proc / "4300/task/4301/stat", "4301 (RenderThread) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+        std::string large_maps = "7000-8000 r-xp 0000 00:00 0 /system/lib64/libEGL.so\n"
+                                 "8000-9000 r-xp 0000 00:00 0 /system/lib64/libGLESv2.so\n";
+        for (int i = 0; i < 1200; ++i) {
+            large_maps += "7f000000-7f010000 rw-p 0000 00:00 0 [anon:dalvik-alloc-padding-" + std::to_string(i) + "]\n";
+        }
+        assert(large_maps.size() > 80000U); // Well beyond legacy 48 KB truncation!
+        large_maps += "7f900000-7f910000 r-xp 0000 00:00 0 /vendor/lib64/hw/vulkan.adreno.so\n";
+        write_file(proc / "4300/maps", large_maps);
+
+        const auto fg_skiavk = ctx.resolve_foreground_app(top_app.string(), 9000);
+        assert(fg_skiavk.pid == 4300);
+        assert(!fg_skiavk.has_game_thread);
+        assert(fg_skiavk.graphics_api == coreflow::v5::ForegroundGraphicsApi::SkiaVk);
+
+        // 4. Universal active IME auto-discovery & OEM-agnostic structural filter
+        const fs::path settings_xml = root / "case3/settings_secure.xml";
+        write_file(settings_xml,
+                   "<settings version=\"-1\">\n"
+                   "  <setting id=\"42\" name=\"default_input_method\" value=\"com.custom.oem.superime/.ImeService\" />\n"
+                   "</settings>\n");
+        const std::string ime_pkg = coreflow::v5::ContextEngine::discover_active_ime_package(settings_xml.string());
+        assert(ime_pkg == "com.custom.oem.superime");
+        assert(coreflow::v5::ContextEngine::is_background_system_service("com.xiaomi.type"));
+        assert(coreflow::v5::ContextEngine::is_background_system_service("com.samsung.android.honeyboard"));
+        assert(coreflow::v5::ContextEngine::is_background_system_service("com.hyper.gallery.plugin"));
+        assert(coreflow::v5::ContextEngine::is_background_system_service("com.android.photopicker"));
     }
 
     fs::remove_all(root, ec);

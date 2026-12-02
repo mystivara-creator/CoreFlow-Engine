@@ -2030,10 +2030,16 @@ int main(int argc, char* argv[]) {
     AndroidFrameEventBridge frame_bridge;
     v6::AppDnaStore app_dna;
     app_dna.initialize(state_dir);
+    const std::string discovered_ime = ContextEngine::discover_active_ime_package();
+    if (!discovered_ime.empty()) {
+        context_engine.set_active_ime_package(discovered_ime);
+        (void)app_dna.prune_package(discovered_ime);
+    }
     (void)app_dna.prune_if([](std::string_view pkg) noexcept -> bool {
         return ContextEngine::is_system_launcher_package(pkg) ||
                ContextEngine::is_background_system_service(pkg);
     });
+    (void)app_dna.prune_below_samples(v6::AppDnaStore::kMinSamplesForCommit);
 
     const auto apply_config_to_subsystems = [&]() {
         context_engine.set_profile(ContextEngine::parse_profile(config.profile));

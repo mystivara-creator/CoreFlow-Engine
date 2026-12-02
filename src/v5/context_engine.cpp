@@ -12,6 +12,7 @@
 #include <chrono>
 #include <fcntl.h>
 #include <filesystem>
+#include <fstream>
 #include <sched.h>
 #include <sstream>
 #include <sys/stat.h>
@@ -295,7 +296,12 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
     };
     if (ends_with(".service") || ends_with(".provider") || ends_with(".overlay") ||
         ends_with(".providers") || ends_with(".daemon") || ends_with(".verifier") ||
-        ends_with(".agent") || ends_with(".stub")) {
+        ends_with(".agent") || ends_with(".stub") || ends_with(".plugin") ||
+        ends_with(".photopicker") || ends_with(".packageinstaller") ||
+        ends_with(".permissioncontroller") || ends_with(".documentsui") ||
+        ends_with(".wallpaper") || ends_with(".incallui") ||
+        ends_with(".contentextension") || ends_with(".personalassistant") ||
+        ends_with(".voiceassist") || ends_with(".honeyboard") || ends_with(".ime")) {
         return true;
     }
     if (starts_with("com.android.providers.") ||
@@ -306,10 +312,13 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
         starts_with("com.qti.") ||
         starts_with("com.mediatek.") ||
         starts_with("com.preff.kb.") ||
-        lower.find("inputmethod") != std::string::npos) {
+        lower.find("inputmethod") != std::string::npos ||
+        lower.find("keyboard") != std::string::npos) {
         return true;
     }
     return lower == "com.xiaomi.xmsf" ||
+           lower == "com.xiaomi.type" ||
+           lower == "com.miui.securitymanager" ||
            lower == "com.xiaomi.joyose" ||
            lower == "com.xiaomi.metoknlp" ||
            lower == "com.xiaomi.mi_connect_service" ||
@@ -388,6 +397,34 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.facebook.services" ||
            lower == "com.facebook.appmanager" ||
            lower == "com.facebook.system";
+}
+
+std::string ContextEngine::discover_active_ime_package(std::string_view settings_secure_xml_path) noexcept {
+    if (settings_secure_xml_path.empty()) return {};
+    std::ifstream in{std::string(settings_secure_xml_path)};
+    if (!in.is_open()) return {};
+    std::string line;
+    size_t lines_read = 0U;
+    while (std::getline(in, line) && lines_read < 4096U) {
+        ++lines_read;
+        if (line.find("name=\"default_input_method\"") == std::string::npos) continue;
+        const size_t val_pos = line.find("value=\"");
+        if (val_pos == std::string::npos) continue;
+        const size_t start = val_pos + 7U;
+        const size_t end = line.find('"', start);
+        if (end == std::string::npos || end <= start) continue;
+        const std::string_view val(line.data() + start, end - start);
+        const size_t slash = val.find('/');
+        const std::string_view pkg = (slash == std::string_view::npos) ? val : val.substr(0U, slash);
+        if (pkg.size() >= 3U && pkg.find('.') != std::string_view::npos) {
+            return to_lower_copy(pkg);
+        }
+    }
+    return {};
+}
+
+void ContextEngine::set_active_ime_package(std::string pkg) noexcept {
+    active_ime_pkg_ = to_lower_copy(pkg);
 }
 
 ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcept {
@@ -585,8 +622,10 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         const bool user_configured =
             gaming_apps_.contains(pkg_lower) || smoothness_apps_.contains(pkg_lower) ||
             battery_apps_.contains(pkg_lower) || excluded_apps_.contains(pkg_lower);
+        const bool is_active_ime = !active_ime_pkg_.empty() && pkg_lower == active_ime_pkg_;
         const bool is_bg_service =
-            !user_configured && (cmd.has_service_suffix || is_background_system_service(pkg_lower));
+            !user_configured && (cmd.has_service_suffix || is_active_ime || is_background_system_service(pkg_lower));
+        if (is_active_ime && !user_configured) return;
         if (require_adj_zero_and_rt && is_bg_service) return;
 
         // Android ActivityManager invariant:
@@ -789,37 +828,64 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
         }
     }
 
-    // Bounded one-shot runtime engine & graphics API library signature check (<= 48 KB read, cached per PID)
-    // detects Unreal/Unity/Godot binaries and active Vulkan / ANGLE / SkiaVK / OpenGL ES renderers.
-    const fs::path maps_path = fs::path(procfs_root_) / std::to_string(best_pid) / "maps";
-    const std::string maps_head = read_small_file(maps_path, 49152U);
-    if (!result.has_game_thread && !maps_head.empty() &&
-        (maps_head.find("libUE4.so") != std::string::npos ||
-         maps_head.find("libUnreal.so") != std::string::npos ||
-         maps_head.find("libunity.so") != std::string::npos ||
-         maps_head.find("libil2cpp.so") != std::string::npos ||
-         maps_head.find("libgodot") != std::string::npos)) {
-        result.has_game_thread = true;
+    // Streaming line-by-line executable-segment scan of /proc/<pid>/maps (cached 3s per PID).
+    // Modern Android 15-17 apps have 300 KB - 1.5 MB maps files where libvulkan.so, vulkan.*.so,
+    // libEGL_angle.so, and Unity/UE libraries sit well past the first 48 KB (which only holds
+    // Zygote's preloaded libEGL/libGLES). Streaming r-xp lines finds all of them with O(1) RAM.
+    bool maps_has_angle = false;
+    bool maps_has_vulkan = false;
+    bool maps_has_gles = false;
+    {
+        const fs::path maps_path = fs::path(procfs_root_) / std::to_string(best_pid) / "maps";
+        std::ifstream maps_in(maps_path);
+        if (maps_in.is_open()) {
+            std::string line;
+            size_t lines_scanned = 0U;
+            while (std::getline(maps_in, line) && lines_scanned < 6144U) {
+                ++lines_scanned;
+                // Only inspect executable shared-library mappings (fast reject non-exec/anon lines).
+                if (line.find(".so") == std::string::npos) continue;
+                if (line.find(" r-x") == std::string::npos && line.find(" r--") == std::string::npos) continue;
+
+                if (!result.has_game_thread &&
+                    (line.find("libUE4.so") != std::string::npos ||
+                     line.find("libUnreal.so") != std::string::npos ||
+                     line.find("libunity.so") != std::string::npos ||
+                     line.find("libil2cpp.so") != std::string::npos ||
+                     line.find("libgodot") != std::string::npos)) {
+                    result.has_game_thread = true;
+                }
+                if (!maps_has_angle &&
+                    (line.find("libEGL_angle.so") != std::string::npos ||
+                     line.find("libGLESv2_angle.so") != std::string::npos)) {
+                    maps_has_angle = true;
+                }
+                if (!maps_has_vulkan &&
+                    (line.find("/hw/vulkan.") != std::string::npos ||
+                     line.find("libvulkan.so") != std::string::npos)) {
+                    maps_has_vulkan = true;
+                }
+                if (!maps_has_gles &&
+                    (line.find("libGLESv3") != std::string::npos ||
+                     line.find("libGLESv2") != std::string::npos ||
+                     line.find("libEGL") != std::string::npos)) {
+                    maps_has_gles = true;
+                }
+                // Early exit once we've found both a game engine and the highest-priority graphics API.
+                if (result.has_game_thread && maps_has_angle) break;
+            }
+        }
     }
 
-    if (saw_angle_thread ||
-        (!maps_head.empty() &&
-         (maps_head.find("libEGL_angle.so") != std::string::npos ||
-          maps_head.find("libGLESv2_angle.so") != std::string::npos))) {
+    if (saw_angle_thread || maps_has_angle) {
         result.graphics_api = ForegroundGraphicsApi::AngleVulkan;
-    } else if (saw_vulkan_thread ||
-               (!maps_head.empty() &&
-                (maps_head.find("/hw/vulkan.") != std::string::npos ||
-                 maps_head.find("libvulkan.so") != std::string::npos))) {
+    } else if (saw_vulkan_thread || maps_has_vulkan) {
         result.graphics_api = (saw_skiavk_thread || (!result.has_game_thread && !saw_vulkan_thread && result.has_render_thread))
             ? ForegroundGraphicsApi::SkiaVk
             : ForegroundGraphicsApi::Vulkan;
     } else if (saw_skiavk_thread) {
         result.graphics_api = ForegroundGraphicsApi::SkiaVk;
-    } else if (!maps_head.empty() &&
-               (maps_head.find("libGLESv3") != std::string::npos ||
-                maps_head.find("libGLESv2") != std::string::npos ||
-                maps_head.find("libEGL") != std::string::npos)) {
+    } else if (maps_has_gles) {
         result.graphics_api = ForegroundGraphicsApi::OpenGles;
     }
 

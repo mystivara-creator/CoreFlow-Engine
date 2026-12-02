@@ -127,6 +127,31 @@ size_t AppDnaStore::prune_if(bool (*predicate)(std::string_view) noexcept) noexc
     return removed;
 }
 
+bool AppDnaStore::prune_package(std::string_view package_name) noexcept {
+    if (package_name.empty()) return false;
+    const auto it = entries_.find(std::string(package_name));
+    if (it == entries_.end()) return false;
+    entries_.erase(it);
+    dirty_ = true;
+    return true;
+}
+
+size_t AppDnaStore::prune_below_samples(uint32_t min_samples) noexcept {
+    size_t removed = 0U;
+    for (auto it = entries_.begin(); it != entries_.end();) {
+        if (it->second.sample_count < min_samples) {
+            it = entries_.erase(it);
+            ++removed;
+        } else {
+            ++it;
+        }
+    }
+    if (removed > 0U) {
+        dirty_ = true;
+    }
+    return removed;
+}
+
 void AppDnaStore::evict_lru_if_needed() noexcept {
     while (entries_.size() >= kMaxEntries) {
         auto victim = entries_.begin();
@@ -298,14 +323,19 @@ double AppDnaStore::efficiency_weight_for(const std::string& package_name) const
 bool AppDnaStore::has_significant_drift() const noexcept {
     if (!dirty_) return false;
     for (const auto& [_, e] : entries_) {
-        if (!e.persisted_on_disk) return true;
+        if (!e.persisted_on_disk) {
+            // Probation gate: transient popups/pickers (< kMinSamplesForCommit) stay RAM-only
+            // and never trigger flash writes or pollute persistent App DNA.
+            if (e.sample_count >= kMinSamplesForCommit) return true;
+            continue;
+        }
         if (std::abs(e.uclamp_bias - e.persisted_uclamp_bias) >= kMinBiasDriftForFlush) return true;
         if (std::abs(e.efficiency_weight - e.persisted_efficiency_weight) >= kMinEfficiencyDriftForFlush) return true;
     }
     return false;
 }
 
-bool AppDnaStore::flush_atomic_now() noexcept {
+bool AppDnaStore::flush_atomic_now(bool skip_probation) noexcept {
     if (store_path_.empty()) return true;
     std::error_code ec;
     const fs::path parent = fs::path(store_path_).parent_path();
@@ -315,6 +345,9 @@ bool AppDnaStore::flush_atomic_now() noexcept {
     out << "CFDNA2\n";
     out << std::fixed << std::setprecision(4);
     for (const auto& [_, e] : entries_) {
+        if (skip_probation && !e.persisted_on_disk && e.sample_count < kMinSamplesForCommit) {
+            continue;
+        }
         out << e.package_name << ' '
             << e.uclamp_bias << ' '
             << e.avg_thermal_slope << ' '
@@ -327,6 +360,9 @@ bool AppDnaStore::flush_atomic_now() noexcept {
     }
     if (!write_file_atomic(store_path_, out.str())) return false;
     for (auto& [_, e] : entries_) {
+        if (skip_probation && !e.persisted_on_disk && e.sample_count < kMinSamplesForCommit) {
+            continue;
+        }
         e.persisted_uclamp_bias = e.uclamp_bias;
         e.persisted_efficiency_weight = e.efficiency_weight;
         e.persisted_on_disk = true;
@@ -338,12 +374,12 @@ bool AppDnaStore::flush_atomic_now() noexcept {
 
 bool AppDnaStore::flush_if_significant() noexcept {
     if (!has_significant_drift()) return true;
-    return flush_atomic_now();
+    return flush_atomic_now(true);
 }
 
 bool AppDnaStore::flush_if_dirty() noexcept {
     if (!dirty_ || store_path_.empty()) return true;
-    return flush_atomic_now();
+    return flush_atomic_now(false);
 }
 
 std::vector<AppDnaEntry> AppDnaStore::snapshot_entries() const {
