@@ -8,9 +8,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -364,17 +362,7 @@ fun CoreFlowApp(
                     .fillMaxSize()
                     .background(MiuixTheme.colorScheme.surface),
                 transitionSpec = {
-                    if (targetState > initialState) {
-                        (slideInHorizontally(tween(280)) { it } togetherWith
-                            slideOutHorizontally(tween(280)) { -it / 4 }).apply {
-                            targetContentZIndex = 1f
-                        }
-                    } else {
-                        (slideInHorizontally(tween(260)) { -it / 4 } togetherWith
-                            slideOutHorizontally(tween(260)) { it }).apply {
-                            targetContentZIndex = 0f
-                        }
-                    }
+                    iosParallaxRouteTransition(isForward = targetState > initialState)
                 },
                 label = "CoreFlowRouteTransition",
             ) { route ->
@@ -513,7 +501,10 @@ fun CoreFlowApp(
         LaunchedEffect(selectedTab) {
             val targetPage = navTabs.indexOfFirst { it.index == selectedTab }.coerceIn(0, navTabs.lastIndex)
             if (pagerState.currentPage != targetPage) {
-                pagerState.animateScrollToPage(targetPage, animationSpec = tween(260))
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = tween(durationMillis = 320, easing = IosPushPopEasing),
+                )
             }
         }
 
@@ -536,6 +527,10 @@ fun CoreFlowApp(
                             icon = MiuixIcons.Refresh,
                             contentDescription = "Refresh",
                             onClick = { triggerPullRefresh() },
+                            backdropLayer = backdropLayer,
+                            contentPosInRoot = contentPosInRoot,
+                            advancedTextures = advancedTextures,
+                            isFrostedGlass = isFrostedGlass,
                             modifier = Modifier.padding(end = 12.dp),
                         )
                     },
@@ -1116,7 +1111,8 @@ fun CoreFlowApp(
 
         AnimatedVisibility(
             visible = startupLoading,
-            exit = fadeOut(tween(280)),
+            exit = fadeOut(tween(340, easing = IosPushPopEasing)) +
+                scaleOut(targetScale = 1.07f, animationSpec = tween(340, easing = IosPushPopEasing)),
         ) {
             CoreFlowStartupSplash(
                 isIndonesian = strings.isIndonesian,

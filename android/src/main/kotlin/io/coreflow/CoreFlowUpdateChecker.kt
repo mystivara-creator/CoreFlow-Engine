@@ -164,8 +164,15 @@ object CoreFlowUpdateChecker {
         val remoteCanonical = deriveCanonicalVersionCode(normRemote, remoteCode)
         // Companion App CI builds add `ciBuildNumber` (0..9999) to BuildConfig.VERSION_CODE,
         // so derive the app's canonical base from versionName when parseable.
+        // Post-Rebuild releases (e.g. v6.2.0 with versionCode 64600+) intentionally live above
+        // the legacy 62000 epoch, so preserve their hundred-aligned base code when >= 64000.
         val localCanonical = if (isCompanionApp) {
-            deriveCanonicalVersionCode(normLocal, 0).takeIf { it > 0 } ?: localCode
+            val fromName = deriveCanonicalVersionCode(normLocal, 0)
+            if (localCode >= 64000 && fromName < 63000) {
+                (localCode / 100) * 100
+            } else {
+                fromName.takeIf { it > 0 } ?: localCode
+            }
         } else {
             deriveCanonicalVersionCode(normLocal, localCode)
         }

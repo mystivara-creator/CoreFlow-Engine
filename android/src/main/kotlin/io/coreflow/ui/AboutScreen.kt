@@ -6,10 +6,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -109,7 +105,6 @@ private enum class SocialGlyphKind {
 private data class SocialQuickLink(
     val label: String,
     val url: String,
-    val accent: Color,
     val glyph: SocialGlyphKind,
 )
 
@@ -117,31 +112,26 @@ private val CREATOR_SOCIAL_LINKS = listOf(
     SocialQuickLink(
         label = "Instagram",
         url = "https://instagram.com/mystivara",
-        accent = Color(0xFFE1306C),
         glyph = SocialGlyphKind.INSTAGRAM,
     ),
     SocialQuickLink(
         label = "Pinterest",
         url = "https://www.pinterest.com/mystivara/",
-        accent = Color(0xFFE60023),
         glyph = SocialGlyphKind.PINTEREST,
     ),
     SocialQuickLink(
         label = "Threads",
         url = "https://www.threads.net/@mystivara",
-        accent = Color(0xFF64748B),
         glyph = SocialGlyphKind.THREADS,
     ),
     SocialQuickLink(
         label = "YouTube",
         url = "https://youtube.com/@mystivara1",
-        accent = Color(0xFFFF0033),
         glyph = SocialGlyphKind.YOUTUBE,
     ),
     SocialQuickLink(
         label = "Facebook",
         url = "https://www.facebook.com/share/1EVJ8AWYkQ/",
-        accent = Color(0xFF1877F2),
         glyph = SocialGlyphKind.FACEBOOK,
     ),
 )
@@ -156,15 +146,14 @@ private enum class SponsorLogoKind {
 private data class SponsorLogoEntry(
     val name: String,
     val url: String,
-    val tint: Color,
     val kind: SponsorLogoKind,
 )
 
 private val ABOUT_SPONSOR_LOGOS = listOf(
-    SponsorLogoEntry("Claude", "https://claude.ai", Color(0xFFD97757), SponsorLogoKind.CLAUDE),
-    SponsorLogoEntry("ChatGPT", "https://chatgpt.com", Color(0xFF10A37F), SponsorLogoKind.CHATGPT),
-    SponsorLogoEntry("Gemini", "https://gemini.google.com", Color(0xFF4285F4), SponsorLogoKind.GEMINI),
-    SponsorLogoEntry("GitHub", "https://github.com/mystivara-creator/CoreFlow-Engine", Color(0xFF8B5CF6), SponsorLogoKind.GITHUB),
+    SponsorLogoEntry("Claude", "https://claude.ai", SponsorLogoKind.CLAUDE),
+    SponsorLogoEntry("ChatGPT", "https://chatgpt.com", SponsorLogoKind.CHATGPT),
+    SponsorLogoEntry("Gemini", "https://gemini.google.com", SponsorLogoKind.GEMINI),
+    SponsorLogoEntry("GitHub", "https://github.com/mystivara-creator/CoreFlow-Engine", SponsorLogoKind.GITHUB),
 )
 
 @Composable
@@ -189,17 +178,7 @@ fun AboutScreen(
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface),
         transitionSpec = {
-            if (targetState) {
-                (slideInHorizontally(tween(280)) { it } togetherWith
-                    slideOutHorizontally(tween(280)) { -it / 4 }).apply {
-                    targetContentZIndex = 1f
-                }
-            } else {
-                (slideInHorizontally(tween(260)) { -it / 4 } togetherWith
-                    slideOutHorizontally(tween(260)) { it }).apply {
-                    targetContentZIndex = 0f
-                }
-            }
+            iosParallaxRouteTransition(isForward = targetState)
         },
         label = "about_subpage_nav",
     ) { inLicensePage ->
@@ -229,6 +208,7 @@ private fun AboutOverviewPage(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     val ver = daemonVersion?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
 
     var githubAvatar by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -237,483 +217,469 @@ private fun AboutOverviewPage(
     }
 
     val cardBg = if (dark) {
-        Color(0xFF1A1C22).copy(alpha = 0.88f)
+        Color(0xFF1C1C1E).copy(alpha = 0.92f)
     } else {
-        Color.White.copy(alpha = 0.92f)
+        Color.White.copy(alpha = 0.96f)
     }
     val cardColors = CardDefaults.defaultColors(color = cardBg)
     val cardRim = if (dark) {
         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f)))
     } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.04f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.05f)))
     }
-    val hairlineColor = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f)
+    val hairlineColor = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Authentic Xiaomi HyperOS 4 Pastel Aurora Mesh Backdrop
-        HyperOsAboutAuroraBackdrop(dark = dark, modifier = Modifier.fillMaxSize())
+    IosInteractiveBackContainer(onBack = onBack) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Subtle Pure Monochrome Studio Luminance Mist Backdrop
+            HyperOsAboutAuroraBackdrop(dark = dark, modifier = Modifier.fillMaxSize())
 
-        Scaffold(
-            containerColor = Color.Transparent,
-            topBar = {
-                SmallTopAppBar(
-                    title = "",
-                    color = Color.Transparent,
-                    navigationIcon = {
-                        IosLiquidGlassCircleButton(
-                            icon = MiuixIcons.Back,
-                            contentDescription = "Back",
-                            onClick = onBack,
-                            modifier = Modifier.padding(start = 12.dp),
-                        )
-                    },
-                )
-            },
-        ) { innerPadding ->
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        val h = size.height
-                        if (h > 1f) {
-                            val topPadPx = innerPadding.calculateTopPadding().toPx()
-                            val fadeStart = ((topPadPx - 8.dp.toPx()) / h).coerceIn(0f, 0.25f)
-                            val fadeEnd = ((topPadPx + 18.dp.toPx()) / h).coerceIn(fadeStart + 0.01f, 0.35f)
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    fadeStart to Color.Transparent,
-                                    fadeEnd to Color.Black,
-                                    1f to Color.Black,
-                                ),
-                                blendMode = BlendMode.DstIn,
+            Scaffold(
+                containerColor = Color.Transparent,
+                topBar = {
+                    SmallTopAppBar(
+                        title = "",
+                        color = Color.Transparent,
+                        navigationIcon = {
+                            IosLiquidGlassCircleButton(
+                                icon = MiuixIcons.Back,
+                                contentDescription = "Back",
+                                onClick = onBack,
+                                modifier = Modifier.padding(start = 12.dp),
                             )
-                        }
-                    }
-                    .overScrollVertical()
-                    .scrollEndHaptic(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 26.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 28.dp,
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // 1. Authentic Xiaomi HyperOS 4 Hero Brand Identity
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .shadow(
-                                    elevation = 14.dp,
-                                    shape = RoundedCornerShape(20.dp),
-                                    ambientColor = Color(0xFF4F46E5).copy(alpha = 0.28f),
-                                    spotColor = Color(0xFF4F46E5).copy(alpha = 0.28f),
+                        },
+                    )
+                },
+            ) { innerPadding ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val h = size.height
+                            if (h > 1f) {
+                                val topPadPx = innerPadding.calculateTopPadding().toPx()
+                                val fadeStart = ((topPadPx - 8.dp.toPx()) / h).coerceIn(0f, 0.25f)
+                                val fadeEnd = ((topPadPx + 18.dp.toPx()) / h).coerceIn(fadeStart + 0.01f, 0.35f)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        fadeStart to Color.Transparent,
+                                        fadeEnd to Color.Black,
+                                        1f to Color.Black,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
                                 )
-                                .clip(RoundedCornerShape(20.dp))
-                                .border(1.dp, Color.White.copy(alpha = if (dark) 0.16f else 0.70f), RoundedCornerShape(20.dp))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine")
-                                },
+                            }
+                        }
+                        .overScrollVertical()
+                        .scrollEndHaptic(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = innerPadding.calculateTopPadding() + 26.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // 1. Minimalist Apple Studio Brand Identity
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp, bottom = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_coreflow_brand),
-                                contentDescription = "CoreFlow Engine",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-
-                        Spacer(Modifier.height(18.dp))
-
-                        val titleBrush = if (dark) {
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFFEEF2FF), Color(0xFFD8D6FF), Color(0xFFF5D8EA)),
-                            )
-                        } else {
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF231D6E), Color(0xFF563B7E), Color(0xFF8C4E73)),
-                            )
-                        }
-
-                        Text(
-                            text = "CoreFlow Engine",
-                            style = TextStyle(
-                                brush = titleBrush,
-                                fontSize = 31.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.5).sp,
-                                textAlign = TextAlign.Center,
-                            ),
-                        )
-
-                        Spacer(Modifier.height(6.dp))
-
-                        Text(
-                            text = ver,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 0.4.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-
-                // 2. Xiaomi HyperOS Specs Card (Engine / Version / Architecture)
-                item {
-                    val cardShape = RoundedCornerShape(26.dp)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .border(0.8.dp, cardRim, cardShape),
-                        colors = cardColors,
-                        cornerRadius = 26.dp,
-                        insideMargin = PaddingValues(0.dp),
-                        pressFeedbackType = PressFeedbackType.None,
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            XiaomiSpecRow(
-                                label = if (strings.isIndonesian) "Nama Engine" else "Engine name",
-                                value = "CoreFlow Engine",
-                            )
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .height(0.6.dp)
-                                    .background(hairlineColor),
-                            )
-                            XiaomiSpecRow(
-                                label = if (strings.isIndonesian) "Versi Framework" else "Engine version",
-                                value = "v$ver",
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .height(0.6.dp)
-                                    .background(hairlineColor),
-                            )
-                            XiaomiSpecRow(
-                                label = if (strings.isIndonesian) "Arsitektur" else "Architecture",
-                                value = "C++23 · Rust · Miuix",
-                            )
-                        }
-                    }
-                }
-
-                // 3. Creator Profile (Real GitHub Photo) + Support & Official Links
-                item {
-                    val cardShape = RoundedCornerShape(26.dp)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .border(0.8.dp, cardRim, cardShape),
-                        colors = cardColors,
-                        cornerRadius = 26.dp,
-                        insideMargin = PaddingValues(0.dp),
-                        pressFeedbackType = PressFeedbackType.None,
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            // Real GitHub Profile Header
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
+                                    .size(72.dp)
+                                    .shadow(
+                                        elevation = 14.dp,
+                                        shape = RoundedCornerShape(20.dp),
+                                        ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.16f),
+                                        spotColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.16f),
+                                    )
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .border(1.dp, Color.White.copy(alpha = if (dark) 0.18f else 0.80f), RoundedCornerShape(20.dp))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        openAboutUrl(context, "https://github.com/mystivara-creator")
-                                    }
-                                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine")
+                                    },
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(CircleShape)
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                        .border(
-                                            1.2.dp,
-                                            MiuixTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                            CircleShape,
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val avatar = githubAvatar
-                                    if (avatar != null) {
-                                        Image(
-                                            bitmap = avatar,
-                                            contentDescription = "Mystivara GitHub Avatar",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        Text(
-                                            text = "M",
-                                            fontSize = 20.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MiuixTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Mystivara",
-                                        fontSize = 16.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MiuixTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "@mystivara-creator · Creator & Maintainer",
-                                        fontSize = 12.sp,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                Text(
-                                    text = "›",
-                                    fontSize = 20.sp,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_coreflow_brand),
+                                    contentDescription = "CoreFlow Engine",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .height(0.6.dp)
-                                    .background(hairlineColor),
+                            Spacer(Modifier.height(18.dp))
+
+                            val titleBrush = if (dark) {
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFFFFFFFF), Color(0xFFE5E5EA), Color(0xFFC7C7CC)),
+                                )
+                            } else {
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF0A0A0C), Color(0xFF1C1C1E), Color(0xFF3A3A3C)),
+                                )
+                            }
+
+                            Text(
+                                text = "CoreFlow Engine",
+                                style = TextStyle(
+                                    brush = titleBrush,
+                                    fontSize = 31.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.5).sp,
+                                    textAlign = TextAlign.Center,
+                                ),
                             )
 
-                            // Official Creator & Community Channels
-                            ArrowPreference(
-                                title = if (strings.isIndonesian) "Dukung di SociaBuzz" else "Support on SociaBuzz",
-                                summary = "sociabuzz.com/hylentzzbroo",
-                                startAction = {
-                                    AboutBrandIconBadge(color = Color(0xFF76B82A)) {
-                                        SociaBuzzGlyph(color = Color(0xFF76B82A), modifier = Modifier.size(16.dp))
-                                    }
-                                },
-                                onClick = {
-                                    openAboutUrl(context, "https://sociabuzz.com/hylentzzbroo")
-                                },
-                            )
-                            ArrowPreference(
-                                title = if (strings.isIndonesian) "Situs Resmi Mystivara" else "Official Website",
-                                summary = "mystivara-creator.github.io",
-                                startAction = {
-                                    AboutIconWell(
-                                        icon = MiuixIcons.Link,
-                                        tint = Color(0xFF3482FF),
-                                    )
-                                },
-                                onClick = {
-                                    openAboutUrl(context, "https://mystivara-creator.github.io")
-                                },
-                            )
-                            ArrowPreference(
-                                title = if (strings.isIndonesian) "Saluran Telegram" else "Telegram Channel",
-                                summary = "t.me/VaraProjects",
-                                startAction = {
-                                    AboutBrandIconBadge(color = Color(0xFF2AABEE)) {
-                                        TelegramGlyph(color = Color(0xFF2AABEE), modifier = Modifier.size(16.dp))
-                                    }
-                                },
-                                onClick = {
-                                    openAboutUrl(context, "https://t.me/VaraProjects")
-                                },
-                            )
-                            ArrowPreference(
-                                title = if (strings.isIndonesian) "Komunitas Telegram" else "Telegram Discussion",
-                                summary = "t.me/VaraProjectsDiscussion",
-                                startAction = {
-                                    AboutIconWell(
-                                        icon = MiuixIcons.Community,
-                                        tint = Color(0xFF0EA5E9),
-                                    )
-                                },
-                                onClick = {
-                                    openAboutUrl(context, "https://t.me/VaraProjectsDiscussion")
-                                },
-                            )
-                            ArrowPreference(
-                                title = strings.aboutViewGithub,
-                                summary = "github.com/mystivara-creator/CoreFlow-Engine",
-                                startAction = {
-                                    AboutBrandIconBadge(color = if (dark) Color(0xFFE2E8F0) else Color(0xFF1F2937)) {
-                                        GitHubGlyph(
-                                            color = if (dark) Color(0xFFE2E8F0) else Color(0xFF1F2937),
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine")
-                                },
-                            )
+                            Spacer(Modifier.height(6.dp))
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 18.dp)
-                                    .height(0.6.dp)
-                                    .background(hairlineColor),
+                            Text(
+                                text = ver,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 0.4.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                textAlign = TextAlign.Center,
                             )
+                        }
+                    }
 
-                            // Compact Social Media Strip (Instagram, Pinterest, Threads, YouTube, Facebook)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                for (social in CREATOR_SOCIAL_LINKS) {
-                                    val iconTint = if (social.glyph == SocialGlyphKind.THREADS) {
-                                        MiuixTheme.colorScheme.onSurface
-                                    } else {
-                                        social.accent
-                                    }
-                                    Column(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                openAboutUrl(context, social.url)
-                                            }
-                                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .background(iconTint.copy(alpha = if (dark) 0.16f else 0.10f)),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            SocialBrandGlyph(
-                                                kind = social.glyph,
-                                                color = iconTint,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                        Spacer(Modifier.height(5.dp))
-                                        Text(
-                                            text = social.label,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                    // 2. Specs Card (Engine / Version / Architecture)
+                    item {
+                        val cardShape = RoundedCornerShape(26.dp)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(cardShape)
+                                .border(0.8.dp, cardRim, cardShape),
+                            colors = cardColors,
+                            cornerRadius = 26.dp,
+                            insideMargin = PaddingValues(0.dp),
+                            pressFeedbackType = PressFeedbackType.None,
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                XiaomiSpecRow(
+                                    label = if (strings.isIndonesian) "Nama Engine" else "Engine name",
+                                    value = "CoreFlow Engine",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp)
+                                        .height(0.6.dp)
+                                        .background(hairlineColor),
+                                )
+                                XiaomiSpecRow(
+                                    label = if (strings.isIndonesian) "Versi Framework" else "Engine version",
+                                    value = "v$ver",
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp)
+                                        .height(0.6.dp)
+                                        .background(hairlineColor),
+                                )
+                                XiaomiSpecRow(
+                                    label = if (strings.isIndonesian) "Arsitektur" else "Architecture",
+                                    value = "C++23 · Rust · Miuix",
+                                )
                             }
                         }
                     }
-                }
 
-                // 4. Separate License Card (Opens Dedicated Second Page)
-                item {
-                    val cardShape = RoundedCornerShape(26.dp)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(cardShape)
-                            .border(0.8.dp, cardRim, cardShape),
-                        colors = cardColors,
-                        cornerRadius = 26.dp,
-                        insideMargin = PaddingValues(0.dp),
-                        pressFeedbackType = PressFeedbackType.None,
-                    ) {
-                        ArrowPreference(
-                            title = if (strings.isIndonesian) "Lisensi" else "License",
-                            summary = "CoreFlow Community Source-Available v1.0",
-                            startAction = {
-                                AboutIconWell(
-                                    icon = MiuixIcons.File,
-                                    tint = MiuixTheme.colorScheme.primary,
-                                )
-                            },
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onOpenLicense()
-                            },
-                        )
-                    }
-                }
-
-                // 5. Logo-Only AI & Platform Sponsors Footer + "Autonomous Co-Pilot" Signature
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(top = 14.dp, bottom = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    // 3. Creator Profile (Real GitHub Photo) + Support & Official Links
+                    item {
+                        val cardShape = RoundedCornerShape(26.dp)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(cardShape)
+                                .border(0.8.dp, cardRim, cardShape),
+                            colors = cardColors,
+                            cornerRadius = 26.dp,
+                            insideMargin = PaddingValues(0.dp),
+                            pressFeedbackType = PressFeedbackType.None,
                         ) {
-                            for (sponsor in ABOUT_SPONSOR_LOGOS) {
-                                val markTint = if (sponsor.kind == SponsorLogoKind.GITHUB) {
-                                    MiuixTheme.colorScheme.onSurface.copy(alpha = 0.78f)
-                                } else {
-                                    sponsor.tint.copy(alpha = 0.88f)
-                                }
-                                Box(
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                // Real GitHub Profile Header
+                                Row(
                                     modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
-                                        )
-                                        .border(
-                                            0.7.dp,
-                                            if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                                            CircleShape,
-                                        )
+                                        .fillMaxWidth()
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            openAboutUrl(context, sponsor.url)
-                                        },
-                                    contentAlignment = Alignment.Center,
+                                            openAboutUrl(context, "https://github.com/mystivara-creator")
+                                        }
+                                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 ) {
-                                    SponsorLogoGlyph(
-                                        kind = sponsor.kind,
-                                        color = markTint,
-                                        modifier = Modifier.size(19.dp),
+                                    Box(
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                            .background(monoInk.copy(alpha = if (dark) 0.12f else 0.08f))
+                                            .border(
+                                                1.dp,
+                                                monoInk.copy(alpha = if (dark) 0.24f else 0.16f),
+                                                CircleShape,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        val avatar = githubAvatar
+                                        if (avatar != null) {
+                                            Image(
+                                                bitmap = avatar,
+                                                contentDescription = "Mystivara GitHub Avatar",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
+                                            Text(
+                                                text = "M",
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = monoInk,
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Mystivara",
+                                            fontSize = 16.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "@mystivara-creator · Creator & Maintainer",
+                                            fontSize = 12.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = "›",
+                                        fontSize = 20.sp,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
                                     )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp)
+                                        .height(0.6.dp)
+                                        .background(hairlineColor),
+                                )
+
+                                // Official Creator & Community Channels (Unified Monochrome Wells)
+                                ArrowPreference(
+                                    title = if (strings.isIndonesian) "Dukung di SociaBuzz" else "Support on SociaBuzz",
+                                    summary = "sociabuzz.com/hylentzzbroo",
+                                    startAction = {
+                                        AboutBrandIconBadge {
+                                            SociaBuzzGlyph(color = monoInk, modifier = Modifier.size(16.dp))
+                                        }
+                                    },
+                                    onClick = {
+                                        openAboutUrl(context, "https://sociabuzz.com/hylentzzbroo")
+                                    },
+                                )
+                                ArrowPreference(
+                                    title = if (strings.isIndonesian) "Situs Resmi Mystivara" else "Official Website",
+                                    summary = "mystivara-creator.github.io",
+                                    startAction = {
+                                        AboutIconWell(icon = MiuixIcons.Link)
+                                    },
+                                    onClick = {
+                                        openAboutUrl(context, "https://mystivara-creator.github.io")
+                                    },
+                                )
+                                ArrowPreference(
+                                    title = if (strings.isIndonesian) "Saluran Telegram" else "Telegram Channel",
+                                    summary = "t.me/VaraProjects",
+                                    startAction = {
+                                        AboutBrandIconBadge {
+                                            TelegramGlyph(color = monoInk, modifier = Modifier.size(16.dp))
+                                        }
+                                    },
+                                    onClick = {
+                                        openAboutUrl(context, "https://t.me/VaraProjects")
+                                    },
+                                )
+                                ArrowPreference(
+                                    title = if (strings.isIndonesian) "Komunitas Telegram" else "Telegram Discussion",
+                                    summary = "t.me/VaraProjectsDiscussion",
+                                    startAction = {
+                                        AboutIconWell(icon = MiuixIcons.Community)
+                                    },
+                                    onClick = {
+                                        openAboutUrl(context, "https://t.me/VaraProjectsDiscussion")
+                                    },
+                                )
+                                ArrowPreference(
+                                    title = strings.aboutViewGithub,
+                                    summary = "github.com/mystivara-creator/CoreFlow-Engine",
+                                    startAction = {
+                                        AboutBrandIconBadge {
+                                            GitHubGlyph(
+                                                color = monoInk,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine")
+                                    },
+                                )
+
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp)
+                                        .height(0.6.dp)
+                                        .background(hairlineColor),
+                                )
+
+                                // Compact Monochrome Social Media Strip
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    for (social in CREATOR_SOCIAL_LINKS) {
+                                        Column(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    openAboutUrl(context, social.url)
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f),
+                                                    ),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                SocialBrandGlyph(
+                                                    kind = social.glyph,
+                                                    color = monoInk,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(
+                                                text = social.label,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
 
-                        Spacer(Modifier.height(14.dp))
+                    // 4. Separate License Card (Opens Dedicated Second Page)
+                    item {
+                        val cardShape = RoundedCornerShape(26.dp)
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(cardShape)
+                                .border(0.8.dp, cardRim, cardShape),
+                            colors = cardColors,
+                            cornerRadius = 26.dp,
+                            insideMargin = PaddingValues(0.dp),
+                            pressFeedbackType = PressFeedbackType.None,
+                        ) {
+                            ArrowPreference(
+                                title = if (strings.isIndonesian) "Lisensi" else "License",
+                                summary = "CoreFlow Community Source-Available v1.0",
+                                startAction = {
+                                    AboutIconWell(icon = MiuixIcons.File)
+                                },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onOpenLicense()
+                                },
+                            )
+                        }
+                    }
 
-                        Text(
-                            text = "Autonomous Co-Pilot",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            letterSpacing = 1.4.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
-                            textAlign = TextAlign.Center,
-                        )
+                    // 5. Logo-Only Monochrome AI & Platform Sponsors Footer + "Autonomous Co-Pilot" Signature
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(top = 14.dp, bottom = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                for (sponsor in ABOUT_SPONSOR_LOGOS) {
+                                    val markTint = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (dark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.045f),
+                                            )
+                                            .border(
+                                                0.7.dp,
+                                                if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
+                                                CircleShape,
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                openAboutUrl(context, sponsor.url)
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        SponsorLogoGlyph(
+                                            kind = sponsor.kind,
+                                            color = markTint,
+                                            modifier = Modifier.size(19.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            Text(
+                                text = "Autonomous Co-Pilot",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                letterSpacing = 1.4.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.78f),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 }
             }
@@ -731,168 +697,170 @@ private fun AboutLicenseSubPage(
 ) {
     val context = LocalContext.current
 
-    Scaffold(
-        topBar = {
-            SmallTopAppBar(
-                title = if (strings.isIndonesian) "Lisensi" else "License",
-                navigationIcon = {
-                    IosLiquidGlassCircleButton(
-                        icon = MiuixIcons.Back,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical()
-                .scrollEndHaptic(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                bottom = innerPadding.calculateBottomPadding() + 32.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                IosGroupedCard(
-                    insideMargin = PaddingValues(18.dp),
-                ) {
-                    Text(
-                        text = "CoreFlow Community Source-Available License v1.0",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Copyright (c) 2025–2026 Mystivara Creator (@mystivara-creator). All rights reserved.",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = if (strings.isIndonesian) {
-                            "CoreFlow Engine (CFAE System Framework) dan CoreFlow Companion dibuat serta dipelihara oleh Mystivara Creator dengan kolaborasi rekayasa AI yang transparan (Claude, ChatGPT, dan Gemini). Karena perangkat lunak root Android menuntut kepercayaan penuh pengguna, seluruh kode sumber sengaja dibuka untuk diaudit dan dipelajari sambil tetap menghormati karya asli penulisnya."
-                        } else {
-                            "CoreFlow Engine (CFAE System Framework) and CoreFlow Companion are authored and maintained by Mystivara Creator, built with transparent AI engineering collaboration (Claude, ChatGPT, and Gemini). Because rooted Android software requires full user trust, the complete source code is intentionally kept visible and auditable while respecting the author's original work."
-                        },
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-
-            item {
-                IosSectionHeader(
-                    title = if (strings.isIndonesian) "1. Yang Bebas Kamu Lakukan" else "1. Permitted Use",
-                )
-            }
-            item {
-                LicenseSectionCard(
-                    bullets = if (strings.isIndonesian) {
-                        listOf(
-                            "Mengunduh, memasang, dan menjalankan rilis resmi CoreFlow Engine & CoreFlow Companion secara gratis di perangkat Android pribadimu.",
-                            "Membaca, memeriksa, dan melakukan audit keamanan pada setiap file kode sumber di repositori resmi.",
-                            "Membangun dari source code untuk pengujian perangkat pribadi, riset, dan pembelajaran edukatif.",
-                            "Mengirimkan pull request, laporan bug, terjemahan, dan ide ke repositori resmi CoreFlow-Engine.",
-                        )
-                    } else {
-                        listOf(
-                            "Download, install, and run official CoreFlow Engine & CoreFlow Companion builds free of charge on your personal Android devices.",
-                            "Read, inspect, and security-audit every source file in the official repository.",
-                            "Build from source for personal device testing, research, and educational learning.",
-                            "Submit pull requests, bug reports, translations, and ideas back to the official repository.",
+    IosInteractiveBackContainer(onBack = onBack) {
+        Scaffold(
+            topBar = {
+                SmallTopAppBar(
+                    title = if (strings.isIndonesian) "Lisensi" else "License",
+                    navigationIcon = {
+                        IosLiquidGlassCircleButton(
+                            icon = MiuixIcons.Back,
+                            contentDescription = "Back",
+                            onClick = onBack,
+                            modifier = Modifier.padding(start = 12.dp),
                         )
                     },
                 )
-            }
-
-            item {
-                IosSectionHeader(
-                    title = if (strings.isIndonesian) "2. Memerlukan Izin Tertulis Penulis" else "2. Requires Prior Written Permission",
-                )
-            }
-            item {
-                LicenseSectionCard(
-                    bullets = if (strings.isIndonesian) {
-                        listOf(
-                            "Melakukan rebranding, mengganti nama, atau menerbitkan ulang CoreFlow (atau modul/APK turunan darinya) sebagai produk milik sendiri.",
-                            "Menjual, menyertakan ke dalam aplikasi/ROM berbayar, memonetisasi melalui paywall/shortlink, atau mendistribusikan produk komersial dari codebase ini.",
-                            "Mendistribusikan ulang binary atau fork modifikasi secara publik tanpa izin eksplisit dan atribusi jelas ke @mystivara-creator.",
+            },
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical()
+                    .scrollEndHaptic(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 12.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 32.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(18.dp),
+                    ) {
+                        Text(
+                            text = "CoreFlow Community Source-Available License v1.0",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onSurface,
                         )
-                    } else {
-                        listOf(
-                            "Rebranding, renaming, or republishing CoreFlow (or derivative modules/APKs built substantially from this codebase) as your own product.",
-                            "Selling, bundling into paid apps/ROMs, monetizing via paywalls/shortlinks, or distributing commercial products based on this codebase.",
-                            "Redistributing modified binaries or forks publicly without explicit permission and clear attribution to @mystivara-creator.",
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Copyright (c) 2025–2026 Mystivara Creator (@mystivara-creator). All rights reserved.",
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
-                    },
-                )
-            }
+                        Spacer(Modifier.height(12.dp))
+                        IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "CoreFlow Engine (CFAE System Framework) dan CoreFlow Companion dibuat serta dipelihara oleh Mystivara Creator dengan kolaborasi rekayasa AI yang transparan (Claude, ChatGPT, dan Gemini). Karena perangkat lunak root Android menuntut kepercayaan penuh pengguna, seluruh kode sumber sengaja dibuka untuk diaudit dan dipelajari sambil tetap menghormati karya asli penulisnya."
+                            } else {
+                                "CoreFlow Engine (CFAE System Framework) and CoreFlow Companion are authored and maintained by Mystivara Creator, built with transparent AI engineering collaboration (Claude, ChatGPT, and Gemini). Because rooted Android software requires full user trust, the complete source code is intentionally kept visible and auditable while respecting the author's original work."
+                            },
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
 
-            item {
-                IosSectionHeader(
-                    title = if (strings.isIndonesian) "3. Komponen Open-Source Pihak Ketiga" else "3. Third-Party Open-Source Components",
-                )
-            }
-            item {
-                IosGroupedCard(
-                    insideMargin = PaddingValues(16.dp),
-                ) {
-                    Text(
-                        text = if (strings.isIndonesian) {
-                            "Proyek ini menggunakan pustaka open-source pihak ketiga termasuk Miuix Compose, libsu, cxx, AndroidX, ONNX Runtime, React, Tailwind CSS, dan Vite yang tetap tunduk pada lisensi open-source masing-masing (Apache-2.0, MIT, dll.)."
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "1. Yang Bebas Kamu Lakukan" else "1. Permitted Use",
+                    )
+                }
+                item {
+                    LicenseSectionCard(
+                        bullets = if (strings.isIndonesian) {
+                            listOf(
+                                "Mengunduh, memasang, dan menjalankan rilis resmi CoreFlow Engine & CoreFlow Companion secara gratis di perangkat Android pribadimu.",
+                                "Membaca, memeriksa, dan melakukan audit keamanan pada setiap file kode sumber di repositori resmi.",
+                                "Membangun dari source code untuk pengujian perangkat pribadi, riset, dan pembelajaran edukatif.",
+                                "Mengirimkan pull request, laporan bug, terjemahan, dan ide ke repositori resmi CoreFlow-Engine.",
+                            )
                         } else {
-                            "This project depends on third-party open-source libraries including Miuix Compose, libsu, cxx, AndroidX, ONNX Runtime, React, Tailwind CSS, and Vite, which remain governed by their respective open-source licenses (Apache-2.0, MIT, etc.)."
+                            listOf(
+                                "Download, install, and run official CoreFlow Engine & CoreFlow Companion builds free of charge on your personal Android devices.",
+                                "Read, inspect, and security-audit every source file in the official repository.",
+                                "Build from source for personal device testing, research, and educational learning.",
+                                "Submit pull requests, bug reports, translations, and ideas back to the official repository.",
+                            )
                         },
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-            }
 
-            item {
-                IosSectionHeader(
-                    title = if (strings.isIndonesian) "4. Penafian Garansi" else "4. Disclaimer of Warranty",
-                )
-            }
-            item {
-                IosGroupedCard(
-                    insideMargin = PaddingValues(16.dp),
-                ) {
-                    Text(
-                        text = "THIS SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.",
-                        fontSize = 11.5.sp,
-                        lineHeight = 17.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "2. Memerlukan Izin Tertulis Penulis" else "2. Requires Prior Written Permission",
                     )
                 }
-            }
-
-            item {
-                IosGroupedCard(
-                    modifier = Modifier.navigationBarsPadding(),
-                ) {
-                    ArrowPreference(
-                        title = if (strings.isIndonesian) "Lihat LICENSE di GitHub" else "View LICENSE on GitHub",
-                        summary = "github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE",
-                        startAction = {
-                            AboutIconWell(icon = MiuixIcons.Link, tint = MiuixTheme.colorScheme.primary)
-                        },
-                        onClick = {
-                            openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE")
+                item {
+                    LicenseSectionCard(
+                        bullets = if (strings.isIndonesian) {
+                            listOf(
+                                "Melakukan rebranding, mengganti nama, atau menerbitkan ulang CoreFlow (atau modul/APK turunan darinya) sebagai produk milik sendiri.",
+                                "Menjual, menyertakan ke dalam aplikasi/ROM berbayar, memonetisasi melalui paywall/shortlink, atau mendistribusikan produk komersial dari codebase ini.",
+                                "Mendistribusikan ulang binary atau fork modifikasi secara publik tanpa izin eksplisit dan atribusi jelas ke @mystivara-creator.",
+                            )
+                        } else {
+                            listOf(
+                                "Rebranding, renaming, or republishing CoreFlow (or derivative modules/APKs built substantially from this codebase) as your own product.",
+                                "Selling, bundling into paid apps/ROMs, monetizing via paywalls/shortlinks, or distributing commercial products based on this codebase.",
+                                "Redistributing modified binaries or forks publicly without explicit permission and clear attribution to @mystivara-creator.",
+                            )
                         },
                     )
+                }
+
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "3. Komponen Open-Source Pihak Ketiga" else "3. Third-Party Open-Source Components",
+                    )
+                }
+                item {
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Proyek ini menggunakan pustaka open-source pihak ketiga termasuk Miuix Compose, libsu, cxx, AndroidX, ONNX Runtime, React, Tailwind CSS, dan Vite yang tetap tunduk pada lisensi open-source masing-masing (Apache-2.0, MIT, dll.)."
+                            } else {
+                                "This project depends on third-party open-source libraries including Miuix Compose, libsu, cxx, AndroidX, ONNX Runtime, React, Tailwind CSS, and Vite, which remain governed by their respective open-source licenses (Apache-2.0, MIT, etc.)."
+                            },
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "4. Penafian Garansi" else "4. Disclaimer of Warranty",
+                    )
+                }
+                item {
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Text(
+                            text = "THIS SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.",
+                            fontSize = 11.5.sp,
+                            lineHeight = 17.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+
+                item {
+                    IosGroupedCard(
+                        modifier = Modifier.navigationBarsPadding(),
+                    ) {
+                        ArrowPreference(
+                            title = if (strings.isIndonesian) "Lihat LICENSE di GitHub" else "View LICENSE on GitHub",
+                            summary = "github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE",
+                            startAction = {
+                                AboutIconWell(icon = MiuixIcons.Link)
+                            },
+                            onClick = {
+                                openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE")
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -901,6 +869,8 @@ private fun AboutLicenseSubPage(
 
 @Composable
 private fun LicenseSectionCard(bullets: List<String>) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val dotInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     IosGroupedCard(
         insideMargin = PaddingValues(16.dp),
     ) {
@@ -916,7 +886,7 @@ private fun LicenseSectionCard(bullets: List<String>) {
                             .padding(top = 7.dp)
                             .size(5.dp)
                             .clip(CircleShape)
-                            .background(MiuixTheme.colorScheme.primary),
+                            .background(dotInk),
                     )
                     Text(
                         text = line,
@@ -959,6 +929,9 @@ private fun XiaomiSpecRow(
     }
 }
 
+/**
+ * Pure Monochrome Studio Luminance Mist backdrop for About screen (Apple obsidian/alabaster style).
+ */
 @Composable
 private fun HyperOsAboutAuroraBackdrop(
     dark: Boolean,
@@ -968,67 +941,47 @@ private fun HyperOsAboutAuroraBackdrop(
         val w = size.width
         val h = size.height
         if (dark) {
-            drawRect(color = Color(0xFF0A0B10))
-            // Soft midnight rose bloom (top-left)
+            drawRect(color = Color(0xFF000000))
+            // Subtle titanium studio halo behind brand icon
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF3A1D3D).copy(alpha = 0.62f), Color.Transparent),
-                    center = Offset(w * 0.14f, h * 0.12f),
-                    radius = w * 0.95f,
+                    colors = listOf(Color(0xFF2C2C30).copy(alpha = 0.56f), Color.Transparent),
+                    center = Offset(w * 0.50f, h * 0.14f),
+                    radius = w * 0.90f,
                 ),
-                center = Offset(w * 0.14f, h * 0.12f),
-                radius = w * 0.95f,
+                center = Offset(w * 0.50f, h * 0.14f),
+                radius = w * 0.90f,
             )
-            // Soft periwinkle-indigo glow (mid-left)
+            // Soft graphite ambient sheen
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF1F2B6B).copy(alpha = 0.58f), Color.Transparent),
-                    center = Offset(w * 0.22f, h * 0.36f),
-                    radius = w * 0.92f,
+                    colors = listOf(Color(0xFF1C1C1E).copy(alpha = 0.48f), Color.Transparent),
+                    center = Offset(w * 0.18f, h * 0.42f),
+                    radius = w * 0.85f,
                 ),
-                center = Offset(w * 0.22f, h * 0.36f),
-                radius = w * 0.92f,
-            )
-            // Subtle warm violet wash (top-right)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF2E1E4A).copy(alpha = 0.42f), Color.Transparent),
-                    center = Offset(w * 0.88f, h * 0.18f),
-                    radius = w * 0.78f,
-                ),
-                center = Offset(w * 0.88f, h * 0.18f),
-                radius = w * 0.78f,
+                center = Offset(w * 0.18f, h * 0.42f),
+                radius = w * 0.85f,
             )
         } else {
-            drawRect(color = Color(0xFFF6F7FB))
-            // Authentic Xiaomi HyperOS 4 pastel rose blush (top-left)
+            drawRect(color = Color(0xFFF2F2F7))
+            // Soft alabaster pearl studio halo
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFF3BFE0).copy(alpha = 0.78f), Color.Transparent),
-                    center = Offset(w * 0.12f, h * 0.08f),
-                    radius = w * 0.95f,
+                    colors = listOf(Color.White.copy(alpha = 0.92f), Color.Transparent),
+                    center = Offset(w * 0.50f, h * 0.12f),
+                    radius = w * 0.92f,
                 ),
-                center = Offset(w * 0.12f, h * 0.08f),
-                radius = w * 0.95f,
+                center = Offset(w * 0.50f, h * 0.12f),
+                radius = w * 0.92f,
             )
-            // Signature HyperOS periwinkle-blue bloom (mid-left behind cards)
+            // Subtle cool silver shadow depth
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF9EB0FF).copy(alpha = 0.72f), Color.Transparent),
-                    center = Offset(w * 0.15f, h * 0.36f),
-                    radius = w * 0.95f,
-                ),
-                center = Offset(w * 0.15f, h * 0.36f),
-                radius = w * 0.95f,
-            )
-            // Warm peach-pearl highlight (upper-right)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFCE2E6).copy(alpha = 0.70f), Color.Transparent),
-                    center = Offset(w * 0.92f, h * 0.16f),
+                    colors = listOf(Color(0xFFE2E2EA).copy(alpha = 0.55f), Color.Transparent),
+                    center = Offset(w * 0.85f, h * 0.36f),
                     radius = w * 0.80f,
                 ),
-                center = Offset(w * 0.92f, h * 0.16f),
+                center = Offset(w * 0.85f, h * 0.36f),
                 radius = w * 0.80f,
             )
         }
@@ -1038,20 +991,22 @@ private fun HyperOsAboutAuroraBackdrop(
 @Composable
 private fun AboutIconWell(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val iconColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.88f else 0.82f)
+    val wellBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
     Box(
         modifier = Modifier
             .padding(end = 12.dp)
             .size(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = 0.13f)),
+            .background(wellBg),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = tint,
+            tint = iconColor,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -1059,15 +1014,16 @@ private fun AboutIconWell(
 
 @Composable
 private fun AboutBrandIconBadge(
-    color: Color,
     content: @Composable () -> Unit,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val wellBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
     Box(
         modifier = Modifier
             .padding(end = 12.dp)
             .size(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(color.copy(alpha = 0.13f)),
+            .background(wellBg),
         contentAlignment = Alignment.Center,
     ) {
         content()

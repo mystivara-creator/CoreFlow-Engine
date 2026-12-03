@@ -23,8 +23,8 @@ android {
         applicationId = "io.coreflow.companion"
         minSdk = 33
         targetSdk = 36
-        versionCode = 64500 + ciBuildNumber
-        versionName = "6.1.5"
+        versionCode = 64600 + ciBuildNumber
+        versionName = "6.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

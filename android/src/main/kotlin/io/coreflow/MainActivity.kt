@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             val themeController = remember(selectedMode, isSysDark) {
                 ThemeController(
                     colorSchemeMode = selectedMode,
-                    keyColor = Color(0xFF3482FF),
+                    keyColor = if (effectiveDark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E),
                 )
             }
 
@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark
                 window.decorView.setBackgroundColor(
-                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF7F7F7.toInt(),
+                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF2F2F7.toInt(),
                 )
             }
 
@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (effectiveDark) Color.Black else Color(0xFFF7F7F7)),
+                    .background(if (effectiveDark) Color.Black else Color(0xFFF2F2F7)),
             ) {
                 MiuixTheme(controller = themeController) {
                     CoreFlowApp(

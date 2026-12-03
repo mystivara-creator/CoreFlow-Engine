@@ -630,7 +630,7 @@ object CoreFlowManager {
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.1.5"),
+                version = json.optString("version", "6.2.0"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),

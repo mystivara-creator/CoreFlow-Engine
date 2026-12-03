@@ -46,7 +46,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -75,6 +74,7 @@ fun AppsTab(
 ) {
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
 
     var query by rememberSaveable { mutableStateOf("") }
     var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Games (Auto), 2 = Stock OEM (Excluded)
@@ -141,7 +141,7 @@ fun AppsTab(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(MiuixTheme.colorScheme.primary.copy(alpha = if (dark) 0.16f else 0.11f))
+                                .background(monoInk.copy(alpha = if (dark) 0.13f else 0.08f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -150,7 +150,7 @@ fun AppsTab(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.primary),
+                                    .background(Color(0xFF30D158)),
                             )
                             Text(
                                 text = if (proMode) {
@@ -164,7 +164,7 @@ fun AppsTab(
                                 },
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.primary,
+                                color = monoInk,
                                 maxLines = 1,
                             )
                         }
@@ -172,14 +172,14 @@ fun AppsTab(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xFFF59E0B).copy(alpha = if (dark) 0.16f else 0.11f))
+                                    .background(Color(0xFFFF9F0A).copy(alpha = if (dark) 0.16f else 0.11f))
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = "${excludedSet.size} ${if (strings.isIndonesian) "Pabrik" else "Stock"}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFF59E0B),
+                                    color = Color(0xFFFF9F0A),
                                     maxLines = 1,
                                 )
                             }
@@ -225,7 +225,7 @@ fun AppsTab(
                 )
             }
 
-            // iOS 26/27 Animated Sliding-Pill Segmented Control
+            // iOS 26 Animated Sliding-Pill Segmented Control
             item {
                 val tabs = listOf(
                     "${strings.filterAll} (${apps.size})",
@@ -254,7 +254,11 @@ fun AppsTab(
                     IosGroupedCard(cornerRadius = 24.dp, insideMargin = PaddingValues(18.dp)) {
                         Text(text = strings.noMatchingApps, style = MiuixTheme.textStyles.body1)
                         Spacer(Modifier.height(10.dp))
-                        TextButton(text = strings.reloadApps, onClick = onReloadApps)
+                        IosSecondaryButton(
+                            text = strings.reloadApps,
+                            onClick = onReloadApps,
+                            height = 42.dp,
+                        )
                     }
                 }
             } else {
@@ -267,10 +271,8 @@ fun AppsTab(
                     val dna = appDnaEntries[app.packageName]
                     val isExpanded = expandedPackage == app.packageName
                     val badgeColor = when {
-                        isExcluded -> Color(0xFFF59E0B)
-                        dna != null && proMode -> Color(0xFF8B5CF6)
-                        dna != null -> Color(0xFF10B981)
-                        else -> MiuixTheme.colorScheme.primary
+                        isExcluded -> Color(0xFFFF9F0A)
+                        else -> monoInk
                     }
                     val badgeText = when {
                         isExcluded -> if (proMode) "Stock OEM" else (if (strings.isIndonesian) "Pabrik" else "Stock")
@@ -282,7 +284,7 @@ fun AppsTab(
                     IosGroupedCard(
                         cornerRadius = 24.dp,
                         insideMargin = PaddingValues(14.dp),
-                        borderColor = if (isExcluded) Color(0xFFF59E0B).copy(alpha = 0.45f) else null,
+                        borderColor = if (isExcluded) Color(0xFFFF9F0A).copy(alpha = 0.45f) else null,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             expandedPackage = if (isExpanded) null else app.packageName
@@ -306,13 +308,13 @@ fun AppsTab(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(11.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                        .background(monoInk.copy(alpha = if (dark) 0.14f else 0.08f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = app.label.take(1).uppercase(),
                                         fontWeight = FontWeight.Bold,
-                                        color = MiuixTheme.colorScheme.primary,
+                                        color = monoInk,
                                     )
                                 }
                             }
@@ -334,14 +336,14 @@ fun AppsTab(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xFFEF4444).copy(alpha = 0.16f))
+                                                .background(monoInk.copy(alpha = if (dark) 0.16f else 0.09f))
                                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                                         ) {
                                             Text(
                                                 text = "3D AUTO",
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFEF4444),
+                                                color = monoInk,
                                                 maxLines = 1,
                                             )
                                         }
@@ -359,7 +361,7 @@ fun AppsTab(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(badgeColor.copy(alpha = 0.15f))
+                                    .background(badgeColor.copy(alpha = if (isExcluded) 0.15f else (if (dark) 0.13f else 0.07f)))
                                     .padding(horizontal = 9.dp, vertical = 4.dp),
                             ) {
                                 Text(
@@ -399,7 +401,8 @@ fun AppsTab(
                                                 )
                                             },
                                             fontSize = 11.sp,
-                                            color = Color(0xFF8B5CF6),
+                                            fontWeight = FontWeight.Medium,
+                                            color = monoInk,
                                         )
                                         Spacer(Modifier.height(8.dp))
                                     } else {
@@ -444,7 +447,7 @@ fun AppsTab(
                                     Text(
                                         text = strings.autoBypassHint,
                                         fontSize = 10.5.sp,
-                                        color = Color(0xFF10B981),
+                                        color = Color(0xFF30D158),
                                     )
                                     Spacer(Modifier.height(8.dp))
                                 }
@@ -510,14 +513,14 @@ fun AppsTab(
                                                     .clip(RoundedCornerShape(11.dp))
                                                     .background(
                                                         when {
-                                                            selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.20f)
+                                                            selected -> monoInk
                                                             !supported -> MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
-                                                            else -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                                            else -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
                                                         },
                                                     )
                                                     .border(
                                                         0.8.dp,
-                                                        if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.45f) else Color.Transparent,
+                                                        if (selected) monoInk else Color.Transparent,
                                                         RoundedCornerShape(11.dp),
                                                     )
                                                     .clickable(enabled = supported) {
@@ -532,7 +535,7 @@ fun AppsTab(
                                                     fontSize = 11.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                     color = when {
-                                                        selected -> MiuixTheme.colorScheme.primary
+                                                        selected -> if (dark) Color(0xFF0A0A0C) else Color.White
                                                         !supported -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
                                                         else -> MiuixTheme.colorScheme.onSurface
                                                     },

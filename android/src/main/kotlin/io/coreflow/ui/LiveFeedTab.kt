@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -55,13 +56,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -94,6 +93,8 @@ fun LiveFeedTab(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     val episodes = status?.episodes.orEmpty()
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val pullState = rememberPullToRefreshState()
@@ -209,12 +210,12 @@ fun LiveFeedTab(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Pillar 4: Minimalist Dark CFAE Telemetry-Driven Sovereign Dialogue Console
+            // Pillar 4: Obsidian Monochrome CFAE Telemetry-Driven Sovereign Dialogue Console
             item { IosSectionHeader(title = strings.sectionDialogueConsole) }
 
             item {
-                val consoleBg = Color(0xFF0E131B)
-                val consoleBorder = Color(0xFF223047)
+                val consoleBg = Color(0xFF0E0E10)
+                val consoleBorder = Color(0xFF2C2C2E)
                 val quickPrompts = remember(strings.isIndonesian) {
                     CoreFlowDialogueEngine.quickPrompts(strings.isIndonesian)
                 }
@@ -245,26 +246,26 @@ fun LiveFeedTab(
                                     .size(8.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (tamperEvents > 0L) Color(0xFFF59E0B)
-                                        else if (status?.isRunning == true) Color(0xFF10B981)
-                                        else Color(0xFF64748B),
+                                        if (tamperEvents > 0L) Color(0xFFFF9F0A)
+                                        else if (status?.isRunning == true) Color(0xFF30D158)
+                                        else Color(0xFF6E6E73),
                                     ),
                             )
                             Text(
                                 text = "CFAE TELEMETRY LINK",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE2E8F0),
+                                color = Color(0xFFF5F5F7),
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (onnxNluReady) {
-                                BadgeTag("ONNX NLU", Color(0xFFA78BFA))
+                                BadgeTag("ONNX NLU", Color(0xFFE5E5EA))
                             }
-                            BadgeTag("0444: $lockedNodes", Color(0xFF38BDF8))
+                            BadgeTag("0444: $lockedNodes", Color(0xFFD1D1D6))
                             BadgeTag(
                                 String.format(Locale.US, "BUS %.2fx", busScale),
-                                if (busScale > 1.02f) Color(0xFF10B981) else Color(0xFF94A3B8),
+                                if (busScale > 1.02f) Color(0xFF30D158) else Color(0xFFAEAEB2),
                             )
                         }
                     }
@@ -282,15 +283,15 @@ fun LiveFeedTab(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF192231))
-                                    .border(BorderStroke(0.75.dp, Color(0xFF2B3B55)), RoundedCornerShape(10.dp))
+                                    .background(Color(0xFF1C1C1E))
+                                    .border(BorderStroke(0.75.dp, Color(0xFF3A3A3C)), RoundedCornerShape(10.dp))
                                     .clickable { submitQuery(chip) }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Text(
                                     text = chip,
                                     fontSize = 11.sp,
-                                    color = Color(0xFFCBD5E1),
+                                    color = Color(0xFFE5E5EA),
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -312,14 +313,14 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF141C28))
+                                .background(Color(0xFF18181A))
                                 .padding(11.dp),
                         ) {
                             Text(
                                 text = welcome.reply,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
-                                color = Color(0xFF94A3B8),
+                                color = Color(0xFFAEAEB2),
                             )
                         }
                     } else {
@@ -337,14 +338,14 @@ fun LiveFeedTab(
                                             .fillMaxWidth(if (m.fromUser) 0.85f else 1f)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(
-                                                if (m.fromUser) Color(0xFF1D4ED8).copy(alpha = 0.28f)
-                                                else Color(0xFF141C28),
+                                                if (m.fromUser) Color(0xFF2C2C2E)
+                                                else Color(0xFF18181A),
                                             )
                                             .border(
                                                 BorderStroke(
                                                     0.75.dp,
-                                                    if (m.fromUser) Color(0xFF3B82F6).copy(alpha = 0.45f)
-                                                    else Color(0xFF233249),
+                                                    if (m.fromUser) Color(0xFF48484A)
+                                                    else Color(0xFF2C2C2E),
                                                 ),
                                                 RoundedCornerShape(12.dp),
                                             )
@@ -354,13 +355,13 @@ fun LiveFeedTab(
                                             text = m.text,
                                             fontSize = 12.sp,
                                             lineHeight = 17.sp,
-                                            color = if (m.fromUser) Color(0xFFEFF6FF) else Color(0xFFE2E8F0),
+                                            color = if (m.fromUser) Color(0xFFFFFFFF) else Color(0xFFE5E5EA),
                                         )
                                         if (m.tags.isNotEmpty()) {
                                             Spacer(Modifier.height(6.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                                 for (tag in m.tags.take(3)) {
-                                                    BadgeTag(tag, Color(0xFF38BDF8))
+                                                    BadgeTag(tag, Color(0xFFD1D1D6))
                                                 }
                                             }
                                         }
@@ -372,7 +373,7 @@ fun LiveFeedTab(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Minimalist dark CFAE input row
+                    // Minimalist obsidian CFAE input row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -382,15 +383,15 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF161F2D))
-                                .border(BorderStroke(0.75.dp, Color(0xFF2B3B55)), RoundedCornerShape(12.dp))
+                                .background(Color(0xFF1C1C1E))
+                                .border(BorderStroke(0.75.dp, Color(0xFF3A3A3C)), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             if (inputQuery.isEmpty()) {
                                 Text(
                                     text = strings.dialogueInputHint,
                                     fontSize = 12.sp,
-                                    color = Color(0xFF64748B),
+                                    color = Color(0xFF8E8E93),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -400,19 +401,31 @@ fun LiveFeedTab(
                                 onValueChange = { inputQuery = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
-                                    color = Color(0xFFF1F5F9),
+                                    color = Color(0xFFF5F5F7),
                                     fontSize = 12.sp,
                                 ),
-                                cursorBrush = SolidColor(Color(0xFF38BDF8)),
+                                cursorBrush = SolidColor(Color(0xFFF5F5F7)),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        TextButton(
-                            text = strings.dialogueSend,
-                            onClick = { submitQuery(inputQuery) },
-                            enabled = inputQuery.isNotBlank(),
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (inputQuery.isNotBlank()) Color(0xFFF5F5F7) else Color(0xFF2C2C2E),
+                                )
+                                .clickable(enabled = inputQuery.isNotBlank()) { submitQuery(inputQuery) }
+                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = strings.dialogueSend,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (inputQuery.isNotBlank()) Color(0xFF0A0A0C) else Color(0xFF8E8E93),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -430,31 +443,24 @@ fun LiveFeedTab(
                     strings.humanizeThermalSource(it.thermalSource, contendedCount)
                 } ?: "--"
                 val sourceColor = when {
-                    activeContention.isNotEmpty() -> Color(0xFFF59E0B)
-                    (status?.oemYieldedNodes ?: 0) > 0 -> Color(0xFF38BDF8)
-                    status?.isRunning == true -> Color(0xFF22C55E)
-                    else -> Color(0xFF64748B)
+                    activeContention.isNotEmpty() -> Color(0xFFFF9F0A)
+                    status?.isRunning == true -> Color(0xFF30D158)
+                    else -> Color(0xFF8E8E93)
                 }
                 val vel = status?.thermalVelocityCpm ?: 0f
                 val trendColor = when {
-                    vel >= 0.25f -> Color(0xFFEF4444)
-                    vel <= -0.25f -> Color(0xFF38BDF8)
-                    else -> Color(0xFF22C55E)
+                    vel >= 0.25f -> Color(0xFFFF3B30)
+                    else -> monoInk
                 }
 
                 val jankRiskPct = status?.let { (it.aiJankRisk * 100f).toInt().coerceIn(0, 100) }
                 val jankAccent = when {
-                    jankRiskPct == null -> Color(0xFF64748B)
-                    jankRiskPct >= 60 -> Color(0xFFEF4444)
-                    jankRiskPct >= 30 -> Color(0xFFF59E0B)
-                    else -> Color(0xFF22C55E)
+                    jankRiskPct == null -> monoInk
+                    jankRiskPct >= 60 -> Color(0xFFFF3B30)
+                    jankRiskPct >= 30 -> Color(0xFFFF9F0A)
+                    else -> monoInk
                 }
                 val backendLabel = status?.let { strings.humanizeAiBackend(it.aiBackend) } ?: "--"
-                val backendColor = when (status?.aiBackend) {
-                    "onnx-runtime-live" -> Color(0xFFA78BFA)
-                    "cfw2-micro-mlp" -> Color(0xFF38BDF8)
-                    else -> sourceColor
-                }
 
                 IosGroupedCard(
                     insideMargin = PaddingValues(16.dp),
@@ -483,8 +489,8 @@ fun LiveFeedTab(
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        BadgeTag(backendLabel, backendColor)
-                        BadgeTag(sourceLabel, sourceColor)
+                        BadgeTag(backendLabel, monoInk)
+                        BadgeTag(sourceLabel, if (activeContention.isNotEmpty()) Color(0xFFFF9F0A) else monoInk)
                     }
 
                     Spacer(Modifier.height(12.dp))
@@ -497,7 +503,7 @@ fun LiveFeedTab(
                         MetricPill(
                             label = strings.labelForecast10s,
                             value = status?.let { "${it.aiPredicted10s.toInt().coerceIn(0, 130)}%" } ?: "--",
-                            accent = Color(0xFFF59E0B),
+                            accent = monoInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
@@ -509,7 +515,7 @@ fun LiveFeedTab(
                         MetricPill(
                             label = strings.labelConfidence,
                             value = status?.let { "${(it.aiConfidence * 100f).toInt().coerceIn(0, 100)}%" } ?: "--",
-                            accent = Color(0xFF38BDF8),
+                            accent = monoInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -524,7 +530,7 @@ fun LiveFeedTab(
                         MetricPill(
                             label = strings.labelWorkload,
                             value = status?.let { strings.humanizeWorkload(it.aiWorkloadClass) } ?: "--",
-                            accent = Color(0xFFA78BFA),
+                            accent = monoInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
@@ -536,16 +542,16 @@ fun LiveFeedTab(
                         MetricPill(
                             label = strings.labelCpuLoad,
                             value = status?.let { "${it.cpuUtilPct.toInt().coerceIn(0, 100)}%" } ?: "--",
-                            accent = Color(0xFF10B981),
+                            accent = monoInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    TextButton(
+                    IosPrimaryButton(
                         text = strings.runSessionAnalysis,
                         onClick = {
-                            if (analyzingSession) return@TextButton
+                            if (analyzingSession) return@IosPrimaryButton
                             val statusSnapshot = status
                             val isId = strings.isIndonesian
                             analyzingSession = true
@@ -564,17 +570,17 @@ fun LiveFeedTab(
                             }
                         },
                         enabled = status != null && !analyzingSession,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        height = 44.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
                     anomalyReport?.let { rep ->
                         val anomColor = when (rep.category) {
-                            CoreFlowOnnxNlu.AnomalyCategory.HEALTHY -> Color(0xFF22C55E)
+                            CoreFlowOnnxNlu.AnomalyCategory.HEALTHY -> Color(0xFF30D158)
                             CoreFlowOnnxNlu.AnomalyCategory.THERMAL_SATURATION,
                             CoreFlowOnnxNlu.AnomalyCategory.EXTERNAL_TAMPER,
-                            -> Color(0xFFEF4444)
-                            else -> Color(0xFFF59E0B)
+                            -> Color(0xFFFF3B30)
+                            else -> Color(0xFFFF9F0A)
                         }
                         Spacer(Modifier.height(10.dp))
                         Column(
@@ -635,11 +641,11 @@ fun LiveFeedTab(
 
                     val rcStateLabel = when {
                         tm.closedLoopActive -> if (strings.isIndonesian) "Closed-Loop Aktif" else "Closed-Loop Active"
-                        tm.valid -> if (strings.isIndonesian) "Model Valid" else "Model Valid"
+                        tm.valid -> "Model Valid"
                         else -> if (strings.isIndonesian) "Kalibrasi (${tm.steps} step)" else "Calibrating (${tm.steps} steps)"
                     }
-                    val rcColor = if (tm.closedLoopActive) Color(0xFF22C55E) else Color(0xFF38BDF8)
-                    val edpColor = if (edp.calibrated) Color(0xFF06B6D4) else Color(0xFFF59E0B)
+                    val rcColor = if (tm.closedLoopActive) Color(0xFF30D158) else monoInk
+                    val edpColor = if (edp.calibrated) monoInk else Color(0xFFFF9F0A)
                     val budgetStr = tm.powerBudgetMw?.let { String.format(Locale.US, "%.2fW", it / 1000f) }
                         ?: tm.sustainablePowerMw?.let { String.format(Locale.US, "%.2fW", it / 1000f) }
                         ?: "--"
@@ -660,7 +666,7 @@ fun LiveFeedTab(
                         ) {
                             BadgeTag(rcStateLabel, rcColor)
                             if (tm.chassisFused) {
-                                BadgeTag("Chassis Fused", Color(0xFFA78BFA))
+                                BadgeTag("Chassis Fused", monoInk)
                             }
                             BadgeTag(
                                 if (edp.calibrated) "EDP ${edp.confidence}%" else "EDP Probing",
@@ -678,19 +684,19 @@ fun LiveFeedTab(
                             MetricPill(
                                 label = "P_budget",
                                 value = budgetStr,
-                                accent = rcColor,
+                                accent = monoInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "R_θ · τ",
                                 value = if (tm.rThetaCPerW != null) "$rThetaStr" else "--",
-                                accent = Color(0xFFF59E0B),
+                                accent = monoInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "RC Conf",
                                 value = "${tm.confidence}% · $tauStr",
-                                accent = Color(0xFF38BDF8),
+                                accent = monoInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -711,13 +717,13 @@ fun LiveFeedTab(
                             MetricPill(
                                 label = if (hf.p99Available) "p99 Frame" else "Budget",
                                 value = p99Str,
-                                accent = Color(0xFFA78BFA),
+                                accent = monoInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "RQ Delay",
                                 value = rqStr,
-                                accent = Color(0xFF10B981),
+                                accent = monoInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -752,9 +758,9 @@ fun LiveFeedTab(
                                         else -> dom.key
                                     }
                                     val domColor = when (dom.state) {
-                                        "effective" -> Color(0xFF22C55E)
-                                        "bypassed" -> Color(0xFFF59E0B)
-                                        else -> Color(0xFF38BDF8)
+                                        "effective" -> Color(0xFF30D158)
+                                        "bypassed" -> Color(0xFFFF9F0A)
+                                        else -> monoInk
                                     }
                                     val icon = when (dom.state) {
                                         "effective" -> "✓"
@@ -813,21 +819,14 @@ fun LiveFeedTab(
             } else {
                 items(items = episodes, key = { it.id }) { ep ->
                     val domainColor = when (ep.domain) {
-                        "sovereign" -> Color(0xFFEF4444)
-                        "power" -> Color(0xFF10B981)
-                        "thermal" -> Color(0xFFF59E0B)
-                        "storage" -> Color(0xFF38BDF8)
-                        "memory" -> Color(0xFF06B6D4)
-                        "uclamp" -> Color(0xFFA78BFA)
-                        "semantic", "copilot" -> Color(0xFF6366F1)
-                        else -> MiuixTheme.colorScheme.primary
+                        "sovereign" -> Color(0xFFFF3B30)
+                        else -> monoInk
                     }
                     val outcomeColor = when (ep.outcome) {
-                        "oem_yield" -> Color(0xFFF59E0B)
-                        "quarantined" -> Color(0xFFF97316)
-                        "rolled_back" -> Color(0xFFEF4444)
-                        "skipped" -> Color(0xFF64748B)
-                        else -> Color(0xFF22C55E)
+                        "oem_yield", "quarantined" -> Color(0xFFFF9F0A)
+                        "rolled_back" -> Color(0xFFFF3B30)
+                        "skipped" -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        else -> Color(0xFF30D158)
                     }
                     val outcomeText = strings.humanizeOutcome(ep.outcome)
                     val tsLabel = if (ep.tsMs > 0L) timeFmt.format(Date(ep.tsMs)) else "--:--:--"

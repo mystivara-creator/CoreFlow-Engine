@@ -2,15 +2,7 @@ package io.coreflow.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,18 +35,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -70,300 +61,342 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowUpdateChecker
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
+import io.coreflow.R
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
+import top.yukonga.miuix.kmp.icon.extended.Ok
+import top.yukonga.miuix.kmp.icon.extended.Stopwatch
+import top.yukonga.miuix.kmp.icon.extended.Timer
+import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import java.util.Locale
 
+/**
+ * Authentic Apple iOS Native Launch Screen:
+ * - Pure obsidian (#000000) / alabaster (#F2F2F7) full-bleed canvas
+ * - Centered CoreFlow brand squircle framed by a delicate diagonal Liquid Glass rim
+ * - Minimalist 12-spoke Apple UIActivityIndicatorView and quiet status line at bottom
+ */
 @Composable
 fun CoreFlowStartupSplash(
     isIndonesian: Boolean,
     statusLabel: String,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "CoreFlowSplashAnim")
-    val sweepAngle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "RingSweep",
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "CorePulse",
-    )
-
-    val bgColor = MiuixTheme.colorScheme.background
-    val cyan = Color(0xFF00E5FF)
-    val emerald = Color(0xFF10B981)
-    val violet = Color(0xFF818CF8)
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val canvasBg = if (dark) Color.Black else Color(0xFFF2F2F7)
+    val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
+    val inkSecondary = if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
+    val emblemShape = RoundedCornerShape(22.dp)
+    val emblemRim = if (dark) {
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.36f),
+            0.5f to Color.White.copy(alpha = 0.06f),
+            1f to Color.White.copy(alpha = 0.20f),
+        )
+    } else {
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.98f),
+            0.5f to Color.Black.copy(alpha = 0.07f),
+            1f to Color.White.copy(alpha = 0.85f),
+        )
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgColor),
-        contentAlignment = Alignment.Center,
+            .background(canvasBg)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
         Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 32.dp),
         ) {
             Box(
-                modifier = Modifier.size(92.dp),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(82.dp)
+                    .shadow(
+                        elevation = if (dark) 22.dp else 14.dp,
+                        shape = emblemShape,
+                        ambientColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.14f),
+                        spotColor = Color.Black.copy(alpha = if (dark) 0.72f else 0.16f),
+                    )
+                    .clip(emblemShape)
+                    .border(1.dp, emblemRim, emblemShape),
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokeWidth = 4.5.dp.toPx()
-                    val pad = strokeWidth / 2f
-                    val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
-                    drawCircle(
-                        color = cyan.copy(alpha = 0.14f * pulse),
-                        radius = size.minDimension * 0.48f,
-                    )
-                    drawArc(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                cyan.copy(alpha = 0.35f),
-                                cyan,
-                                emerald,
-                                violet,
-                                Color.Transparent,
-                            ),
-                        ),
-                        startAngle = sweepAngle,
-                        sweepAngle = 250f,
-                        useCenter = false,
-                        topLeft = Offset(pad, pad),
-                        size = arcSize,
-                        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                    )
-                }
-                Text(
-                    text = "CF",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MiuixTheme.colorScheme.onBackground,
+                Image(
+                    painter = painterResource(id = R.drawable.ic_coreflow_brand),
+                    contentDescription = "CoreFlow",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
 
-            Spacer(Modifier.height(22.dp))
-            Text(
-                text = "CoreFlow Engine",
-                style = MiuixTheme.textStyles.title2,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(6.dp))
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(cyan.copy(alpha = 0.14f))
-                    .border(BorderStroke(1.dp, cyan.copy(alpha = 0.35f)), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = "v${BuildConfig.VERSION_NAME} · Zero-Profile Autonomous",
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.SemiBold,
-                    color = cyan,
-                )
-            }
             Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = "CoreFlow",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.6).sp,
+                color = inkPrimary,
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = "v${BuildConfig.VERSION_NAME}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.3.sp,
+                color = inkSecondary,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 28.dp, vertical = 34.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            IosActivityIndicator(
+                size = 20.dp,
+                tint = inkSecondary,
+            )
             Text(
                 text = statusLabel.ifBlank {
-                    if (isIndonesian) "Menyiapkan telemetri otonom..." else "Initializing autonomous telemetry..."
+                    if (isIndonesian) "Menyiapkan CoreFlow..." else "Preparing CoreFlow..."
                 },
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Normal,
+                color = inkSecondary,
                 textAlign = TextAlign.Center,
             )
         }
     }
 }
 
-private data class OnboardingPillar(
-    val badge: String,
+private data class IosWelcomeFeature(
+    val icon: ImageVector,
     val title: String,
     val description: String,
-    val accent: Color,
 )
 
+/**
+ * Authentic Apple iOS OBWelcomeController ("Welcome to CoreFlow"):
+ * - Clean single-page monochrome layout with large centered title, unboxed icon+copy rows,
+ *   quiet bottom safety footnote, and full-width monochrome iOS pill Continue button.
+ */
 @Composable
 fun CoreFlowOnboardingScreen(
     isIndonesian: Boolean,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pillars = if (isIndonesian) {
-        listOf(
-            OnboardingPillar(
-                badge = "OTONOM 100%",
-                title = "Tanpa Profil Manual (Zero-Profile)",
-                description = "CoreFlow adalah daemon kernel C++23 + Rust yang membaca sentuhan, scroll, beban aplikasi, dan game 3D secara real-time — cukup pasang dan pakai tanpa gonta-ganti profil.",
-                accent = Color(0xFF00E5FF),
-            ),
-            OnboardingPillar(
-                badge = "FISIKA TERMAL & EDP",
-                title = "Model RC Termal & Lutut Silikon",
-                description = "Mempelajari karakteristik panas casing (R_θ, τ) dan kurva daya silikon (CFEDP2) langsung dari perangkatmu. Otomatis menyesuaikan anggaran daya di suhu ruangan maupun saat memakai cooler.",
-                accent = Color(0xFF10B981),
-            ),
-            OnboardingPillar(
-                badge = "P99 & KAUSAL",
-                title = "Kendali Frame p99 & Verifikasi Kausal",
-                description = "Menjaga respons layar 60–144Hz tetap mulus dengan kendali deadline p99, sekaligus menguji efektivitas tiap knob kernel (CFEM2) agar fitur tanpa manfaat otomatis dilewati.",
-                accent = Color(0xFFA78BFA),
-            ),
-            OnboardingPillar(
-                badge = "AMAN & ZERO-WEAR",
-                title = "Rollback Penuh & Co-op OEM",
-                description = "Setiap perubahan tercatat di jurnal CFJ4 untuk pemulihan instan, bekerja kooperatif dengan daemon OEM tanpa perang tulis, serta mendukung eksklusi Stock OEM per aplikasi.",
-                accent = Color(0xFFF59E0B),
-            ),
-        )
-    } else {
-        listOf(
-            OnboardingPillar(
-                badge = "100% AUTONOMOUS",
-                title = "Zero-Profile Adaptive Control",
-                description = "CoreFlow is a native C++23 + Rust kernel daemon that adapts in real time to touch, scrolling, app launches, and 3D games — install once and let it work with zero manual profile switching.",
-                accent = Color(0xFF00E5FF),
-            ),
-            OnboardingPillar(
-                badge = "RC THERMAL & EDP",
-                title = "Online Thermal Physics & Silicon Knee",
-                description = "Learns your device's real chassis thermal model (R_θ, τ) and silicon power curve (CFEDP2) on-device — automatically scaling power headroom for ambient heat or external coolers.",
-                accent = Color(0xFF10B981),
-            ),
-            OnboardingPillar(
-                badge = "P99 & CAUSAL",
-                title = "Per-Frame p99 & Causal Verification",
-                description = "Protects 60–144Hz fluidity via p99 frame deadline control while continuously verifying each kernel actuator (CFEM2) and auto-bypassing ineffective OEM knobs.",
-                accent = Color(0xFFA78BFA),
-            ),
-            OnboardingPillar(
-                badge = "SAFE & ZERO-WEAR",
-                title = "CFJ4 Rollback & OEM Co-op",
-                description = "Every change is journaled in CFJ4 for clean recovery, cooperates peacefully with vendor daemons without write-wars, and supports per-app Stock OEM exclusion.",
-                accent = Color(0xFFF59E0B),
-            ),
-        )
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val haptic = LocalHapticFeedback.current
+    val canvasBg = if (dark) Color.Black else Color(0xFFF2F2F7)
+    val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
+    val inkSecondary = if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
+    val emblemShape = RoundedCornerShape(18.dp)
+
+    val features = remember(isIndonesian) {
+        if (isIndonesian) {
+            listOf(
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Tune,
+                    title = "Otonom Tanpa Profil Manual",
+                    description = "Membaca sentuhan, guliran, dan beban game 3D secara real-time lalu menyesuaikan performa otomatis dalam milidetik.",
+                ),
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Timer,
+                    title = "Fisika Termal & Daya Silikon",
+                    description = "Mempelajari karakter panas perangkat (RC Thermal & Silicon EDP) agar ponsel tetap adem, stabil, dan efisien.",
+                ),
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Stopwatch,
+                    title = "Frame Pacing & App DNA",
+                    description = "Menjaga kehalusan layar 60–144Hz dan mempelajari kebiasaan aplikasi favoritmu secara aman di perangkat.",
+                ),
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Ok,
+                    title = "Aman & Rollback Sekali Ketuk",
+                    description = "Setiap perubahan tercatat di jurnal CFJ4, bekerja harmonis bersama OEM, dan dapat dipulihkan ke bawaan pabrik kapan saja.",
+                ),
+            )
+        } else {
+            listOf(
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Tune,
+                    title = "Zero-Profile Autonomous Engine",
+                    description = "Senses touch, scrolling, and 3D games in real time and adapts kernel headroom automatically in milliseconds.",
+                ),
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Timer,
+                    title = "Thermal Physics & Silicon Power",
+                    description = "Learns your chassis thermal model (RC Thermal & Silicon EDP) to keep temperatures steady and battery efficient.",
+                ),
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Stopwatch,
+                    title = "Fluid Frame Pacing & App DNA",
+                    description = "Protects 60–144Hz smoothness while learning your daily apps on-device without manual profile switching.",
+                ),
+                IosWelcomeFeature(
+                    icon = MiuixIcons.Ok,
+                    title = "Zero-Trace OEM Safety",
+                    description = "Every node is journaled in CFJ4, cooperates peacefully with vendor daemons, and restores stock defaults in one tap.",
+                ),
+            )
+        }
     }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(MiuixTheme.colorScheme.background)
+            .background(canvasBg)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 28.dp),
     ) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(34.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .shadow(
+                        elevation = if (dark) 16.dp else 10.dp,
+                        shape = emblemShape,
+                        ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.12f),
+                        spotColor = Color.Black.copy(alpha = if (dark) 0.60f else 0.14f),
+                    )
+                    .clip(emblemShape)
+                    .border(
+                        0.9.dp,
+                        if (dark) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.92f),
+                        emblemShape,
+                    ),
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_coreflow_brand),
+                    contentDescription = "CoreFlow",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = if (isIndonesian) "Selamat Datang di\nCoreFlow" else "Welcome to\nCoreFlow",
+                fontSize = 31.sp,
+                lineHeight = 36.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.7).sp,
+                color = inkPrimary,
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(8.dp))
+
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF00E5FF).copy(alpha = 0.14f))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
+                    .background(if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f))
+                    .padding(horizontal = 11.dp, vertical = 4.dp),
             ) {
                 Text(
-                    text = if (isIndonesian) "SELAMAT DATANG · v${BuildConfig.VERSION_NAME}" else "WELCOME · v${BuildConfig.VERSION_NAME}",
-                    style = MiuixTheme.textStyles.footnote1,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF00E5FF),
+                    text = "v${BuildConfig.VERSION_NAME} · Zero-Profile Autonomous",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = inkSecondary,
                 )
             }
-            Text(
-                text = if (isIndonesian) "Kenalan dengan CoreFlow Engine" else "Meet CoreFlow Engine",
-                style = MiuixTheme.textStyles.title1,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = if (isIndonesian) {
-                    "Mesin optimasi kernel Android otonom berbasis fisika untuk performa stabil, suhu terjaga, dan efisiensi daya nyata."
-                } else {
-                    "An autonomous, physics-driven Android kernel framework built for steady frame pacing, controlled thermals, and real power efficiency."
-                },
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            Spacer(Modifier.height(4.dp))
 
-            for (pillar in pillars) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            BorderStroke(1.dp, pillar.accent.copy(alpha = 0.28f)),
-                            RoundedCornerShape(16.dp),
-                        ),
-                    insideMargin = PaddingValues(14.dp),
-                ) {
+            Spacer(Modifier.height(32.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                for (item in features) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(pillar.accent),
+                        IosIconBadge(
+                            icon = item.icon,
+                            modifier = Modifier.padding(top = 2.dp),
                         )
-                        Text(
-                            text = pillar.badge,
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.Bold,
-                            color = pillar.accent,
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = item.title,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.15).sp,
+                                color = inkPrimary,
+                            )
+                            Text(
+                                text = item.description,
+                                fontSize = 13.sp,
+                                lineHeight = 18.5.sp,
+                                color = inkSecondary,
+                            )
+                        }
                     }
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = pillar.title,
-                        style = MiuixTheme.textStyles.headline2,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = pillar.description,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+
+            Spacer(Modifier.height(24.dp))
         }
 
-        Spacer(Modifier.height(10.dp))
-        TextButton(
-            text = if (isIndonesian) "Mulai Gunakan CoreFlow" else "Get Started",
-            onClick = onFinish,
-            colors = ButtonDefaults.textButtonColorsPrimary(),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 22.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (isIndonesian) {
+                    "CoreFlow berjalan 100% lokal di perangkat tanpa pelacakan dan dapat dijeda kapan saja."
+                } else {
+                    "CoreFlow runs 100% locally on-device with zero telemetry tracking and can be paused anytime."
+                },
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = inkSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            IosPrimaryButton(
+                text = if (isIndonesian) "Lanjutkan" else "Continue",
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onFinish()
+                },
+                height = 50.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 
@@ -381,7 +414,6 @@ private fun parseChangelogInlineMarkdown(
             if (end > i + 2) {
                 val inner = raw.substring(i + 2, end)
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = strongColor)) {
-                    // Render inline backticks inside bold spans cleanly as well.
                     var j = 0
                     while (j < inner.length) {
                         if (inner[j] == '`') {
@@ -437,11 +469,11 @@ fun CoreFlowChangelogMarkdown(
     modifier: Modifier = Modifier,
     maxItems: Int = Int.MAX_VALUE,
 ) {
-    val accent = Color(0xFF0D84FF)
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val strongColor = MiuixTheme.colorScheme.onSurface
     val bodyColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val codeColor = Color(0xFF0284C7)
-    val codeBg = accent.copy(alpha = 0.10f)
+    val codeColor = strongColor
+    val codeBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
 
     val lines = remember(markdown) {
         markdown.lineSequence()
@@ -478,10 +510,10 @@ fun CoreFlowChangelogMarkdown(
                     ) {
                         Box(
                             modifier = Modifier
-                                .padding(top = 6.dp)
-                                .size(6.dp)
+                                .padding(top = 7.dp)
+                                .size(5.dp)
                                 .clip(CircleShape)
-                                .background(accent),
+                                .background(strongColor.copy(alpha = 0.55f)),
                         )
                         Text(
                             text = parseChangelogInlineMarkdown(content, strongColor, codeColor, codeBg),
@@ -508,10 +540,13 @@ fun CoreFlowChangelogMarkdown(
 private fun formatUpdaterBytes(bytes: Long): String {
     if (bytes <= 0L) return ""
     val kb = bytes / 1024.0
-    if (kb < 1024.0) return String.format("%.0f KB", kb)
-    return String.format("%.1f MB", kb / 1024.0)
+    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB", kb)
+    return String.format(Locale.US, "%.1f MB", kb / 1024.0)
 }
 
+/**
+ * Pure monochrome iOS 26 Liquid Glass Software Update Sheet.
+ */
 @Composable
 fun CoreFlowUpdatePopupDialog(
     isIndonesian: Boolean,
@@ -520,8 +555,7 @@ fun CoreFlowUpdatePopupDialog(
     onDirectDownload: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val hyperBlue = Color(0xFF0D84FF)
-    val hyperCyan = Color(0xFF00C2FF)
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     var expandedChangelog by remember { mutableStateOf(false) }
 
     val directUrl = when {
@@ -555,23 +589,46 @@ fun CoreFlowUpdatePopupDialog(
         if (dateOnly.length == 10 && dateOnly[4] == '-') add(dateOnly)
     }
 
+    val modalShape = RoundedCornerShape(30.dp)
+    val modalBg = if (dark) Color(0xFF1A1A1D).copy(alpha = 0.94f) else Color.White.copy(alpha = 0.95f)
+    val modalRim = if (dark) {
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.34f),
+            0.45f to Color.White.copy(alpha = 0.06f),
+            1f to Color.White.copy(alpha = 0.22f),
+        )
+    } else {
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.98f),
+            0.5f to Color.Black.copy(alpha = 0.07f),
+            1f to Color.White.copy(alpha = 0.88f),
+        )
+    }
+    val wellBg = if (dark) Color.White.copy(alpha = 0.06f) else Color(0xFFF2F2F7)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Card(
+        Box(
             modifier = Modifier
-                .fillMaxWidth(if (expandedChangelog) 0.96f else 0.92f)
-                .fillMaxHeight(if (expandedChangelog) 0.92f else 0.80f)
-                .border(BorderStroke(1.dp, hyperBlue.copy(alpha = 0.22f)), RoundedCornerShape(26.dp)),
-            insideMargin = PaddingValues(0.dp),
+                .fillMaxWidth(if (expandedChangelog) 0.95f else 0.91f)
+                .fillMaxHeight(if (expandedChangelog) 0.90f else 0.78f)
+                .shadow(
+                    elevation = if (dark) 28.dp else 20.dp,
+                    shape = modalShape,
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.16f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.70f else 0.20f),
+                )
+                .clip(modalShape)
+                .background(modalBg)
+                .border(1.1.dp, modalRim, modalShape),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 20.dp, vertical = 18.dp),
             ) {
-                // HyperOS Updater Top Bar
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -583,12 +640,12 @@ fun CoreFlowUpdatePopupDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(9.dp)
+                                .size(8.dp)
                                 .clip(CircleShape)
-                                .background(hyperBlue),
+                                .background(Color(0xFF30D158)),
                         )
                         Text(
-                            text = if (isIndonesian) "Pembaruan Sistem" else "System Updater",
+                            text = if (isIndonesian) "Pembaruan Perangkat Lunak" else "Software Update",
                             style = MiuixTheme.textStyles.body2,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -602,35 +659,27 @@ fun CoreFlowUpdatePopupDialog(
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
-                        color = hyperBlue,
+                        color = MiuixTheme.colorScheme.onSurface,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(hyperBlue.copy(alpha = 0.10f))
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(wellBg)
                             .clickable { expandedChangelog = !expandedChangelog }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
                     )
                 }
 
                 Spacer(Modifier.height(12.dp))
 
-                // Signature Xiaomi / HyperOS Updater Hero Banner (compact when expanded)
                 if (!expandedChangelog) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        hyperBlue.copy(alpha = 0.14f),
-                                        hyperCyan.copy(alpha = 0.08f),
-                                        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    ),
-                                ),
-                            )
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(wellBg)
                             .border(
-                                BorderStroke(1.dp, hyperBlue.copy(alpha = 0.18f)),
-                                RoundedCornerShape(20.dp),
+                                0.7.dp,
+                                if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
+                                RoundedCornerShape(22.dp),
                             )
                             .padding(horizontal = 18.dp, vertical = 18.dp),
                     ) {
@@ -639,10 +688,10 @@ fun CoreFlowUpdatePopupDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = "CFAE · COREFLOW ENGINE",
-                                style = MiuixTheme.textStyles.footnote1,
-                                fontWeight = FontWeight.Bold,
-                                color = hyperBlue,
+                                text = "COREFLOW ENGINE",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 letterSpacing = 1.4.sp,
                             )
                             Spacer(Modifier.height(4.dp))
@@ -651,7 +700,7 @@ fun CoreFlowUpdatePopupDialog(
                                 fontSize = 32.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MiuixTheme.colorScheme.onSurface,
-                                letterSpacing = (-0.5).sp,
+                                letterSpacing = (-0.6).sp,
                             )
                             if (metaParts.isNotEmpty()) {
                                 Spacer(Modifier.height(6.dp))
@@ -659,23 +708,18 @@ fun CoreFlowUpdatePopupDialog(
                                     text = metaParts.joinToString("  ·  "),
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.72f))
-                                        .padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
 
-                    // Version Diff Pills (Module Engine + Companion App)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(wellBg)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -728,7 +772,6 @@ fun CoreFlowUpdatePopupDialog(
                     Spacer(Modifier.height(12.dp))
                 }
 
-                // Scrollable "What's New" Changelog Section
                 Text(
                     text = if (isIndonesian) "Yang Baru di v${report.latestVersion}" else "What's New in v${report.latestVersion}",
                     style = MiuixTheme.textStyles.body2,
@@ -741,8 +784,8 @@ fun CoreFlowUpdatePopupDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(wellBg)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     if (report.changelogSummary.isNotBlank()) {
@@ -768,8 +811,7 @@ fun CoreFlowUpdatePopupDialog(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Xiaomi Updater Bottom Action Bar
-                TextButton(
+                IosPrimaryButton(
                     text = primaryLabel,
                     onClick = {
                         if (directUrl != null) {
@@ -779,7 +821,6 @@ fun CoreFlowUpdatePopupDialog(
                         }
                         onDismiss()
                     },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -787,15 +828,15 @@ fun CoreFlowUpdatePopupDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(
-                        text = if (isIndonesian) "Update Center" else "Update Center",
+                    IosSecondaryButton(
+                        text = "Update Center",
                         onClick = {
                             onDismiss()
                             onOpenUpdateCenter()
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
+                    IosSecondaryButton(
                         text = if (isIndonesian) "Nanti Saja" else "Later",
                         onClick = onDismiss,
                         modifier = Modifier.weight(1f),
@@ -814,13 +855,11 @@ private data class StudioTopic(
     val analogy: String,
     val whatItDoes: String,
     val liveStatus: String,
-    val accent: Color,
 )
 
 /**
- * CoreFlow Studio: Plain-language interactive guide & live glossary inside the Companion App.
- * Translates every kernel/physics/graphics concept into everyday analogies backed by real
- * live telemetry from the user's own device.
+ * CoreFlow Studio: Plain-language interactive guide & live glossary styled in pure monochrome iOS 26.
+ * Supports authentic iOS interactive left-edge swipe-back via [IosInteractiveBackContainer].
  */
 @Composable
 fun CoreFlowStudioScreen(
@@ -835,12 +874,13 @@ fun CoreFlowStudioScreen(
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
     var expandedId by remember { mutableStateOf<String?>("auto") }
 
     val tempText = status?.socTempCelsius?.takeIf { it > 0f }
-        ?.let { String.format(java.util.Locale.US, "%.1f°C", it) } ?: "--"
+        ?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--"
     val battPowerW = status?.batteryPower?.powerMw?.takeIf { it > 0f }
-        ?.let { String.format(java.util.Locale.US, "%.2f W", it / 1000f) } ?: "--"
+        ?.let { String.format(Locale.US, "%.2f W", it / 1000f) } ?: "--"
     val hzText = "${status?.hardware?.refreshHz ?: 60} Hz"
     val dnaCount = status?.hyperFluid?.appDnaLearned ?: 0
     val gpuText = graphicsStackState?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }
@@ -856,7 +896,7 @@ fun CoreFlowStudioScreen(
     val baselineNodes = status?.baselineNodesSnapshotted ?: 0
     val intel = status?.daemonIntelligence
     val cadenceText = intel?.awakeCadenceHz?.let { hz ->
-        if (hz < 0.55f) String.format(java.util.Locale.US, "%.2f Hz", hz) else String.format(java.util.Locale.US, "%.1f Hz", hz)
+        if (hz < 0.55f) String.format(Locale.US, "%.2f Hz", hz) else String.format(Locale.US, "%.1f Hz", hz)
     } ?: "1.0 Hz"
     val sensorHealthText = intel?.sensorHealth?.takeIf { it.isNotBlank() } ?: "healthy"
     val suppressedJanks = intel?.suppressedFalseJanks ?: 0L
@@ -889,7 +929,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Seperti transmisi otomatis mobil modern: CoreFlow membaca apakah kamu sedang membaca santai, scrolling cepat, atau main game 3D lalu menyesuaikan tenaga mesin sendiri dalam hitungan milidetik.",
                     whatItDoes = "Saat layar diam dan dingin, daemon otomatis melambat ke 0.33 Hz untuk menghemat baterai. Begitu jarimu menyentuh layar, ia langsung bangun dalam < 5 ms.",
                     liveStatus = "Di HP kamu sekarang: Mode ${status?.mode ?: "Siaga"} · Ritme $cadenceText · Sensor $sensorHealthText.",
-                    accent = Color(0xFF3482FF),
                 ),
                 StudioTopic(
                     id = "thermal",
@@ -899,7 +938,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Seperti AC pintar yang menurunkan suhu sebelum ruangan terasa gerah, bukan menunggu kepanasan dulu baru bereaksi.",
                     whatItDoes = "CoreFlow mempelajari karakter panas HP-mu (RC Thermal & Silicon EDP) agar performa tetap stabil dan nyaman digenggam tanpa menguras baterai.",
                     liveStatus = "Di HP kamu sekarang: Suhu SoC $tempText · Daya $battPowerW.",
-                    accent = Color(0xFF10B981),
                 ),
                 StudioTopic(
                     id = "smooth",
@@ -909,7 +947,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Memberi jalur tol prioritas khusus untuk gambar layar saat kamu sedang scroll atau main game, lalu mengembalikan jalur normal begitu kamu berhenti.",
                     whatItDoes = "Menggunakan fusi multi-sensor agar layar LTPO yang turun Hz saat diam tidak salah dianggap lag — hemat daya sekaligus responsif.",
                     liveStatus = "Di HP kamu sekarang: Panel $hzText · UClamp ${if (status?.uclampSupported == true) "Aktif" else "Standar"} · $suppressedJanks jank palsu dicegah.",
-                    accent = Color(0xFF8B5CF6),
                 ),
                 StudioTopic(
                     id = "dna",
@@ -919,7 +956,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Seperti barista yang hafal kopi favoritmu di pagi hari dan teh hangat di malam hari — aplikasi yang sering kamu buka disiapkan lebih cepat.",
                     whatItDoes = "Hanya aplikasi yang benar-benar kamu pakai lama (>= 15 detik) yang masuk App DNA. Keyboard, popup singkat, dan utilitas sistem otomatis disaring.",
                     liveStatus = "Di HP kamu sekarang: $dnaCount App DNA · Sesi $preloaderBucket · $dwellFiltered popup disaring.",
-                    accent = Color(0xFFEC4899),
                 ),
                 StudioTopic(
                     id = "graphics",
@@ -929,7 +965,6 @@ fun CoreFlowStudioScreen(
                     analogy = "ANGLE bekerja seperti penerjemah modern yang membuat game OpenGL lama berjalan di mesin Vulkan terbaru agar CPU lebih ringan.",
                     whatItDoes = "Semua pengaturan grafis bersifat dinamis dan bisa di-reset 1 ketuk. Disarankan biarkan Global ANGLE OFF dan aktifkan selektif per-game di tab Aplikasi.",
                     liveStatus = "Di HP kamu sekarang: $gpuText · $vkText · $angleText.",
-                    accent = Color(0xFF06B6D4),
                 ),
                 StudioTopic(
                     id = "safety",
@@ -939,7 +974,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Sebelum mengubah satu angka pun, CoreFlow mencatat nilai asli pabrik di buku catatan (CFJ4). Jika terjadi konflik dengan sistem OEM, CoreFlow langsung mengalah dengan sopan.",
                     whatItDoes = "Menghapus modul atau menekan Reset/Rollback akan mengembalikan seluruh pengaturan ke kondisi bawaan pabrik dengan bersih.",
                     liveStatus = "Di HP kamu sekarang: $baselineNodes node baseline dijaga · ${status?.oemYieldedNodes ?: 0} node yield ke OEM.",
-                    accent = Color(0xFFF59E0B),
                 ),
             )
         } else {
@@ -952,7 +986,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Like a modern automatic transmission: CoreFlow senses whether you are reading, scrolling, or playing a 3D game and adapts smoothly in milliseconds.",
                     whatItDoes = "When the screen is calm and cool, the daemon slows down to 0.33 Hz to save battery. The instant you touch the screen, it wakes up in < 5 ms.",
                     liveStatus = "On your phone now: Mode ${status?.mode ?: "Idle"} · Cadence $cadenceText · Sensors $sensorHealthText.",
-                    accent = Color(0xFF3482FF),
                 ),
                 StudioTopic(
                     id = "thermal",
@@ -962,7 +995,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Like a smart thermostat that cools the room gently before it gets hot, instead of slamming the brakes after overheating.",
                     whatItDoes = "Learns your device's real heat & power curve (RC Thermal & Silicon EDP) to keep performance steady and comfortable.",
                     liveStatus = "On your phone now: SoC $tempText · Power $battPowerW.",
-                    accent = Color(0xFF10B981),
                 ),
                 StudioTopic(
                     id = "smooth",
@@ -972,7 +1004,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Opens an express lane for rendering threads while you scroll or game, then closes it to save battery the moment the screen is still.",
                     whatItDoes = "Uses multi-sensor jank fusion so LTPO refresh drops while reading are never mistaken for lag.",
                     liveStatus = "On your phone now: $hzText display · UClamp ${if (status?.uclampSupported == true) "Active" else "Standard"} · $suppressedJanks false janks filtered.",
-                    accent = Color(0xFF8B5CF6),
                 ),
                 StudioTopic(
                     id = "dna",
@@ -982,7 +1013,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Like a barista who remembers your morning coffee and evening tea — your most-used apps open faster without cluttering memory.",
                     whatItDoes = "Only real apps you actively use (>= 15s) enter App DNA. Keyboards, brief popups, and system utilities are filtered out automatically.",
                     liveStatus = "On your phone now: $dnaCount App DNA · Bucket $preloaderBucket · $dwellFiltered transient filtered.",
-                    accent = Color(0xFFEC4899),
                 ),
                 StudioTopic(
                     id = "graphics",
@@ -992,7 +1022,6 @@ fun CoreFlowStudioScreen(
                     analogy = "ANGLE acts like a modern translator that lets older OpenGL ES games run on top of Vulkan for lower CPU overhead.",
                     whatItDoes = "All graphics controls are dynamic and 1-tap reversible. Best practice: keep Global ANGLE OFF and enable it selectively per-game in the Apps tab.",
                     liveStatus = "On your phone now: $gpuText · $vkText · $angleText.",
-                    accent = Color(0xFF06B6D4),
                 ),
                 StudioTopic(
                     id = "safety",
@@ -1002,7 +1031,6 @@ fun CoreFlowStudioScreen(
                     analogy = "Before touching any setting, CoreFlow records the stock factory value in a journal (CFJ4). If your ROM wants control of a node, CoreFlow yields politely.",
                     whatItDoes = "Tapping Reset/Rollback or uninstalling the module cleanly restores every single value back to stock.",
                     liveStatus = "On your phone now: $baselineNodes baseline nodes protected · ${status?.oemYieldedNodes ?: 0} OEM-yielded.",
-                    accent = Color(0xFFF59E0B),
                 ),
             )
         }
@@ -1011,74 +1039,62 @@ fun CoreFlowStudioScreen(
     val coreTopics = remember(topics) { topics.take(3) }
     val intelligenceTopics = remember(topics) { topics.drop(3) }
 
-    Scaffold(
-        topBar = {
-            SmallTopAppBar(
-                title = "CoreFlow Studio",
-                color = Color.Transparent,
-                navigationIcon = {
-                    IosLiquidGlassCircleButton(
-                        icon = MiuixIcons.Back,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                },
-            )
-        },
-    ) { innerPadding ->
-        val surfaceColor = MiuixTheme.colorScheme.surface
-        Box(modifier = Modifier.fillMaxSize()) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        val h = size.height
-                        if (h > 1f) {
-                            val topPx = innerPadding.calculateTopPadding().toPx()
-                            val fadeStart = ((topPx - 10.dp.toPx()) / h).coerceIn(0f, 0.25f)
-                            val fadeEnd = ((topPx + 22.dp.toPx()) / h).coerceIn(fadeStart + 0.01f, 0.38f)
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    fadeStart to Color.Transparent,
-                                    fadeEnd to Color.Black,
-                                    1f to Color.Black,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        }
-                    }
-                    .overScrollVertical()
-                    .scrollEndHaptic(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 10.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 28.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                // 1. Live Device Snapshot Hero Card
-                item {
-                    val primary = MiuixTheme.colorScheme.primary
-                    IosGroupedCard(
-                        cornerRadius = 26.dp,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            primary.copy(alpha = if (dark) 0.14f else 0.07f),
-                                            Color.Transparent,
-                                        ),
+    IosInteractiveBackContainer(onBack = onBack) {
+        Scaffold(
+            topBar = {
+                SmallTopAppBar(
+                    title = "CoreFlow Studio",
+                    color = Color.Transparent,
+                    navigationIcon = {
+                        IosLiquidGlassCircleButton(
+                            icon = MiuixIcons.Back,
+                            contentDescription = "Back",
+                            onClick = onBack,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    },
+                )
+            },
+        ) { innerPadding ->
+            val surfaceColor = MiuixTheme.colorScheme.surface
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val h = size.height
+                            if (h > 1f) {
+                                val topPx = innerPadding.calculateTopPadding().toPx()
+                                val fadeStart = ((topPx - 10.dp.toPx()) / h).coerceIn(0f, 0.25f)
+                                val fadeEnd = ((topPx + 22.dp.toPx()) / h).coerceIn(fadeStart + 0.01f, 0.38f)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        fadeStart to Color.Transparent,
+                                        fadeEnd to Color.Black,
+                                        1f to Color.Black,
                                     ),
+                                    blendMode = BlendMode.DstIn,
                                 )
-                                .padding(18.dp),
+                            }
+                        }
+                        .overScrollVertical()
+                        .scrollEndHaptic(),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = innerPadding.calculateTopPadding() + 10.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    // 1. Live Device Snapshot Hero Card
+                    item {
+                        IosGroupedCard(
+                            cornerRadius = 26.dp,
+                            insideMargin = PaddingValues(18.dp),
                         ) {
                             Text(
                                 text = if (isIndonesian) {
@@ -1088,7 +1104,7 @@ fun CoreFlowStudioScreen(
                                 },
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = primary,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
                             Spacer(Modifier.height(5.dp))
                             Text(
@@ -1099,7 +1115,7 @@ fun CoreFlowStudioScreen(
                                 },
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MiuixTheme.colorScheme.onSurface,
+                                color = inkPrimary,
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -1116,165 +1132,165 @@ fun CoreFlowStudioScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (dark) Color.Black.copy(alpha = 0.28f) else Color(0xFFF3F6FA))
-                                    .border(0.6.dp, subtleBorder, RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (dark) Color.Black.copy(alpha = 0.28f) else Color(0xFFF2F2F7))
+                                    .border(0.6.dp, subtleBorder, RoundedCornerShape(16.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Suhu" else "Temp",
                                     value = tempText,
-                                    accent = Color(0xFF10B981),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Layar" else "Display",
                                     value = hzText,
-                                    accent = Color(0xFF3482FF),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Daya" else "Power",
                                     value = battPowerW,
-                                    accent = Color(0xFF8B5CF6),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = "App DNA",
                                     value = "$dnaCount",
-                                    accent = Color(0xFFEC4899),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(0.85f),
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Section 1: Core Engine & Everyday Comfort
+                    item {
+                        IosSectionHeader(
+                            title = if (isIndonesian) "Mesin Inti & Kenyamanan" else "Core Engine & Comfort",
+                        )
+                    }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            coreTopics.forEach { topic ->
+                                StudioTopicAccordionCard(
+                                    topic = topic,
+                                    expanded = expandedId == topic.id,
+                                    dark = dark,
+                                    subtleBorder = subtleBorder,
+                                    isIndonesian = isIndonesian,
+                                    onToggle = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        expandedId = if (expandedId == topic.id) null else topic.id
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. Section 2: Intelligence, Graphics & Safety
+                    item {
+                        IosSectionHeader(
+                            title = if (isIndonesian) "Kecerdasan, Grafis & Keamanan" else "Intelligence, Graphics & Safety",
+                        )
+                    }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            intelligenceTopics.forEach { topic ->
+                                StudioTopicAccordionCard(
+                                    topic = topic,
+                                    expanded = expandedId == topic.id,
+                                    dark = dark,
+                                    subtleBorder = subtleBorder,
+                                    isIndonesian = isIndonesian,
+                                    onToggle = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        expandedId = if (expandedId == topic.id) null else topic.id
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Experience Mode Switcher (Monochrome Side-by-Side Selectable Cards)
+                    item {
+                        IosSectionHeader(
+                            title = if (isIndonesian) "Mode Tampilan Companion" else "Companion Experience Mode",
+                        )
+                    }
+                    item {
+                        IosGroupedCard(
+                            cornerRadius = 26.dp,
+                            insideMargin = PaddingValues(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StudioModeOptionCard(
+                                    title = if (isIndonesian) "Mode Lite" else "Lite Mode",
+                                    badge = if (isIndonesian) "Rekomendasi" else "Recommended",
+                                    desc = if (isIndonesian) {
+                                        "Ringkas, bersih, 4 tab tanpa istilah kernel rumit."
+                                    } else {
+                                        "Clean 4-tab view with plain human language."
+                                    },
+                                    selected = !proMode,
+                                    dark = dark,
+                                    onClick = {
+                                        if (proMode) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleProMode(false)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                                StudioModeOptionCard(
+                                    title = if (isIndonesian) "Mode Pro" else "Pro Mode",
+                                    badge = if (isIndonesian) "Teknis" else "Technical",
+                                    desc = if (isIndonesian) {
+                                        "5 tab penuh, Live AI, Graphics API, & audit kernel."
+                                    } else {
+                                        "Full 5 tabs, Live AI, Graphics API, & audit tools."
+                                    },
+                                    selected = proMode,
+                                    dark = dark,
+                                    onClick = {
+                                        if (!proMode) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleProMode(true)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
                                 )
                             }
                         }
                     }
                 }
 
-                // 2. Section 1: Core Engine & Everyday Comfort
-                item {
-                    IosSectionHeader(
-                        title = if (isIndonesian) "Mesin Inti & Kenyamanan" else "Core Engine & Comfort",
-                    )
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        coreTopics.forEach { topic ->
-                            StudioTopicAccordionCard(
-                                topic = topic,
-                                expanded = expandedId == topic.id,
-                                dark = dark,
-                                subtleBorder = subtleBorder,
-                                isIndonesian = isIndonesian,
-                                onToggle = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    expandedId = if (expandedId == topic.id) null else topic.id
-                                },
-                            )
-                        }
-                    }
-                }
-
-                // 3. Section 2: Intelligence, Graphics & Safety
-                item {
-                    IosSectionHeader(
-                        title = if (isIndonesian) "Kecerdasan, Grafis & Keamanan" else "Intelligence, Graphics & Safety",
-                    )
-                }
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        intelligenceTopics.forEach { topic ->
-                            StudioTopicAccordionCard(
-                                topic = topic,
-                                expanded = expandedId == topic.id,
-                                dark = dark,
-                                subtleBorder = subtleBorder,
-                                isIndonesian = isIndonesian,
-                                onToggle = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    expandedId = if (expandedId == topic.id) null else topic.id
-                                },
-                            )
-                        }
-                    }
-                }
-
-                // 4. Experience Mode Switcher (Side-by-Side Selectable Cards)
-                item {
-                    IosSectionHeader(
-                        title = if (isIndonesian) "Mode Tampilan Companion" else "Companion Experience Mode",
-                    )
-                }
-                item {
-                    IosGroupedCard(
-                        cornerRadius = 26.dp,
-                        insideMargin = PaddingValues(14.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            StudioModeOptionCard(
-                                title = if (isIndonesian) "Mode Lite" else "Lite Mode",
-                                badge = if (isIndonesian) "Rekomendasi" else "Recommended",
-                                desc = if (isIndonesian) {
-                                    "Ringkas, bersih, 4 tab tanpa istilah kernel rumit."
-                                } else {
-                                    "Clean 4-tab view with plain human language."
-                                },
-                                selected = !proMode,
-                                dark = dark,
-                                onClick = {
-                                    if (proMode) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleProMode(false)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                            StudioModeOptionCard(
-                                title = if (isIndonesian) "Mode Pro" else "Pro Mode",
-                                badge = if (isIndonesian) "Teknis" else "Technical",
-                                desc = if (isIndonesian) {
-                                    "5 tab penuh, Live AI, Graphics API, & audit kernel."
-                                } else {
-                                    "Full 5 tabs, Live AI, Graphics API, & audit tools."
-                                },
-                                selected = proMode,
-                                dark = dark,
-                                onClick = {
-                                    if (!proMode) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleProMode(true)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Assertive top fade scrim under SmallTopAppBar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(innerPadding.calculateTopPadding() + 18.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to surfaceColor.copy(alpha = 0.94f),
-                            0.65f to surfaceColor.copy(alpha = 0.70f),
-                            1.0f to Color.Transparent,
+                // Subtle top scroll fade under SmallTopAppBar
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(innerPadding.calculateTopPadding() + 18.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to surfaceColor.copy(alpha = 0.94f),
+                                0.65f to surfaceColor.copy(alpha = 0.68f),
+                                1.0f to Color.Transparent,
+                            ),
                         ),
-                    ),
-            )
+                )
+            }
         }
     }
 }
@@ -1283,7 +1299,7 @@ fun CoreFlowStudioScreen(
 private fun StudioSnapshotStat(
     label: String,
     value: String,
-    accent: Color,
+    color: Color,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.Start) {
@@ -1298,7 +1314,7 @@ private fun StudioSnapshotStat(
             text = value,
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Bold,
-            color = accent,
+            color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1314,7 +1330,14 @@ private fun StudioTopicAccordionCard(
     isIndonesian: Boolean,
     onToggle: () -> Unit,
 ) {
-    val activeBorder = if (expanded) topic.accent.copy(alpha = if (dark) 0.45f else 0.35f) else null
+    val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
+    val badgeBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
+    val activeBorder = if (expanded) {
+        if (dark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.16f)
+    } else {
+        null
+    }
+
     IosGroupedCard(
         cornerRadius = 22.dp,
         insideMargin = PaddingValues(15.dp),
@@ -1330,14 +1353,14 @@ private fun StudioTopicAccordionCard(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(topic.accent.copy(alpha = if (dark) 0.18f else 0.13f)),
+                    .background(badgeBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = topic.badge,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = topic.accent,
+                    color = inkPrimary,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1345,7 +1368,7 @@ private fun StudioTopicAccordionCard(
                     text = topic.title,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
+                    color = inkPrimary,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -1359,14 +1382,14 @@ private fun StudioTopicAccordionCard(
                 modifier = Modifier
                     .size(26.dp)
                     .clip(CircleShape)
-                    .background(topic.accent.copy(alpha = if (expanded) 0.16f else 0.08f)),
+                    .background(badgeBg),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = if (expanded) "−" else "+",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = topic.accent,
+                    color = inkPrimary,
                 )
             }
         }
@@ -1383,8 +1406,8 @@ private fun StudioTopicAccordionCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(topic.accent.copy(alpha = if (dark) 0.14f else 0.09f))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (dark) Color.White.copy(alpha = 0.06f) else Color(0xFFF2F2F7))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Column {
@@ -1393,14 +1416,14 @@ private fun StudioTopicAccordionCard(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.7.sp,
-                            color = topic.accent,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = topic.analogy,
                             fontSize = 12.5.sp,
                             lineHeight = 18.sp,
-                            color = MiuixTheme.colorScheme.onSurface,
+                            color = inkPrimary,
                         )
                     }
                 }
@@ -1415,8 +1438,8 @@ private fun StudioTopicAccordionCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFFF3F6FA))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFFF2F2F7))
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -1425,13 +1448,13 @@ private fun StudioTopicAccordionCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(topic.accent),
+                            .background(Color(0xFF30D158)),
                     )
                     Text(
                         text = topic.liveStatus,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = topic.accent,
+                        color = inkPrimary,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -1450,21 +1473,21 @@ private fun StudioModeOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeBlue = Color(0xFF3482FF)
-    val shape = RoundedCornerShape(15.dp)
+    val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
+    val shape = RoundedCornerShape(16.dp)
     val bg = when {
-        selected && dark -> activeBlue.copy(alpha = 0.16f)
-        selected -> activeBlue.copy(alpha = 0.08f)
+        selected && dark -> Color.White.copy(alpha = 0.12f)
+        selected -> Color.Black.copy(alpha = 0.065f)
         dark -> Color.White.copy(alpha = 0.04f)
-        else -> Color(0xFFF5F7FA)
+        else -> Color(0xFFF5F5F7)
     }
-    val border = if (selected) activeBlue else (if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f))
+    val border = if (selected) inkPrimary else (if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f))
 
     Column(
         modifier = modifier
             .clip(shape)
             .background(bg)
-            .border(if (selected) 1.6.dp else 0.8.dp, border, shape)
+            .border(if (selected) 1.5.dp else 0.8.dp, border, shape)
             .clickable(onClick = onClick)
             .padding(12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -1474,14 +1497,14 @@ private fun StudioModeOptionCard(
                 text = badge,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) activeBlue else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = if (selected) inkPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(3.dp))
             Text(
                 text = title,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) activeBlue else MiuixTheme.colorScheme.onSurface,
+                color = inkPrimary,
             )
             Spacer(Modifier.height(4.dp))
             Text(

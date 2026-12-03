@@ -66,12 +66,10 @@ import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowUpdateChecker
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Backup
@@ -201,7 +199,7 @@ fun SystemTab(
                         },
                         checked = proMode,
                         onCheckedChange = onToggleProMode,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF6366F1)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Layers) },
                     )
                     IosInsetDivider(startIndent = 60.dp)
                     IosDisclosureRow(
@@ -211,7 +209,7 @@ fun SystemTab(
                         } else {
                             "Plain-language guide to every CoreFlow feature with live device status"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info, Color(0xFF0A84FF)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info) },
                         onClick = onOpenStudio,
                     )
                 }
@@ -235,7 +233,7 @@ fun SystemTab(
                 }
             }
 
-            // Authentic Xiaomi HyperOS 4 Display Theme + Apple iOS 27 Liquid Glass (Clear / Tinted)
+            // Authentic iOS Display Theme + Extreme Crystal Clear Liquid Glass (Clear / Tinted)
             item {
                 IosSectionHeader(
                     title = if (strings.isIndonesian) "Tampilan & Tema" else "Display & Theme",
@@ -272,7 +270,7 @@ fun SystemTab(
                         selectedIndex = languageIndex,
                         title = "Language / Bahasa",
                         summary = "Instant switch between English and Bahasa Indonesia",
-                        startAction = { SettingLeadingIcon(MiuixIcons.Translate, Color(0xFF0EA5E9)) },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Translate) },
                         onSelectedIndexChange = onLanguageChange,
                     )
                     IosInsetDivider(startIndent = 60.dp)
@@ -285,7 +283,7 @@ fun SystemTab(
                         } else {
                             "How often live daemon stats update while app is open"
                         },
-                        startAction = { SettingLeadingIcon(MiuixIcons.Timer, Color(0xFFF59E0B)) },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Timer) },
                         onSelectedIndexChange = onPollIntervalChange,
                     )
                     IosInsetDivider(startIndent = 60.dp)
@@ -294,7 +292,7 @@ fun SystemTab(
                         onCheckedChange = onFloatingNavBarChange,
                         title = strings.floatingBarTitle,
                         summary = strings.floatingBarSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, Color(0xFF0A84FF)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit) },
                     )
                     IosInsetDivider(startIndent = 60.dp)
                     IosSwitchRow(
@@ -302,7 +300,7 @@ fun SystemTab(
                         onCheckedChange = onNavBadgesChange,
                         title = strings.navBadgesTitle,
                         summary = strings.navBadgesSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF8B5CF6)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Layers) },
                     )
                 }
             }
@@ -315,7 +313,7 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = strings.exportProfileTitle,
                         summary = strings.exportProfileSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Backup, Color(0xFF10B981)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Backup) },
                         enabled = !busy && status != null,
                         onClick = onExportProfile,
                     )
@@ -323,7 +321,7 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = strings.importProfileTitle,
                         summary = strings.importProfileSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Import, Color(0xFF0A84FF)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Import) },
                         enabled = !busy,
                         onClick = onImportProfile,
                     )
@@ -347,7 +345,7 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = strings.importCfw2Title,
                         summary = "$modelStatusSummary\n${strings.importCfw2Summary}",
-                        leadingIcon = { IosIconBadge(MiuixIcons.File, Color(0xFFA78BFA)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.File) },
                         enabled = !busy,
                         onClick = onImportCfw2,
                     )
@@ -356,7 +354,7 @@ fun SystemTab(
                         IosDisclosureRow(
                             title = strings.removeCfw2Title,
                             summary = strings.removeCfw2Summary,
-                            leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFFF59E0B)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Layers) },
                             enabled = !busy,
                             onClick = onRemoveCfw2,
                         )
@@ -374,15 +372,15 @@ fun SystemTab(
                         Text(
                             text = if (selfAuditReport.passedAll) strings.auditPassAll else strings.auditAttention,
                             style = MiuixTheme.textStyles.headline2,
-                            color = if (selfAuditReport.passedAll) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                            color = if (selfAuditReport.passedAll) Color(0xFF30D158) else Color(0xFFFF9F0A),
                         )
                         Spacer(Modifier.height(10.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             for (check in selfAuditReport.checks) {
                                 val dotColor = when (check.level) {
-                                    CoreFlowManager.AuditLevel.PASS -> Color(0xFF22C55E)
-                                    CoreFlowManager.AuditLevel.WARN -> Color(0xFFF59E0B)
-                                    CoreFlowManager.AuditLevel.FAIL -> Color(0xFFEF4444)
+                                    CoreFlowManager.AuditLevel.PASS -> Color(0xFF30D158)
+                                    CoreFlowManager.AuditLevel.WARN -> Color(0xFFFF9F0A)
+                                    CoreFlowManager.AuditLevel.FAIL -> Color(0xFFFF3B30)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -415,17 +413,18 @@ fun SystemTab(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            TextButton(
+                            IosSecondaryButton(
                                 text = if (auditBusy) strings.runningAudit else strings.runSelfAudit,
                                 onClick = onRunSelfAudit,
                                 enabled = !busy && !auditBusy,
+                                height = 42.dp,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(
+                            IosPrimaryButton(
                                 text = strings.shareAudit,
                                 onClick = { onShareSelfAudit(selfAuditReport.shareableSummary) },
                                 enabled = !busy && !auditBusy,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                height = 42.dp,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -440,11 +439,11 @@ fun SystemTab(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         Spacer(Modifier.height(12.dp))
-                        TextButton(
+                        IosPrimaryButton(
                             text = if (auditBusy) strings.runningAudit else strings.runSelfAudit,
                             onClick = onRunSelfAudit,
                             enabled = !busy && !auditBusy,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            height = 44.dp,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -463,9 +462,9 @@ fun SystemTab(
                     else -> "Zero OEM Contention · Full Ownership"
                 }
                 val headerColor = when {
-                    activeContended.isNotEmpty() -> Color(0xFFF59E0B)
-                    yielded.isNotEmpty() -> Color(0xFF38BDF8)
-                    else -> Color(0xFF22C55E)
+                    activeContended.isNotEmpty() -> Color(0xFFFF9F0A)
+                    yielded.isNotEmpty() -> MiuixTheme.colorScheme.onSurface
+                    else -> Color(0xFF30D158)
                 }
 
                 IosGroupedCard(
@@ -493,7 +492,7 @@ fun SystemTab(
                                 text = activeContended.joinToString("\n"),
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 11.sp,
-                                color = Color(0xFFF59E0B),
+                                color = Color(0xFFFF9F0A),
                             )
                         }
                         if (yielded.isNotEmpty()) {
@@ -511,10 +510,11 @@ fun SystemTab(
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.height(10.dp))
-                            TextButton(
+                            IosSecondaryButton(
                                 text = strings.resetOemMap,
                                 onClick = onResetOemMap,
                                 enabled = !busy,
+                                height = 42.dp,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -527,7 +527,7 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = "Export & Share Diagnostics (--diag)",
                         summary = "Generate coreflow-diag-v${BuildConfig.VERSION_NAME}.json (Atlas + Status + CFJ4 Journal)",
-                        leadingIcon = { IosIconBadge(MiuixIcons.Share, Color(0xFF38BDF8)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Share) },
                         enabled = !busy,
                         onClick = onShareDiag,
                     )
@@ -535,7 +535,7 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = "Inspect CFJ4 Baseline Journal",
                         summary = "${status?.baselineNodesSnapshotted ?: 0} OEM sysfs nodes currently held",
-                        leadingIcon = { IosIconBadge(MiuixIcons.File, Color(0xFF6366F1)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.File) },
                         enabled = !busy,
                         onClick = onLoadJournal,
                     )
@@ -578,35 +578,36 @@ fun SystemTab(
                     )
                     Spacer(Modifier.height(12.dp))
                     if (!confirmRollback) {
-                        TextButton(
+                        IosSecondaryButton(
                             text = "Restore OEM Baseline",
                             onClick = { confirmRollback = true },
                             enabled = !busy,
+                            height = 44.dp,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
-                        TextButton(
+                        IosPrimaryButton(
                             text = "Confirm Rollback Now",
                             onClick = {
                                 confirmRollback = false
                                 onRollback()
                             },
                             enabled = !busy,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            height = 44.dp,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
             }
 
-            // Dedicated About Entry (MIUIX × iOS 27 Grouped Row)
+            // Dedicated About Entry (MIUIX × iOS 26 Grouped Row)
             item {
                 IosGroupedCard {
                     IosDisclosureRow(
                         title = strings.aboutTitle,
                         summary = strings.aboutSummary,
                         valueText = "v${BuildConfig.VERSION_NAME}",
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info, Color(0xFF0A84FF)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info) },
                         onClick = onOpenAbout,
                     )
                 }
@@ -626,11 +627,13 @@ private fun UpdateCenterCard(
     onCheckNow: () -> Unit,
     onOpenTrustedUrl: (String) -> Unit,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     val badgeColor = when (report?.state) {
-        CoreFlowUpdateChecker.UpdateState.UP_TO_DATE -> Color(0xFF22C55E)
-        CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE -> Color(0xFF38BDF8)
-        CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE -> Color(0xFFF59E0B)
-        CoreFlowUpdateChecker.UpdateState.ERROR -> Color(0xFFEF4444)
+        CoreFlowUpdateChecker.UpdateState.UP_TO_DATE -> Color(0xFF30D158)
+        CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE -> monoInk
+        CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE -> Color(0xFFFF9F0A)
+        CoreFlowUpdateChecker.UpdateState.ERROR -> Color(0xFFFF3B30)
         null -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     val headline = when {
@@ -701,7 +704,7 @@ private fun UpdateCenterCard(
             Text(
                 text = strings.updateSkewWarning,
                 style = MiuixTheme.textStyles.footnote1,
-                color = Color(0xFFF59E0B),
+                color = Color(0xFFFF9F0A),
             )
         }
 
@@ -746,7 +749,7 @@ private fun UpdateCenterCard(
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF0A84FF),
+                        color = monoInk,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { expandedInline = !expandedInline }
@@ -769,7 +772,7 @@ private fun UpdateCenterCard(
             Text(
                 text = errMsg,
                 style = MiuixTheme.textStyles.footnote1,
-                color = Color(0xFFEF4444),
+                color = Color(0xFFFF3B30),
             )
         }
 
@@ -786,19 +789,19 @@ private fun UpdateCenterCard(
             ) {
                 if (zipUrl != null) {
                     val sizeTag = formatBytesShort(report?.zipSizeBytes ?: 0L)
-                    TextButton(
+                    IosPrimaryButton(
                         text = if (sizeTag.isNotEmpty()) "${strings.updateDownloadModule} ($sizeTag)" else strings.updateDownloadModule,
                         onClick = { onOpenTrustedUrl(zipUrl) },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        height = 42.dp,
                         modifier = Modifier.weight(1f),
                     )
                 }
                 if (apkUrl != null) {
                     val sizeTag = formatBytesShort(report?.apkSizeBytes ?: 0L)
-                    TextButton(
+                    IosPrimaryButton(
                         text = if (sizeTag.isNotEmpty()) "${strings.updateDownloadApk} ($sizeTag)" else strings.updateDownloadApk,
                         onClick = { onOpenTrustedUrl(apkUrl) },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        height = 42.dp,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -810,21 +813,28 @@ private fun UpdateCenterCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(
-                text = if (checking) strings.updateChecking else strings.updateCheckNow,
-                onClick = onCheckNow,
-                enabled = !checking,
-                colors = if (hasDirectDownload) {
-                    ButtonDefaults.textButtonColors()
-                } else {
-                    ButtonDefaults.textButtonColorsPrimary()
-                },
-                modifier = Modifier.weight(1f),
-            )
+            if (hasDirectDownload) {
+                IosSecondaryButton(
+                    text = if (checking) strings.updateChecking else strings.updateCheckNow,
+                    onClick = onCheckNow,
+                    enabled = !checking,
+                    height = 42.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                IosPrimaryButton(
+                    text = if (checking) strings.updateChecking else strings.updateCheckNow,
+                    onClick = onCheckNow,
+                    enabled = !checking,
+                    height = 42.dp,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             if (report != null && (report.pendingPublicRelease || report.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE)) {
-                TextButton(
+                IosSecondaryButton(
                     text = strings.updateOpenReleases,
                     onClick = { onOpenTrustedUrl(report.releasePageUrl) },
+                    height = 42.dp,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -841,6 +851,8 @@ private fun UpdateComponentRow(
     pendingRelease: Boolean,
     isIndonesian: Boolean,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -867,9 +879,9 @@ private fun UpdateComponentRow(
         }
         val statusColor = when {
             latest == null -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-            updateNeeded && pendingRelease -> Color(0xFFF59E0B)
-            updateNeeded -> Color(0xFF38BDF8)
-            else -> Color(0xFF22C55E)
+            updateNeeded && pendingRelease -> Color(0xFFFF9F0A)
+            updateNeeded -> monoInk
+            else -> Color(0xFF30D158)
         }
         Text(
             text = statusText,
@@ -895,14 +907,19 @@ private fun SettingLeadingIcon(
     icon: ImageVector,
     tint: Color? = null,
 ) {
-    val iconColor = tint ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val bgAlpha = if (tint != null) 0.14f else 0.08f
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val iconColor = tint ?: MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.88f else 0.82f)
+    val bgColor = if (tint != null) {
+        tint.copy(alpha = 0.14f)
+    } else {
+        if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+    }
     Box(
         modifier = Modifier
             .padding(end = 12.dp)
             .size(32.dp)
             .clip(RoundedCornerShape(9.dp))
-            .background(iconColor.copy(alpha = bgAlpha)),
+            .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -915,8 +932,8 @@ private fun SettingLeadingIcon(
 }
 
 /**
- * Authentic Xiaomi HyperOS 4 Display & Brightness visual theme selector
- * styled inside an iOS 27 concentric grouped card with Liquid Glass toggles.
+ * Pure Monochrome iOS Display & Appearance visual theme selector
+ * styled inside an iOS 26 concentric grouped card with Liquid Glass toggles.
  */
 @Composable
 private fun XiaomiHyperOsThemePickerCard(
@@ -943,7 +960,7 @@ private fun XiaomiHyperOsThemePickerCard(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             XiaomiThemePreviewTile(
-                label = if (isIndonesian) "Mode terang" else "Light mode",
+                label = if (isIndonesian) "Mode terang" else "Light",
                 isDarkPreview = false,
                 selected = !isDarkSelected,
                 onClick = {
@@ -953,7 +970,7 @@ private fun XiaomiHyperOsThemePickerCard(
                 modifier = Modifier.weight(1f),
             )
             XiaomiThemePreviewTile(
-                label = if (isIndonesian) "Mode gelap" else "Dark mode",
+                label = if (isIndonesian) "Mode gelap" else "Dark",
                 isDarkPreview = true,
                 selected = isDarkSelected,
                 onClick = {
@@ -966,11 +983,11 @@ private fun XiaomiHyperOsThemePickerCard(
 
         IosInsetDivider(startIndent = 16.dp)
         IosSwitchRow(
-            title = if (isIndonesian) "Ikuti tema sistem" else "Follow system theme",
+            title = if (isIndonesian) "Ikuti tema sistem" else "Automatic",
             summary = if (isIndonesian) {
-                "Otomatis menyesuaikan mode terang/gelap HyperOS"
+                "Otomatis menyesuaikan mode terang/gelap sistem"
             } else {
-                "Automatically match system light and dark mode"
+                "Automatically match system light and dark appearance"
             },
             checked = followSystem,
             onCheckedChange = { enabled ->
@@ -986,15 +1003,15 @@ private fun XiaomiHyperOsThemePickerCard(
                     onThemeModeChange(next)
                 }
             },
-            leadingIcon = { IosIconBadge(MiuixIcons.Theme, Color(0xFF0A84FF)) },
+            leadingIcon = { IosIconBadge(MiuixIcons.Theme) },
         )
         IosInsetDivider(startIndent = 60.dp)
         IosSwitchRow(
-            title = if (isIndonesian) "Warna dinamis Monet" else "Monet dynamic color",
+            title = if (isIndonesian) "Warna dinamis Monet" else "Monet dynamic tint",
             summary = if (isIndonesian) {
-                "Serasikan aksen tombol dengan palet wallpaper perangkat"
+                "Izinkan sistem menyesuaikan aksen halus dari wallpaper"
             } else {
-                "Adapt accent color to your device wallpaper palette"
+                "Allow subtle system wallpaper tint adaptation"
             },
             checked = isMonet,
             onCheckedChange = { monetOn ->
@@ -1008,7 +1025,7 @@ private fun XiaomiHyperOsThemePickerCard(
                 }
                 onThemeModeChange(next)
             },
-            leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF8B5CF6)) },
+            leadingIcon = { IosIconBadge(MiuixIcons.Layers) },
         )
     }
 }
@@ -1021,32 +1038,21 @@ private fun XiaomiThemePreviewTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeBlue = Color(0xFF0A84FF)
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val activeInk = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
+    val inactiveBorder = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
     val outerShape = RoundedCornerShape(22.dp)
     val innerShape = RoundedCornerShape(17.dp)
 
-    val skyBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFF4C7BFF),
-            Color(0xFF569BFF),
-            Color(0xFF63C3FF),
-        ),
-    )
-    val mockCardBg = if (isDarkPreview) {
-        Color(0xFF28559A).copy(alpha = 0.82f)
+    val canvasBrush = if (isDarkPreview) {
+        Brush.verticalGradient(listOf(Color(0xFF0A0A0C), Color(0xFF141416)))
     } else {
-        Color(0xFFBBD8FF).copy(alpha = 0.68f)
+        Brush.verticalGradient(listOf(Color(0xFFF2F2F7), Color(0xFFE8E8EE)))
     }
-    val mockLinePrimary = if (isDarkPreview) {
-        Color(0xFF8FB5E6).copy(alpha = 0.85f)
-    } else {
-        Color(0xFF5A84C6).copy(alpha = 0.72f)
-    }
-    val mockLineSecondary = if (isDarkPreview) {
-        Color(0xFF7CA5DC).copy(alpha = 0.55f)
-    } else {
-        Color(0xFF6F96D1).copy(alpha = 0.50f)
-    }
+    val mockCardBg = if (isDarkPreview) Color(0xFF1C1C1E) else Color.White
+    val mockCardBorder = if (isDarkPreview) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+    val mockLinePrimary = if (isDarkPreview) Color(0xFFE5E5EA).copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.78f)
+    val mockLineSecondary = if (isDarkPreview) Color(0xFF8E8E93).copy(alpha = 0.55f) else Color(0xFF8E8E93).copy(alpha = 0.50f)
 
     Column(
         modifier = modifier
@@ -1059,12 +1065,10 @@ private fun XiaomiThemePreviewTile(
                 .fillMaxWidth()
                 .aspectRatio(1.06f)
                 .clip(outerShape)
-                .then(
-                    if (selected) {
-                        Modifier.border(2.2.dp, activeBlue, outerShape)
-                    } else {
-                        Modifier.border(1.dp, Color.Transparent, outerShape)
-                    },
+                .border(
+                    width = if (selected) 2.dp else 0.9.dp,
+                    color = if (selected) activeInk else inactiveBorder,
+                    shape = outerShape,
                 )
                 .padding(4.dp),
         ) {
@@ -1072,17 +1076,27 @@ private fun XiaomiThemePreviewTile(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(innerShape)
-                    .background(skyBrush)
-                    .padding(horizontal = 12.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                    .background(canvasBrush)
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                // Miniature Dynamic Island / iOS status pill
+                Box(
+                    modifier = Modifier
+                        .size(width = 30.dp, height = 5.dp)
+                        .clip(CircleShape)
+                        .background(if (isDarkPreview) Color(0xFF2C2C2E) else Color(0xFF1C1C1E).copy(alpha = 0.82f)),
+                )
+                Spacer(Modifier.height(2.dp))
                 repeat(2) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(11.dp))
                             .background(mockCardBg)
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                            .border(0.6.dp, mockCardBorder, RoundedCornerShape(11.dp))
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Box(
@@ -1094,7 +1108,7 @@ private fun XiaomiThemePreviewTile(
                         )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.52f)
+                                .fillMaxWidth(0.50f)
                                 .height(4.dp)
                                 .clip(CircleShape)
                                 .background(mockLineSecondary),
@@ -1108,16 +1122,16 @@ private fun XiaomiThemePreviewTile(
             text = label,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) activeBlue else MiuixTheme.colorScheme.onSurface,
+            color = if (selected) activeInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
     }
 }
 
 /**
- * Apple iOS 27 Liquid Glass Settings panel (Clear vs Tinted):
- * - Top concentric 26.dp sweeping azure/cobalt wave preview banner hosting a live AGSL
- *   Liquid Glass capsule with 3 monochrome icons updating instantaneously between Clear & Tinted.
- * - Concentric grouped card with iOS checkmark rows ("Clear" / "Tinted") + Advanced textures switch.
+ * Apple iOS 26 Extreme Crystal Clear Liquid Glass Settings panel (Clear vs Tinted):
+ * - Top concentric 26.dp high-contrast monochrome architectural ribbon & geometric grid banner
+ *   hosting a live AGSL Liquid Glass capsule with 3 monochrome icons updating instantaneously.
+ * - Concentric grouped card with monochrome iOS checkmark rows ("Clear" / "Tinted") + GPU AGSL switch.
  * - Explanatory Apple-style section footnote directly beneath.
  */
 @Composable
@@ -1147,9 +1161,10 @@ private fun XiaomiHyperOsGlassStyleCard(
         label = "previewGlassSlot",
     )
 
-    val previewBlurPx = with(density) { (if (isTinted) 24.dp else 6.dp).toPx() }
-    val previewRefractPx = with(density) { (if (isTinted) 4.5.dp else 15.dp).toPx() }
-    val previewChromaPx = with(density) { (if (isTinted) 0.4.dp else 2.2.dp).toPx() }
+    // Extreme Crystal Clear Glass optical parameters (matches HyperOsFloatingPillNavBar v3)
+    val previewBlurPx = with(density) { (if (isTinted) 22.dp else 3.dp).toPx() }
+    val previewRefractPx = with(density) { (if (isTinted) 4.dp else 22.dp).toPx() }
+    val previewChromaPx = with(density) { (if (isTinted) 0.35.dp else 3.5.dp).toPx() }
     val previewGlassEffect = remember(previewPillSize, previewBlurPx, previewRefractPx, previewChromaPx, isTinted, dark) {
         buildHyperOsGlassRenderEffect(
             sizePx = previewPillSize,
@@ -1165,15 +1180,15 @@ private fun XiaomiHyperOsGlassStyleCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Live Pixel-Exact Apple Liquid Glass Preview Banner
+        // Live Pixel-Exact Apple Monochrome Liquid Glass Preview Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(152.dp)
+                .height(156.dp)
                 .clip(bannerShape)
                 .border(
                     0.7.dp,
-                    if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                    if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
                     bannerShape,
                 )
                 .graphicsLayer { alpha = if (advancedTextures) 1f else 0.58f }
@@ -1201,11 +1216,11 @@ private fun XiaomiHyperOsGlassStyleCard(
                     },
             )
 
-            // Floating Live AGSL Liquid Glass Capsule Preview (interactive 3-icon dock)
+            // Floating Live AGSL Extreme Crystal Clear Liquid Glass Capsule Preview
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.76f)
-                    .height(56.dp)
+                    .height(58.dp)
                     .clip(pillShape)
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInRoot()
@@ -1237,43 +1252,43 @@ private fun XiaomiHyperOsGlassStyleCard(
                     )
                 }
 
-                // Optical material veil + diagonal dual-corner Fresnel specular rim
+                // Optical material veil + blazing diagonal dual-corner Fresnel specular rim
                 val veilBrush = when {
                     !advancedTextures -> Brush.verticalGradient(
                         listOf(
-                            if (dark) Color(0xFF1F2229).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
-                            if (dark) Color(0xFF181A20).copy(alpha = 0.90f) else Color(0xFFF3F6FA).copy(alpha = 0.90f),
+                            if (dark) Color(0xFF1F2024).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+                            if (dark) Color(0xFF17181B).copy(alpha = 0.90f) else Color(0xFFF2F2F7).copy(alpha = 0.90f),
                         ),
                     )
                     isTinted && dark -> Brush.verticalGradient(
-                        listOf(Color(0xFF1C2028).copy(alpha = 0.66f), Color(0xFF12151C).copy(alpha = 0.62f)),
+                        listOf(Color(0xFF1C1C1E).copy(alpha = 0.68f), Color(0xFF121214).copy(alpha = 0.64f)),
                     )
                     isTinted -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.64f), Color(0xFFEDF3FA).copy(alpha = 0.56f)),
+                        listOf(Color.White.copy(alpha = 0.66f), Color(0xFFF2F2F7).copy(alpha = 0.58f)),
                     )
                     dark -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.18f), Color(0xFF0E1622).copy(alpha = 0.22f)),
+                        listOf(Color.White.copy(alpha = 0.16f), Color(0xFF0A0A0C).copy(alpha = 0.22f)),
                     )
                     else -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.10f)),
+                        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f)),
                     )
                 }
                 val rimBrush = Brush.linearGradient(
-                    0.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.32f else 0.56f) else 0.96f),
-                    0.42f to Color.White.copy(alpha = if (dark) 0.08f else (if (isTinted) 0.34f else 0.44f)),
-                    0.66f to Color.White.copy(alpha = if (dark) 0.06f else 0.24f),
-                    1.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.20f else 0.36f) else 0.80f),
+                    0.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.34f else 0.72f) else 0.98f),
+                    0.40f to Color.White.copy(alpha = if (dark) 0.08f else (if (isTinted) 0.34f else 0.42f)),
+                    0.66f to Color.White.copy(alpha = if (dark) 0.07f else 0.24f),
+                    1.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.22f else 0.48f) else 0.86f),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(veilBrush)
-                        .border(if (isTinted) 0.9.dp else 1.15.dp, rimBrush, pillShape),
+                        .border(if (isTinted) 0.9.dp else 1.25.dp, rimBrush, pillShape),
                 )
 
                 // Interactive 3-icon strip with spring-animated Liquid Glass active droplet
-                val iconTint = if (dark) Color.White else Color(0xFF0A0C12)
-                val mutedTint = if (dark) Color.White.copy(alpha = 0.70f) else Color(0xFF11141B).copy(alpha = 0.65f)
+                val iconTint = if (dark) Color.White else Color(0xFF0A0A0C)
+                val mutedTint = if (dark) Color.White.copy(alpha = 0.68f) else Color(0xFF111113).copy(alpha = 0.62f)
                 val previewIcons = remember { listOf(MiuixIcons.Home, MiuixIcons.Tune, MiuixIcons.Settings) }
 
                 BoxWithConstraints(
@@ -1288,31 +1303,31 @@ private fun XiaomiHyperOsGlassStyleCard(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .offset { IntOffset(x = (previewAnimatedSlot * slotWPx).roundToInt(), y = 0) }
-                            .size(width = slotW, height = 46.dp)
+                            .size(width = slotW, height = 48.dp)
                             .clip(pillShape)
                             .background(
                                 Brush.verticalGradient(
                                     colors = if (dark) {
                                         listOf(
-                                            Color.White.copy(alpha = if (isTinted) 0.22f else 0.28f),
-                                            Color.White.copy(alpha = 0.08f),
-                                            Color.White.copy(alpha = 0.18f),
+                                            Color.White.copy(alpha = if (isTinted) 0.22f else 0.24f),
+                                            Color.White.copy(alpha = 0.06f),
+                                            Color.White.copy(alpha = 0.16f),
                                         )
                                     } else {
                                         listOf(
-                                            Color.White.copy(alpha = if (isTinted) 0.78f else 0.56f),
-                                            Color.White.copy(alpha = if (isTinted) 0.42f else 0.22f),
-                                            Color.White.copy(alpha = if (isTinted) 0.64f else 0.44f),
+                                            Color.White.copy(alpha = if (isTinted) 0.78f else 0.48f),
+                                            Color.White.copy(alpha = if (isTinted) 0.42f else 0.16f),
+                                            Color.White.copy(alpha = if (isTinted) 0.64f else 0.36f),
                                         )
                                     },
                                 ),
                             )
                             .border(
-                                width = 1.1.dp,
+                                width = 1.15.dp,
                                 brush = Brush.linearGradient(
-                                    0.00f to Color.White.copy(alpha = if (dark) 0.60f else 0.98f),
+                                    0.00f to Color.White.copy(alpha = if (dark) 0.68f else 0.98f),
                                     0.44f to Color.White.copy(alpha = if (dark) 0.14f else 0.34f),
-                                    1.00f to Color.White.copy(alpha = if (dark) 0.34f else 0.80f),
+                                    1.00f to Color.White.copy(alpha = if (dark) 0.40f else 0.84f),
                                 ),
                                 shape = pillShape,
                             ),
@@ -1353,7 +1368,7 @@ private fun XiaomiHyperOsGlassStyleCard(
             }
         }
 
-        // Apple iOS 27 Checkmark Selection Card (Clear / Tinted + Advanced Textures)
+        // Apple iOS 26 Checkmark Selection Card (Clear / Tinted + Advanced Textures)
         IosGroupedCard {
             IosCheckmarkRow(
                 title = "Clear",
@@ -1391,21 +1406,26 @@ private fun XiaomiHyperOsGlassStyleCard(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAdvancedTexturesChange(enabled)
                 },
-                leadingIcon = { IosIconBadge(MiuixIcons.Theme, Color(0xFF0EA5E9)) },
+                leadingIcon = { IosIconBadge(MiuixIcons.Theme) },
             )
         }
 
         // Apple-style explanatory footnote
         IosSectionFooter(
             text = if (isIndonesian) {
-                "Clear lebih transparan dan membiaskan konten di bawahnya secara jernih. Tinted menambah opasitas dan kontras untuk keterbacaan lebih tinggi."
+                "Clear lebih jernih dan membiaskan konten di bawahnya secara dramatis layaknya lensa kaca cair. Tinted menambah opasitas untuk kontras lebih tinggi."
             } else {
-                "Clear is more transparent, revealing the content beneath. Tinted increases opacity and adds more contrast."
+                "Clear is crystal-transparent, dramatically refracting the content beneath like a curved glass lens. Tinted increases opacity for higher contrast."
             },
         )
     }
 }
 
+/**
+ * High-contrast monochrome architectural studio backdrop for the live Liquid Glass preview.
+ * Crisp silver/obsidian ribbons and precision geometric lines maximize visible Snell edge
+ * bending, convex lens magnification, and subtle RGB prism dispersion inside the glass pill.
+ */
 @Composable
 private fun AppleLiquidGlassBannerArtwork(
     dark: Boolean,
@@ -1414,61 +1434,79 @@ private fun AppleLiquidGlassBannerArtwork(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Luminous cyan-cobalt sweeping wallpaper backdrop (Apple Liquid Glass Settings style)
+        // Studio monochrome gradient backdrop
         drawRect(
             brush = Brush.linearGradient(
                 colors = if (dark) {
-                    listOf(Color(0xFF072B52), Color(0xFF0D4E8C), Color(0xFF0E7490))
+                    listOf(Color(0xFF0A0A0D), Color(0xFF1E1E24), Color(0xFF0E0E12))
                 } else {
-                    listOf(Color(0xFF1CB5E0), Color(0xFF38BDF8), Color(0xFFBAE6FD))
+                    listOf(Color(0xFFDCDCE2), Color(0xFFF5F5F8), Color(0xFFC8C8D0))
                 },
                 start = Offset(0f, 0f),
                 end = Offset(w, h),
             ),
         )
-        // Upper sweeping curved cyan ribbon
+        // Precision Swiss architectural grid lines (makes real-time optical lens curvature unmistakable)
+        val gridColor = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+        val step = 18.dp.toPx()
+        var gx = step * 0.5f
+        while (gx < w) {
+            drawLine(color = gridColor, start = Offset(gx, 0f), end = Offset(gx, h), strokeWidth = 1f)
+            gx += step
+        }
+        var gy = step * 0.5f
+        while (gy < h) {
+            drawLine(color = gridColor, start = Offset(0f, gy), end = Offset(w, gy), strokeWidth = 1f)
+            gy += step
+        }
+
+        // Sweeping sculptural titanium-silver ribbon
         val topWave = Path().apply {
             moveTo(-w * 0.05f, h * 0.24f)
-            cubicTo(w * 0.28f, -h * 0.08f, w * 0.56f, h * 0.54f, w * 1.06f, h * 0.16f)
+            cubicTo(w * 0.28f, -h * 0.08f, w * 0.56f, h * 0.58f, w * 1.06f, h * 0.16f)
             lineTo(w * 1.06f, h * 0.62f)
-            cubicTo(w * 0.62f, h * 0.86f, w * 0.28f, h * 0.30f, -w * 0.05f, h * 0.60f)
+            cubicTo(w * 0.62f, h * 0.88f, w * 0.28f, h * 0.30f, -w * 0.05f, h * 0.60f)
             close()
         }
         drawPath(
             path = topWave,
             brush = Brush.linearGradient(
                 colors = if (dark) {
-                    listOf(Color(0xFF38BDF8), Color(0xFF0284C7), Color(0xFF1D4ED8))
+                    listOf(Color(0xFF52525B), Color(0xFF27272A), Color(0xFF71717A))
                 } else {
-                    listOf(Color(0xFF0284C7), Color(0xFF0EA5E9), Color(0xFF2563EB))
+                    listOf(Color(0xFF27272A), Color(0xFF52525B), Color(0xFF18181B))
                 },
                 start = Offset(0f, h * 0.10f),
                 end = Offset(w, h * 0.85f),
             ),
         )
-        // Deep cobalt-sapphire diagonal swoop (creates vivid optical refraction edge inside capsule)
+        // High-contrast obsidian/alabaster diagonal swoop (creates crisp optical bending at capsule edge)
         val deepArc = Path().apply {
-            moveTo(w * 0.12f, h * 1.08f)
-            cubicTo(w * 0.36f, h * 0.42f, w * 0.64f, h * 0.62f, w * 0.94f, -h * 0.10f)
+            moveTo(w * 0.10f, h * 1.08f)
+            cubicTo(w * 0.34f, h * 0.38f, w * 0.66f, h * 0.64f, w * 0.94f, -h * 0.10f)
         }
         drawPath(
             path = deepArc,
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF0F2D6B), Color(0xFF1D4ED8), Color(0xFF38BDF8)),
-                start = Offset(w * 0.12f, h),
+                colors = if (dark) {
+                    listOf(Color(0xFF09090B), Color(0xFFD4D4D8), Color(0xFF3F3F46))
+                } else {
+                    listOf(Color(0xFF09090B), Color(0xFF3F3F46), Color(0xFFE4E4E7))
+                },
+                start = Offset(w * 0.10f, h),
                 end = Offset(w * 0.94f, 0f),
             ),
-            style = Stroke(width = h * 0.24f, cap = StrokeCap.Round),
+            style = Stroke(width = h * 0.22f, cap = StrokeCap.Round),
         )
-        // Crisp luminous turquoise highlight arc
+        // Razor-sharp studio rim highlight arc
         val glowArc = Path().apply {
-            moveTo(-w * 0.04f, h * 0.84f)
-            cubicTo(w * 0.32f, h * 0.50f, w * 0.66f, h * 0.92f, w * 1.04f, h * 0.46f)
+            moveTo(-w * 0.04f, h * 0.82f)
+            cubicTo(w * 0.32f, h * 0.46f, w * 0.66f, h * 0.90f, w * 1.04f, h * 0.44f)
         }
         drawPath(
             path = glowArc,
-            color = Color(0xFF7DD3FC).copy(alpha = if (dark) 0.55f else 0.78f),
-            style = Stroke(width = h * 0.10f, cap = StrokeCap.Round),
+            color = if (dark) Color.White.copy(alpha = 0.58f) else Color.White.copy(alpha = 0.88f),
+            style = Stroke(width = h * 0.08f, cap = StrokeCap.Round),
         )
     }
 }

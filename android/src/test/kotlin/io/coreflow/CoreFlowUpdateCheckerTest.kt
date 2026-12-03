@@ -275,4 +275,35 @@ class CoreFlowUpdateCheckerTest {
         assertFalse(report.appUpdateAvailable)
         assertNotNull(report.zipDownloadUrl)
     }
+
+    @Test
+    fun postRebuildV620ComparesNewerThanV615AndDoesNotDowngrade() {
+        assertTrue(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.2.0",
+                remoteCode = 64600,
+                localVersion = "6.1.5",
+                localCode = 64525,
+                isCompanionApp = true,
+            ),
+        )
+        assertFalse(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.1.5",
+                remoteCode = 64500,
+                localVersion = "6.2.0",
+                localCode = 64625,
+                isCompanionApp = true,
+            ),
+        )
+        assertFalse(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.2.0",
+                remoteCode = 64600,
+                localVersion = "6.2.0",
+                localCode = 64625,
+                isCompanionApp = true,
+            ),
+        )
+    }
 }

@@ -47,9 +47,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.coreflow.CoreFlowManager
 import io.coreflow.GraphicsApiController
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
@@ -177,8 +175,9 @@ fun GraphicsApiStudioCard(
 ) {
     val isIndonesian = strings.isIndonesian
     val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
-    val accentPrimary = MiuixTheme.colorScheme.primary
-    val accentSecondary = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val monoInk = if (isDark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
+    val glowPrimary = if (isDark) Color(0xFF5A5A64) else Color(0xFFD5D5DC)
+    val glowSecondary = if (isDark) Color(0xFF3A3A42) else Color(0xFFE8E8EE)
 
     val gpuModel = stackState?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }
         ?: daemonGraphics?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }
@@ -211,16 +210,16 @@ fun GraphicsApiStudioCard(
         cornerRadius = 26.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // AGSL RuntimeShader GPU Aurora Hero Header (LTPO & Power-Save aware)
+            // AGSL RuntimeShader Monochrome Shimmer Header (LTPO & Power-Save aware)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .coreFlowGpuAuroraBackground(
                         baseColor = MiuixTheme.colorScheme.surfaceContainer,
-                        primaryGlow = if (vkBoost) Color(0xFF6366F1) else accentPrimary,
-                        secondaryGlow = accentSecondary,
-                        intensity = if (isDark) 0.95f else 0.65f,
+                        primaryGlow = glowPrimary,
+                        secondaryGlow = glowSecondary,
+                        intensity = if (isDark) 0.55f else 0.45f,
                     )
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
@@ -254,8 +253,8 @@ fun GraphicsApiStudioCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    if (vkBoost) Color(0xFF10B981).copy(alpha = 0.18f)
-                                    else accentPrimary.copy(alpha = 0.16f),
+                                    if (vkBoost) Color(0xFF30D158).copy(alpha = 0.16f)
+                                    else monoInk.copy(alpha = if (isDark) 0.14f else 0.08f),
                                 )
                                 .clickable(enabled = !busy, onClick = onRefreshStack)
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -264,7 +263,7 @@ fun GraphicsApiStudioCard(
                                 text = if (vkBoost) "VK Boost · $fgApi" else "Live: $fgApi",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (vkBoost) Color(0xFF10B981) else accentPrimary,
+                                color = if (vkBoost) Color(0xFF30D158) else monoInk,
                                 maxLines = 1,
                             )
                         }
@@ -315,7 +314,7 @@ fun GraphicsApiStudioCard(
                 },
             )
 
-            // Crisp 1-line Global ANGLE (OpenGL ES over Vulkan) Toggle (iOS 27 Liquid Glass Switch)
+            // Crisp 1-line Global ANGLE (OpenGL ES over Vulkan) Toggle (iOS 26 Liquid Glass Switch)
             IosInsetDivider(startIndent = 16.dp)
             IosSwitchRow(
                 title = if (isIndonesian) "ANGLE Global" else "Global ANGLE",
@@ -358,7 +357,7 @@ fun GraphicsApiStudioCard(
                         text = stackState?.customDriverSource ?: "Stock OEM",
                         fontSize = 11.5.sp,
                         fontFamily = FontFamily.Monospace,
-                        color = if (stackState?.customDriverDetected == true) Color(0xFF10B981)
+                        color = if (stackState?.customDriverDetected == true) Color(0xFF30D158)
                         else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -389,7 +388,7 @@ fun GraphicsApiStudioCard(
                         text = if (isIndonesian) "Probe Ulang" else "Re-probe",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = accentPrimary,
+                        color = monoInk,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = !busy, onClick = onRefreshStack)
@@ -399,22 +398,23 @@ fun GraphicsApiStudioCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                // Symmetrical, single-line, equal-height 2-button footer
+                // Symmetrical, single-line, equal-height 2-button monochrome iOS footer
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    TextButton(
+                    IosSecondaryButton(
                         text = if (isIndonesian) "Hapus Shader" else "Flush Cache",
                         onClick = onFlushShaderCache,
                         enabled = !busy,
+                        height = 42.dp,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        text = if (isIndonesian) "Reset Stock" else "Reset Stock",
+                    IosPrimaryButton(
+                        text = "Reset Stock",
                         onClick = onResetToStock,
                         enabled = !busy,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        height = 42.dp,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -429,12 +429,14 @@ private fun GraphicsMiniChip(
     highlight: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(
-                if (highlight) MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)
-                else MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f),
+                if (highlight) monoInk.copy(alpha = if (dark) 0.15f else 0.09f)
+                else MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
             )
             .padding(horizontal = 6.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -443,7 +445,7 @@ private fun GraphicsMiniChip(
             text = label,
             fontSize = 10.5.sp,
             fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (highlight) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            color = if (highlight) monoInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
