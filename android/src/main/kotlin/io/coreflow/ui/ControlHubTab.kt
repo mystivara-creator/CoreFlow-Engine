@@ -112,6 +112,7 @@ fun ControlHubTab(
     val chargeLimitOptions = remember { listOf("Off", "80%", "85%", "90%") }
     val chargeLimitValues = remember { listOf(0, 80, 85, 90) }
     val chargeLimitIdx = chargeLimitValues.indexOf(powerCfg.chargeLimitPct).coerceAtLeast(0)
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val pullState = rememberPullToRefreshState()
 
     PullToRefresh(
@@ -138,7 +139,6 @@ fun ControlHubTab(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!proMode) {
-                val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
                 val activeCount = listOf(
                     features.frameSmoothness,
                     features.thermalPacing,
