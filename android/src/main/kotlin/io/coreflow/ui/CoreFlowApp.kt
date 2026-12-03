@@ -427,44 +427,67 @@ fun CoreFlowApp(
             strings.titleSettings,
         )
         val tabSubtitles = listOf(
-            status?.let {
-                val hz = it.hardware.refreshHz
-                "v${it.version} · ${if (it.isRunning) "PID ${it.pid} · ${hz}Hz" else strings.statusStopped}"
-            } ?: "Zero-Profile Autonomous",
+            if (!proMode) {
+                when {
+                    status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
+                    !status.isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
+                    status.inspectionMode -> if (strings.isIndonesian) "Dijeda · Mode Pabrik" else "Paused · Stock Mode"
+                    else -> if (strings.isIndonesian) "Otomatis · Adem & Mulus" else "Autonomous · Cool & Smooth"
+                }
+            } else {
+                status?.let {
+                    val hz = it.hardware.refreshHz
+                    "v${it.version} · ${if (it.isRunning) "PID ${it.pid} · ${hz}Hz" else strings.statusStopped}"
+                } ?: "Zero-Profile Autonomous"
+            },
             strings.subControl,
             strings.subLive,
             "${status?.apps?.excluded?.size ?: 0} ${strings.activeOverridesSuffix}",
             strings.subSettings,
         )
 
-        val navTabs = listOf(
-            NavTabSpec(0, MiuixIcons.Home, strings.tabHome),
-            NavTabSpec(
-                1,
-                MiuixIcons.Tune,
-                strings.tabControl,
-                badgeCount = if (navBadgesEnabled) (status?.semanticKnobsActive ?: 0) else 0,
-            ),
-            NavTabSpec(2, MiuixIcons.Stopwatch, strings.tabLive),
-            NavTabSpec(
-                3,
-                MiuixIcons.ListView,
-                strings.tabApps,
-                badgeCount = if (navBadgesEnabled) (status?.apps?.excluded?.size ?: 0) else 0,
-            ),
-            NavTabSpec(
-                4,
-                MiuixIcons.Settings,
-                strings.tabSettings,
-                badgeCount = if (navBadgesEnabled && (updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
-                        updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
-                ) {
-                    1
-                } else {
-                    0
-                },
-            ),
-        )
+        LaunchedEffect(proMode) {
+            if (!proMode && selectedTab == 2) {
+                selectedTab = 0
+            }
+        }
+
+        val navTabs = buildList {
+            add(NavTabSpec(0, MiuixIcons.Home, strings.tabHome))
+            add(
+                NavTabSpec(
+                    1,
+                    MiuixIcons.Tune,
+                    strings.tabControl,
+                    badgeCount = if (proMode && navBadgesEnabled) (status?.semanticKnobsActive ?: 0) else 0,
+                ),
+            )
+            if (proMode) {
+                add(NavTabSpec(2, MiuixIcons.Stopwatch, strings.tabLive))
+            }
+            add(
+                NavTabSpec(
+                    3,
+                    MiuixIcons.ListView,
+                    strings.tabApps,
+                    badgeCount = if (navBadgesEnabled) (status?.apps?.excluded?.size ?: 0) else 0,
+                ),
+            )
+            add(
+                NavTabSpec(
+                    4,
+                    MiuixIcons.Settings,
+                    strings.tabSettings,
+                    badgeCount = if (navBadgesEnabled && (updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
+                            updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
+                    ) {
+                        1
+                    } else {
+                        0
+                    },
+                ),
+            )
+        }
 
         Scaffold(
             topBar = {
