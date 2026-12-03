@@ -7,6 +7,7 @@ import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -45,14 +50,21 @@ import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowOverlayService
 import io.coreflow.CoreFlowTileService
 import io.coreflow.R
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
+import top.yukonga.miuix.kmp.icon.extended.Info
+import top.yukonga.miuix.kmp.icon.extended.Layers
+import top.yukonga.miuix.kmp.icon.extended.Ok
+import top.yukonga.miuix.kmp.icon.extended.Stopwatch
+import top.yukonga.miuix.kmp.icon.extended.Timer
+import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
@@ -126,9 +138,85 @@ fun ControlHubTab(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (!proMode) {
+                val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+                val activeCount = listOf(
+                    features.frameSmoothness,
+                    features.thermalPacing,
+                    features.storageBurst,
+                    features.cameraBoost,
+                    features.batteryStepCharging,
+                ).count { it }
+                val summaryAccent = when {
+                    activeCount >= 4 -> Color(0xFF22C55E)
+                    activeCount >= 2 -> Color(0xFF3482FF)
+                    else -> Color(0xFFF59E0B)
+                }
+                val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+
+                // Compact Active Controls Status Strip
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(0.8.dp, subtleBorder, RoundedCornerShape(18.dp)),
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
+                        pressFeedbackType = PressFeedbackType.None,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(summaryAccent.copy(alpha = if (dark) 0.16f else 0.11f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(summaryAccent),
+                                )
+                                Text(
+                                    text = "$activeCount/5 ${if (strings.isIndonesian) "Aktif" else "Active"}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = summaryAccent,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = if (activeCount == 5) {
+                                    if (strings.isIndonesian) {
+                                        "Semua kontrol otomatis aktif"
+                                    } else {
+                                        "All everyday protections active"
+                                    }
+                                } else {
+                                    if (strings.isIndonesian) {
+                                        "Disesuaikan sesuai pilihanmu"
+                                    } else {
+                                        "Customized to your preferences"
+                                    }
+                                },
+                                fontSize = 12.5.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                // Group 1: Performance & Fluidity
                 item {
                     SmallTitle(
-                        text = if (strings.isIndonesian) "Kontrol Harian" else "Everyday Controls",
+                        text = if (strings.isIndonesian) "Performa & Kelancaran" else "Performance & Fluidity",
                     )
                 }
                 item {
@@ -143,23 +231,11 @@ fun ControlHubTab(
                             } else {
                                 "Reduces stutter during scrolling and gaming"
                             },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Tune, Color(0xFF3482FF)) },
                             checked = features.frameSmoothness,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_frame_smoothness", "Smooth Display", enabled)
-                            },
-                        )
-                        SwitchPreference(
-                            title = if (strings.isIndonesian) "Jaga Suhu Tetap Adem" else "Keep Device Cool",
-                            summary = if (strings.isIndonesian) {
-                                "Menahan panas berlebih secara halus sebelum HP terasa panas"
-                            } else {
-                                "Gently paces heat before the device gets uncomfortable"
-                            },
-                            checked = features.thermalPacing,
-                            enabled = !busy,
-                            onCheckedChange = { enabled ->
-                                onToggleFeature("enable_thermal_pacing", "Thermal Care", enabled)
                             },
                         )
                         SwitchPreference(
@@ -169,6 +245,7 @@ fun ControlHubTab(
                             } else {
                                 "Prepares your favorite apps so they open faster"
                             },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Stopwatch, Color(0xFF8B5CF6)) },
                             checked = features.storageBurst,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -182,10 +259,39 @@ fun ControlHubTab(
                             } else {
                                 "Makes camera launch and capture feel snappier"
                             },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Layers, Color(0xFF0EA5E9)) },
                             checked = features.cameraBoost,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_camera_boost", "Camera Boost", enabled)
+                            },
+                        )
+                    }
+                }
+
+                // Group 2: Thermal & Battery Care
+                item {
+                    SmallTitle(
+                        text = if (strings.isIndonesian) "Suhu & Baterai" else "Thermal & Battery",
+                    )
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        pressFeedbackType = PressFeedbackType.None,
+                    ) {
+                        SwitchPreference(
+                            title = if (strings.isIndonesian) "Jaga Suhu Tetap Adem" else "Keep Device Cool",
+                            summary = if (strings.isIndonesian) {
+                                "Menahan panas berlebih secara halus sebelum HP terasa panas"
+                            } else {
+                                "Gently paces heat before the device gets uncomfortable"
+                            },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Timer, Color(0xFF10B981)) },
+                            checked = features.thermalPacing,
+                            enabled = !busy,
+                            onCheckedChange = { enabled ->
+                                onToggleFeature("enable_thermal_pacing", "Thermal Care", enabled)
                             },
                         )
                         SwitchPreference(
@@ -195,57 +301,64 @@ fun ControlHubTab(
                             } else {
                                 "Protects battery temperature during charging"
                             },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Ok, Color(0xFF22C55E)) },
                             checked = features.batteryStepCharging,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_battery_step_charging", "Battery Care", enabled)
                             },
                         )
-                    }
-                }
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(15.dp),
-                        pressFeedbackType = PressFeedbackType.None,
-                    ) {
-                        Text(
-                            text = if (strings.isIndonesian) {
-                                "Butuh kontrol CPU, Thermal Zone, atau Bypass Charging?"
-                            } else {
-                                "Need CPU clusters, Thermal Zones, or Bypass Charging?"
-                            },
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (strings.isIndonesian) {
-                                "Buka CoreFlow Studio untuk penjelasan tiap fitur, atau aktifkan Mode Pro."
-                            } else {
-                                "Open CoreFlow Studio to learn what each feature does, or switch to Pro Mode."
-                            },
-                            fontSize = 11.5.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TextButton(
-                                text = if (strings.isIndonesian) "Buka Studio" else "Open Studio",
-                                onClick = onOpenStudio,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                text = if (strings.isIndonesian) "Mode Pro" else "Pro Mode",
-                                onClick = { onToggleProMode(true) },
-                                modifier = Modifier.weight(1f),
+                        if (batt.bypassSupported) {
+                            SwitchPreference(
+                                title = if (strings.isIndonesian) "Bypass Charging saat Gaming" else "Bypass Charging in Games",
+                                summary = if (strings.isIndonesian) {
+                                    "Alirkan daya langsung dari charger saat bermain agar HP tetap dingin"
+                                } else {
+                                    "Route charger power directly during games to keep battery cool"
+                                },
+                                startAction = { ControlLeadingIcon(MiuixIcons.HorizontalSplit, Color(0xFFF59E0B)) },
+                                checked = powerCfg.bypassOnGaming,
+                                enabled = !busy,
+                                onCheckedChange = { enabled ->
+                                    onSetPowerControl(
+                                        "bypass_on_gaming",
+                                        if (enabled) "true" else "false",
+                                        if (enabled) "Gaming Bypass Charging enabled" else "Gaming Bypass Charging disabled",
+                                    )
+                                },
                             )
                         }
+                    }
+                }
+
+                // Group 3: Clean Xiaomi ArrowPreference Links (Studio + Pro Mode)
+                item {
+                    SmallTitle(
+                        text = if (strings.isIndonesian) "Panduan & Lanjutan" else "Guide & Advanced",
+                    )
+                }
+                item {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        ArrowPreference(
+                            title = "CoreFlow Studio",
+                            summary = if (strings.isIndonesian) {
+                                "Pelajari cara kerja setiap kontrol dalam 1 menit"
+                            } else {
+                                "Learn what each control does in 1 minute"
+                            },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Info, MiuixTheme.colorScheme.primary) },
+                            onClick = onOpenStudio,
+                        )
+                        ArrowPreference(
+                            title = if (strings.isIndonesian) "Buka Mode Pro" else "Switch to Pro Mode",
+                            summary = if (strings.isIndonesian) {
+                                "Akses klaster CPU, Thermal Zone, dan kontrol hardware lengkap"
+                            } else {
+                                "Access CPU clusters, Thermal Zones, and full hardware controls"
+                            },
+                            startAction = { ControlLeadingIcon(MiuixIcons.Tune, Color(0xFF6366F1)) },
+                            onClick = { onToggleProMode(true) },
+                        )
                     }
                 }
             } else {
@@ -892,3 +1005,26 @@ private fun UsageBar(fraction: Float, color: Color) {
         }
     }
 }
+
+@Composable
+private fun ControlLeadingIcon(
+    icon: ImageVector,
+    tint: Color,
+) {
+    Box(
+        modifier = Modifier
+            .padding(end = 12.dp)
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(tint.copy(alpha = 0.13f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+

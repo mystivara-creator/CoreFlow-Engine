@@ -447,7 +447,11 @@ fun CoreFlowApp(
                     "v${it.version} · ${if (it.isRunning) "PID ${it.pid} · ${hz}Hz" else strings.statusStopped}"
                 } ?: "Zero-Profile Autonomous"
             },
-            strings.subControl,
+            if (!proMode) {
+                if (strings.isIndonesian) "Kontrol Harian Otomatis" else "Everyday Autonomous Controls"
+            } else {
+                strings.subControl
+            },
             strings.subLive,
             "${status?.apps?.excluded?.size ?: 0} ${strings.activeOverridesSuffix}",
             strings.subSettings,
