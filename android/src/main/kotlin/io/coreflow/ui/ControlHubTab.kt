@@ -134,7 +134,7 @@ fun ControlHubTab(
                 start = 12.dp,
                 end = 12.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -974,6 +974,36 @@ fun ControlHubTab(
                         },
                     )
                 }
+            }
+        }
+
+        item {
+            SmallTitle(
+                text = if (strings.isIndonesian) "Panduan & Mode" else "Guide & Mode",
+            )
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                ArrowPreference(
+                    title = "CoreFlow Studio",
+                    summary = if (strings.isIndonesian) {
+                        "Panduan bahasa santai untuk setiap fitur & sensor CoreFlow"
+                    } else {
+                        "Plain-language guide for every CoreFlow subsystem"
+                    },
+                    startAction = { ControlLeadingIcon(MiuixIcons.Info, MiuixTheme.colorScheme.primary) },
+                    onClick = onOpenStudio,
+                )
+                ArrowPreference(
+                    title = if (strings.isIndonesian) "Kembali ke Mode Lite" else "Switch to Lite Mode",
+                    summary = if (strings.isIndonesian) {
+                        "Tampilan ringkas 4 tab tanpa metrik kernel teknis"
+                    } else {
+                        "Clean 4-tab view without technical kernel telemetry"
+                    },
+                    startAction = { ControlLeadingIcon(MiuixIcons.Tune, Color(0xFF10B981)) },
+                    onClick = { onToggleProMode(false) },
+                )
             }
         }
 

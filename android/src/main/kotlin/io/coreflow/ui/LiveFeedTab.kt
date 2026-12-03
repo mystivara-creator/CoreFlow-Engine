@@ -90,6 +90,7 @@ fun LiveFeedTab(
     onConsumePrompt: () -> Unit = {},
     onTogglePause: (Boolean) -> Unit = {},
     onResolveTamper: (String) -> Unit = {},
+    isActivePage: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -107,10 +108,14 @@ fun LiveFeedTab(
         mutableStateOf<CoreFlowOnnxNlu.SessionAnomalyReport?>(null)
     }
 
-    // Phase B Lifecycle Discipline: lazy-load ONNX off-main-thread on Live AI open,
-    // deterministically close on ON_STOP / dispose so background RAM is strictly 0 MB.
-    // Lifecycle.addObserver() replays ON_START immediately when already STARTED/RESUMED.
-    DisposableEffect(lifecycleOwner, context) {
+    // Phase B Lifecycle Discipline: lazy-load ONNX off-main-thread only while Live AI is the active page,
+    // deterministically close on ON_STOP / page leave so background RAM is strictly 0 MB.
+    DisposableEffect(lifecycleOwner, context, isActivePage) {
+        if (!isActivePage) {
+            CoreFlowOnnxNlu.close()
+            onnxNluReady = false
+            return@DisposableEffect onDispose { }
+        }
         var openJob: Job? = null
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -201,7 +206,7 @@ fun LiveFeedTab(
                 start = 12.dp,
                 end = 12.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

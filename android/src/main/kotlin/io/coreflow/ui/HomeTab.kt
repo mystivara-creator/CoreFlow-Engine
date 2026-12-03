@@ -127,7 +127,7 @@ fun HomeTab(
                 start = 12.dp,
                 end = 12.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -650,9 +650,14 @@ fun HomeTab(
                     else -> status.autonomousRegimeLabel(strings.isIndonesian)
                 }
 
+                val proHeroShape = RoundedCornerShape(22.dp)
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(proHeroShape)
+                        .border(0.9.dp, dotColor.copy(alpha = if (dark) 0.24f else 0.16f), proHeroShape),
                     colors = CardDefaults.defaultColors(color = heroBgColor),
+                    cornerRadius = 22.dp,
                     insideMargin = PaddingValues(16.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -1195,6 +1200,45 @@ fun HomeTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
+                        )
+                    }
+                }
+            }
+
+            // Clean Pro Mode quick navigation footer (CoreFlow Studio & Lite Mode)
+            item {
+                val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(0.8.dp, subtleBorder, RoundedCornerShape(18.dp)),
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    pressFeedbackType = PressFeedbackType.None,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "CoreFlow Studio",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenStudio)
+                                .padding(vertical = 2.dp),
+                        )
+                        Text(
+                            text = if (strings.isIndonesian) "Ganti ke Mode Lite →" else "Switch to Lite Mode →",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onToggleProMode(false) }
+                                .padding(vertical = 2.dp),
                         )
                     }
                 }

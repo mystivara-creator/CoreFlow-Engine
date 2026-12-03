@@ -1,5 +1,6 @@
 package io.coreflow.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,8 +28,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -110,6 +119,10 @@ fun SystemTab(
     proMode: Boolean = false,
     onToggleProMode: (Boolean) -> Unit = {},
     onOpenStudio: () -> Unit = {},
+    glassStyleIndex: Int = 0,
+    advancedTextures: Boolean = true,
+    onGlassStyleChange: (Int) -> Unit = {},
+    onAdvancedTexturesChange: (Boolean) -> Unit = {},
     onRunSelfAudit: () -> Unit,
     onShareSelfAudit: (String) -> Unit,
     onLoadJournal: () -> Unit,
@@ -140,7 +153,7 @@ fun SystemTab(
                 start = 12.dp,
                 end = 12.dp,
                 top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -174,7 +187,7 @@ fun SystemTab(
                         },
                         checked = proMode,
                         onCheckedChange = onToggleProMode,
-                        startAction = { SettingLeadingIcon(MiuixIcons.Layers) },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Layers, Color(0xFF6366F1)) },
                     )
                     ArrowPreference(
                         title = "CoreFlow Studio",
@@ -183,7 +196,7 @@ fun SystemTab(
                         } else {
                             "Plain-language guide to every CoreFlow feature with live device status"
                         },
-                        startAction = { SettingLeadingIcon(MiuixIcons.Info) },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Info, Color(0xFF3482FF)) },
                         onClick = onOpenStudio,
                     )
                 }
@@ -207,10 +220,10 @@ fun SystemTab(
                 }
             }
 
-            // Authentic Xiaomi HyperOS 4 Visual Theme Picker (Display & Brightness style)
+            // Authentic Xiaomi HyperOS 4 Visual Theme & Glass Style (Display & Brightness style)
             item {
                 SmallTitle(
-                    text = if (strings.isIndonesian) "Tampilan & Tema" else "Display & Theme",
+                    text = if (strings.isIndonesian) "Tampilan & Gaya Kaca" else "Display & Visual Style",
                 )
             }
             item {
@@ -218,6 +231,15 @@ fun SystemTab(
                     isIndonesian = strings.isIndonesian,
                     themeModeIndex = themeModeIndex,
                     onThemeModeChange = onThemeModeChange,
+                )
+            }
+            item {
+                XiaomiHyperOsGlassStyleCard(
+                    isIndonesian = strings.isIndonesian,
+                    advancedTextures = advancedTextures,
+                    glassStyleIndex = glassStyleIndex,
+                    onAdvancedTexturesChange = onAdvancedTexturesChange,
+                    onGlassStyleChange = onGlassStyleChange,
                 )
             }
 
@@ -848,15 +870,27 @@ private fun formatBytesShort(bytes: Long): String {
 }
 
 @Composable
-private fun SettingLeadingIcon(icon: ImageVector) {
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+private fun SettingLeadingIcon(
+    icon: ImageVector,
+    tint: Color? = null,
+) {
+    val iconColor = tint ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val bgAlpha = if (tint != null) 0.13f else 0.08f
+    Box(
         modifier = Modifier
-            .padding(end = 14.dp)
-            .size(22.dp),
-    )
+            .padding(end = 12.dp)
+            .size(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(iconColor.copy(alpha = bgAlpha)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconColor,
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
 
 /**
@@ -1058,4 +1092,283 @@ private fun XiaomiThemePreviewTile(
         )
     }
 }
+
+/**
+ * Authentic Xiaomi HyperOS 4 Advanced Textures & Visual Style selector:
+ * - "Advanced textures" toggle (real-time GPU blur + edge softening)
+ * - Side-by-side "Soft glass" vs "Frosted glass" visual preview cards
+ */
+@Composable
+private fun XiaomiHyperOsGlassStyleCard(
+    isIndonesian: Boolean,
+    advancedTextures: Boolean,
+    glassStyleIndex: Int,
+    onAdvancedTexturesChange: (Boolean) -> Unit,
+    onGlassStyleChange: (Int) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val hairline = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f)
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            SwitchPreference(
+                title = if (isIndonesian) "Tekstur lanjutan" else "Advanced textures",
+                summary = if (isIndonesian) {
+                    "Menambahkan efek blur kaca dan gradasi tepi halus pada navigasi dan layar"
+                } else {
+                    "Adds real-time glass blur and edge softening across navigation and boundaries"
+                },
+                checked = advancedTextures,
+                onCheckedChange = { enabled ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAdvancedTexturesChange(enabled)
+                },
+                startAction = { SettingLeadingIcon(MiuixIcons.Theme, Color(0xFF0EA5E9)) },
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(0.6.dp)
+                    .background(hairline),
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (isIndonesian) "Gaya visual kaca" else "Visual style",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = AppPreferences.glassStyleLabels[glassStyleIndex.coerceIn(0, 1)],
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF3482FF),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    XiaomiGlassStylePreviewTile(
+                        label = "Soft glass",
+                        isFrosted = false,
+                        selected = glassStyleIndex == 0,
+                        enabled = advancedTextures,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!advancedTextures) onAdvancedTexturesChange(true)
+                            onGlassStyleChange(0)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    XiaomiGlassStylePreviewTile(
+                        label = "Frosted glass",
+                        isFrosted = true,
+                        selected = glassStyleIndex == 1,
+                        enabled = advancedTextures,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!advancedTextures) onAdvancedTexturesChange(true)
+                            onGlassStyleChange(1)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun XiaomiGlassStylePreviewTile(
+    label: String,
+    isFrosted: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeBlue = Color(0xFF3482FF)
+    val outerShape = RoundedCornerShape(22.dp)
+    val innerShape = RoundedCornerShape(17.dp)
+    val pillShape = RoundedCornerShape(999.dp)
+
+    Column(
+        modifier = modifier
+            .clip(outerShape)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.06f)
+                .clip(outerShape)
+                .then(
+                    if (selected && enabled) {
+                        Modifier.border(2.2.dp, activeBlue, outerShape)
+                    } else {
+                        Modifier.border(1.dp, Color.Transparent, outerShape)
+                    },
+                )
+                .padding(4.dp)
+                .graphicsLayer { alpha = if (enabled) 1f else 0.48f },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(innerShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                // HyperOS 4 abstract blue sweeping ribbon backdrop
+                HyperOsRibbonArtwork(modifier = Modifier.fillMaxSize())
+
+                // Center Glass Capsule Preview
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .height(42.dp)
+                        .clip(pillShape),
+                ) {
+                    // Blurred inner ribbon sampling (Soft glass = clear refraction, Frosted = deep creamy blur)
+                    HyperOsRibbonArtwork(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val r = if (isFrosted) 24f else 8f
+                                renderEffect = BlurEffect(r, r, TileMode.Clamp)
+                                scaleX = if (isFrosted) 1.35f else 1.48f
+                                scaleY = if (isFrosted) 2.8f else 3.2f
+                            },
+                    )
+                    // Optical glass tint + rim highlight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                if (isFrosted) {
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.62f),
+                                            Color(0xFFE6F0FA).copy(alpha = 0.56f),
+                                        ),
+                                    )
+                                } else {
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.44f),
+                                            Color(0xFF93C5FD).copy(alpha = 0.16f),
+                                            Color.White.copy(alpha = 0.34f),
+                                        ),
+                                    )
+                                },
+                            )
+                            .border(
+                                width = if (isFrosted) 0.9.dp else 1.25.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = if (isFrosted) {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.72f),
+                                            Color.White.copy(alpha = 0.25f),
+                                        )
+                                    } else {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.94f),
+                                            Color(0xFF60A5FA).copy(alpha = 0.30f),
+                                            Color.White.copy(alpha = 0.72f),
+                                        )
+                                    },
+                                ),
+                                shape = pillShape,
+                            ),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected && enabled) activeBlue else MiuixTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun HyperOsRibbonArtwork(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Soft pearl-ice base
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFFD5E1EC), Color(0xFFE6EEF6), Color(0xFF8FD3FE)),
+            ),
+        )
+        // Lower-left azure wave
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFF1D8BFF), Color(0xFF0284C7), Color.Transparent),
+                center = Offset(w * 0.22f, h * 0.94f),
+                radius = w * 0.68f,
+            ),
+            center = Offset(w * 0.22f, h * 0.94f),
+            radius = w * 0.68f,
+        )
+        // Upper-left sweeping ribbon
+        val leftRibbon = Path().apply {
+            moveTo(-w * 0.08f, h * 0.14f)
+            cubicTo(w * 0.34f, h * 0.24f, w * 0.38f, h * 0.62f, w * 0.94f, h * 0.74f)
+            lineTo(w * 0.94f, h * 0.96f)
+            cubicTo(w * 0.44f, h * 0.80f, w * 0.24f, h * 0.44f, -w * 0.08f, h * 0.42f)
+            close()
+        }
+        drawPath(
+            path = leftRibbon,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF0B4DBB), Color(0xFF2B8DFF), Color(0xFF60C3FF)),
+                start = Offset(0f, h * 0.15f),
+                end = Offset(w, h * 0.85f),
+            ),
+        )
+        // Deep obsidian-blue curved edge accent (top-right swoop)
+        val rightSwoop = Path().apply {
+            moveTo(w * 0.86f, -h * 0.05f)
+            cubicTo(w * 0.66f, h * 0.34f, w * 0.70f, h * 0.68f, w * 1.05f, h * 0.84f)
+        }
+        drawPath(
+            path = rightSwoop,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF0A1D3D), Color(0xFF1D4ED8), Color(0xFF38BDF8)),
+            ),
+            style = Stroke(width = w * 0.14f, cap = StrokeCap.Round),
+        )
+        // Crisp dark hairline curve like HyperOS 4 wallpaper
+        val hairlinePath = Path().apply {
+            moveTo(w * 0.80f, -h * 0.04f)
+            cubicTo(w * 0.60f, h * 0.34f, w * 0.64f, h * 0.70f, w * 0.98f, h * 0.92f)
+        }
+        drawPath(
+            path = hairlinePath,
+            color = Color(0xFF0A1424).copy(alpha = 0.82f),
+            style = Stroke(width = w * 0.025f, cap = StrokeCap.Round),
+        )
+    }
+}
+
 
