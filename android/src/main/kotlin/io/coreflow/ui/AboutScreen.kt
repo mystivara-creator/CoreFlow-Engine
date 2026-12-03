@@ -7,8 +7,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -189,13 +187,20 @@ fun AboutScreen(
 
     AnimatedContent(
         targetState = showLicensePage,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
         transitionSpec = {
             if (targetState) {
-                (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                    (slideOutHorizontally(tween(220)) { -it / 5 } + fadeOut(tween(180)))
+                (slideInHorizontally(tween(280)) { it } togetherWith
+                    slideOutHorizontally(tween(280)) { -it / 4 }).apply {
+                    targetContentZIndex = 1f
+                }
             } else {
-                (slideInHorizontally(tween(240)) { -it / 4 } + fadeIn(tween(200))) togetherWith
-                    (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(180)))
+                (slideInHorizontally(tween(260)) { -it / 4 } togetherWith
+                    slideOutHorizontally(tween(260)) { it }).apply {
+                    targetContentZIndex = 0f
+                }
             }
         },
         label = "about_subpage_nav",

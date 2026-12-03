@@ -14,6 +14,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +70,9 @@ class MainActivity : ComponentActivity() {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark
+                window.decorView.setBackgroundColor(
+                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF7F7F7.toInt(),
+                )
             }
 
             val snapshot = themeSnapshot.value
@@ -88,7 +92,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (effectiveDark) Color.Black else Color(0xFFF7F7F7)),
+            ) {
                 MiuixTheme(controller = themeController) {
                     CoreFlowApp(
                         themeModeIndex = themeModeIndex,
