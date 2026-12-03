@@ -428,10 +428,11 @@ fun CoreFlowApp(
         )
         val tabSubtitles = listOf(
             if (!proMode) {
+                val st = status
                 when {
-                    status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
-                    !status.isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
-                    status.inspectionMode -> if (strings.isIndonesian) "Dijeda · Mode Pabrik" else "Paused · Stock Mode"
+                    st == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
+                    !st.isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
+                    st.inspectionMode -> if (strings.isIndonesian) "Dijeda · Mode Pabrik" else "Paused · Stock Mode"
                     else -> if (strings.isIndonesian) "Otomatis · Adem & Mulus" else "Autonomous · Cool & Smooth"
                 }
             } else {
