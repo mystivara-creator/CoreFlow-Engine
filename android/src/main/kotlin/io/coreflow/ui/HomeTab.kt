@@ -1118,6 +1118,51 @@ fun HomeTab(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
+
+                    Spacer(Modifier.height(8.dp))
+                    val intel = status?.daemonIntelligence
+                    val cadenceHz = intel?.awakeCadenceHz ?: 1.0f
+                    val cadenceText = if (cadenceHz < 0.55f) {
+                        String.format(Locale.US, "%.2f Hz", cadenceHz)
+                    } else {
+                        String.format(Locale.US, "%.1f Hz", cadenceHz)
+                    }
+                    val cadenceAccent = if (cadenceHz < 0.55f) Color(0xFF10B981) else Color(0xFF38BDF8)
+                    val sensorRaw = intel?.sensorHealth.orEmpty()
+                    val sensorOk = sensorRaw.isBlank() || sensorRaw.equals("healthy", ignoreCase = true)
+                    val sensorText = when {
+                        sensorOk -> if (strings.isIndonesian) "Sehat" else "Healthy"
+                        else -> sensorRaw.replaceFirstChar { it.uppercase() }
+                    }
+                    val sensorAccent = if (sensorOk) Color(0xFF22C55E) else Color(0xFFF59E0B)
+                    val jankFiltered = intel?.suppressedFalseJanks ?: 0L
+                    val bucketRaw = intel?.preloaderBucket.orEmpty().ifBlank { "day" }
+                    val jankText = if (jankFiltered > 0L) "$jankFiltered · $bucketRaw" else bucketRaw.replaceFirstChar { it.uppercase() }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MetricPill(
+                            label = if (strings.isIndonesian) "Ritme" else "Cadence",
+                            value = cadenceText,
+                            accent = cadenceAccent,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        MetricPill(
+                            label = if (strings.isIndonesian) "Sensor" else "Sensors",
+                            value = sensorText,
+                            accent = sensorAccent,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                        MetricPill(
+                            label = if (jankFiltered > 0L) "Jank Guard" else "Preload",
+                            value = jankText,
+                            accent = Color(0xFF818CF8),
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                        )
+                    }
                 }
             }
 

@@ -1,7 +1,11 @@
 package io.coreflow.ui
 
 import android.content.Intent
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.RuntimeShader
+import android.graphics.Shader as AndroidShader
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -61,7 +65,9 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -72,6 +78,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -1195,10 +1203,10 @@ fun CoreFlowApp(
 }
 
 /**
- * Authentic HyperOS 4 progressive GPU blur + assertive gradient curtain at top & bottom boundaries.
- * Samples the live single-pass recorded backdrop GraphicsLayer through a hardware BlurEffect,
- * applies a smooth vertical DstIn alpha mask so there is never a hard seam, and tops it with
- * an assertive surface fade scrim so TopAppBar & floating dock content stays razor sharp.
+ * Authentic HyperOS 4 2-tier progressive GPU blur + translucent fade curtain at top & bottom boundaries.
+ * Combines a mid-band soft blur and a deep outer-edge blur sampled from the single-pass backdrop
+ * GraphicsLayer, feathered smoothly via DstIn alpha masks with a lighter glass scrim so real
+ * optical blur visibly dissolves scrolling content behind the TopAppBar and floating dock.
  */
 @Composable
 private fun HyperOsBoundaryBlurCurtain(
@@ -1213,21 +1221,40 @@ private fun HyperOsBoundaryBlurCurtain(
 ) {
     val density = LocalDensity.current
     var curtainPosInRoot by remember { mutableStateOf(Offset.Zero) }
-    val blurRadiusPx = with(density) { (if (isFrostedGlass) 26.dp else 18.dp).toPx() }
+    var deepPosInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val maskBrush = remember(isTop) {
+    val midBlurPx = with(density) { (if (isFrostedGlass) 18.dp else 12.dp).toPx() }
+    val deepBlurPx = with(density) { (if (isFrostedGlass) 38.dp else 26.dp).toPx() }
+
+    val midMaskBrush = remember(isTop) {
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to Color.Black,
-                0.56f to Color.Black,
-                0.82f to Color.Black.copy(alpha = 0.45f),
+                0.48f to Color.Black,
+                0.78f to Color.Black.copy(alpha = 0.42f),
                 1.00f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.22f to Color.Black.copy(alpha = 0.48f),
+                0.22f to Color.Black.copy(alpha = 0.42f),
                 0.52f to Color.Black,
+                1.00f to Color.Black,
+            )
+        }
+    }
+
+    val deepMaskBrush = remember(isTop) {
+        if (isTop) {
+            Brush.verticalGradient(
+                0.00f to Color.Black,
+                0.45f to Color.Black.copy(alpha = 0.78f),
+                1.00f to Color.Transparent,
+            )
+        } else {
+            Brush.verticalGradient(
+                0.00f to Color.Transparent,
+                0.55f to Color.Black.copy(alpha = 0.78f),
                 1.00f to Color.Black,
             )
         }
@@ -1235,30 +1262,36 @@ private fun HyperOsBoundaryBlurCurtain(
 
     val scrimBrush = remember(isTop, surfaceColor, advancedTextures, isFrostedGlass) {
         val peakAlpha = when {
-            !advancedTextures -> 0.98f
-            isTop -> 0.95f
-            isFrostedGlass -> 0.90f
-            else -> 0.84f
+            !advancedTextures -> 0.97f
+            isFrostedGlass && isTop -> 0.84f
+            isFrostedGlass -> 0.76f
+            isTop -> 0.76f
+            else -> 0.66f
         }
         val midAlpha = when {
-            !advancedTextures -> 0.86f
-            isTop -> 0.74f
-            isFrostedGlass -> 0.66f
-            else -> 0.56f
+            !advancedTextures -> 0.82f
+            isFrostedGlass && isTop -> 0.48f
+            isFrostedGlass -> 0.42f
+            isTop -> 0.38f
+            else -> 0.30f
         }
-        val tailAlpha = if (advancedTextures) 0.26f else 0.36f
+        val tailAlpha = when {
+            !advancedTextures -> 0.32f
+            isFrostedGlass -> 0.14f
+            else -> 0.10f
+        }
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to surfaceColor.copy(alpha = peakAlpha),
-                0.48f to surfaceColor.copy(alpha = midAlpha),
+                0.46f to surfaceColor.copy(alpha = midAlpha),
                 0.78f to surfaceColor.copy(alpha = tailAlpha),
                 1.00f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.24f to surfaceColor.copy(alpha = tailAlpha),
-                0.58f to surfaceColor.copy(alpha = midAlpha),
+                0.22f to surfaceColor.copy(alpha = tailAlpha),
+                0.54f to surfaceColor.copy(alpha = midAlpha),
                 1.00f to surfaceColor.copy(alpha = peakAlpha),
             )
         }
@@ -1276,21 +1309,22 @@ private fun HyperOsBoundaryBlurCurtain(
             },
     ) {
         if (advancedTextures) {
-            // Progressive real-time GPU blur masked smoothly along the vertical boundary
+            // Tier 1: Wide soft progressive blur transition band
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                     .drawWithContent {
                         drawContent()
-                        drawRect(brush = maskBrush, blendMode = BlendMode.DstIn)
+                        drawRect(brush = midMaskBrush, blendMode = BlendMode.DstIn)
                     },
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            renderEffect = BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp)
+                            clip = true
+                            renderEffect = BlurEffect(midBlurPx, midBlurPx, TileMode.Clamp)
                         }
                         .drawWithContent {
                             if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
@@ -1304,9 +1338,47 @@ private fun HyperOsBoundaryBlurCurtain(
                         },
                 )
             }
+
+            // Tier 2: Deep outer-edge optical blur band (nearest status bar / gesture bar)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height * 0.62f)
+                    .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        if ((pos - deepPosInRoot).getDistanceSquared() > 0.25f) {
+                            deepPosInRoot = pos
+                        }
+                    }
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(brush = deepMaskBrush, blendMode = BlendMode.DstIn)
+                    },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            clip = true
+                            renderEffect = BlurEffect(deepBlurPx, deepBlurPx, TileMode.Clamp)
+                        }
+                        .drawWithContent {
+                            if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
+                                translate(
+                                    left = contentPosInRoot.x - deepPosInRoot.x,
+                                    top = contentPosInRoot.y - deepPosInRoot.y,
+                                ) {
+                                    drawLayer(backdropLayer)
+                                }
+                            }
+                        },
+                )
+            }
         }
 
-        // Assertive HyperOS 4 surface gradient scrim
+        // Translucent HyperOS 4 edge gradient veil (preserves visible progressive blur underneath)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1316,11 +1388,146 @@ private fun HyperOsBoundaryBlurCurtain(
 }
 
 /**
- * Authentic HyperOS 4 real-glass floating capsule bottom navigation bar:
- * - Supports "Soft glass" (liquid crystal optical blur + luminous specular sheen)
- *   and "Frosted glass" (deep satin matte blur) selectable live in Settings.
- * - Supports interactive finger sliding directly across the tab pill with haptic detents,
- *   magnifying lens spring pop, and live sync with HorizontalPager page swipes.
+ * Real-time AGSL Optical Liquid / Frosted Glass shader (API 33+):
+ * Runs chained directly after hardware GPU Gaussian blur via Android RenderEffect.createChainEffect:
+ * - Analytical capsule SDF + Snell's Law curved bevel refraction (real optical bending at pill rim)
+ * - Subtle optical RGB prism dispersion along the curved bevel (Soft glass)
+ * - Optical backdrop vibrancy lift so colors glow cleanly through crystal instead of turning muddy
+ * - Delicate crystalline micro-frost grain (Frosted glass)
+ * - Physical directional Fresnel specular top-rim & bottom caustic bounce
+ */
+private const val HYPEROS_LIQUID_GLASS_AGSL = """
+    uniform shader uContent;
+    uniform float2 iResolution;
+    uniform float uRefraction;
+    uniform float uChromatic;
+    uniform float uVibrancy;
+    uniform float uFrosted;
+    uniform float uIsDark;
+
+    float sdCapsule(float2 p, float2 halfSize, float radius) {
+        float2 q = abs(p) - (halfSize - float2(radius, radius));
+        return length(max(q, float2(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - radius;
+    }
+
+    float hash12(float2 p) {
+        float3 p3 = fract(float3(p.x, p.y, p.x) * 0.1031);
+        p3 += dot(p3, p3.yzx + float3(33.33, 33.33, 33.33));
+        return fract((p3.x + p3.y) * p3.z);
+    }
+
+    half4 main(float2 fragCoord) {
+        float2 size = max(iResolution, float2(4.0, 4.0));
+        float2 center = size * 0.5;
+        float2 p = fragCoord - center;
+        float radius = min(center.x, center.y);
+
+        float d = sdCapsule(p, center, radius);
+        float depth = max(-d, 0.0);
+
+        float2 eps = float2(1.0, 0.0);
+        float gx = sdCapsule(p + eps.xy, center, radius) - sdCapsule(p - eps.xy, center, radius);
+        float gy = sdCapsule(p + eps.yx, center, radius) - sdCapsule(p - eps.yx, center, radius);
+        float2 grad = float2(gx, gy);
+        float2 normal = grad / max(length(grad), 0.0001);
+
+        // Smooth curved optical bevel profile (0 in flat center -> 1 at curved capsule rim)
+        float bevelWidth = max(radius * 0.68, 14.0);
+        float edgeT = clamp(1.0 - (depth / bevelWidth), 0.0, 1.0);
+        float curve = edgeT * edgeT * (2.25 - 1.25 * edgeT);
+
+        // Snell's Law inward ray refraction + gentle convex lens magnification
+        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.036 * (1.0 - uFrosted));
+        float2 refractOffset = normal * (curve * uRefraction) + convexPull * (1.0 - edgeT * 0.45);
+
+        float2 minB = float2(1.0, 1.0);
+        float2 maxB = size - float2(1.0, 1.0);
+        float2 baseCoord = clamp(fragCoord - refractOffset, minB, maxB);
+        half4 centerSample = uContent.eval(baseCoord);
+
+        half3 rgb = centerSample.rgb;
+        if (uChromatic > 0.01) {
+            float chromaShift = curve * uChromatic;
+            float2 rCoord = clamp(baseCoord - normal * chromaShift, minB, maxB);
+            float2 bCoord = clamp(baseCoord + normal * chromaShift, minB, maxB);
+            rgb = half3(
+                uContent.eval(rCoord).r,
+                centerSample.g,
+                uContent.eval(bCoord).b
+            );
+        }
+
+        // Optical vibrancy boost (keeps refracted colors luminous instead of gray fog)
+        half luma = dot(rgb, half3(0.2126, 0.7152, 0.0722));
+        rgb = mix(half3(luma, luma, luma), rgb, half(uVibrancy));
+
+        // Fine etched crystalline micro-grain on Frosted glass
+        if (uFrosted > 0.5) {
+            float grain = (hash12(floor(fragCoord)) - 0.5) * 0.024;
+            half g = half(grain);
+            rgb += half3(g, g, g);
+        }
+
+        // Balanced optical luminance tone (crystal clarity vs creamy satin frost)
+        if (uIsDark > 0.5) {
+            half darkScale = half(0.90 - 0.14 * uFrosted);
+            half darkLift = half(0.035 + 0.030 * uFrosted);
+            rgb = clamp(rgb * darkScale + half3(darkLift, darkLift, darkLift), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+        } else {
+            half lightMix = half(0.14 + 0.24 * uFrosted);
+            rgb = clamp(mix(rgb, half3(1.0, 1.0, 1.0), lightMix), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+        }
+
+        // Physical directional Fresnel rim specular + subtle bottom caustic light bounce
+        float rimBand = smoothstep(0.56, 1.0, edgeT);
+        float topLight = clamp(dot(normal, normalize(float2(-0.20, -0.98))), 0.0, 1.0);
+        float bottomBounce = clamp(dot(normal, normalize(float2(0.18, 0.98))), 0.0, 1.0);
+        float specular = rimBand * (topLight * (0.46 - 0.22 * uFrosted) + bottomBounce * (0.18 - 0.08 * uFrosted));
+        float topSheen = smoothstep(0.50, 0.0, fragCoord.y / size.y) * (0.075 - 0.04 * uFrosted);
+        half specVal = half((specular + topSheen) * (uIsDark > 0.5 ? 0.52 : 0.90));
+
+        rgb = clamp(rgb + half3(specVal, specVal, specVal), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+        return half4(rgb, half(1.0));
+    }
+"""
+
+internal fun buildHyperOsGlassRenderEffect(
+    sizePx: IntSize,
+    blurRadiusPx: Float,
+    refractionPx: Float,
+    chromaticPx: Float,
+    isFrostedGlass: Boolean,
+    dark: Boolean,
+): RenderEffect {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && sizePx.width > 4 && sizePx.height > 4) {
+        val chained = runCatching {
+            val shader = RuntimeShader(HYPEROS_LIQUID_GLASS_AGSL).apply {
+                setFloatUniform("iResolution", sizePx.width.toFloat(), sizePx.height.toFloat())
+                setFloatUniform("uRefraction", refractionPx)
+                setFloatUniform("uChromatic", chromaticPx)
+                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.18f else if (dark) 1.42f else 1.38f)
+                setFloatUniform("uFrosted", if (isFrostedGlass) 1f else 0f)
+                setFloatUniform("uIsDark", if (dark) 1f else 0f)
+            }
+            val blurEffect = AndroidRenderEffect.createBlurEffect(
+                blurRadiusPx,
+                blurRadiusPx,
+                AndroidShader.TileMode.CLAMP,
+            )
+            val opticalEffect = AndroidRenderEffect.createRuntimeShaderEffect(shader, "uContent")
+            AndroidRenderEffect.createChainEffect(opticalEffect, blurEffect).asComposeRenderEffect()
+        }.getOrNull()
+        if (chained != null) return chained
+    }
+    return BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp)
+}
+
+/**
+ * Authentic HyperOS 4 real optical-glass floating capsule bottom navigation bar:
+ * - Uses chained GPU Gaussian Blur -> AGSL Snell's Law Liquid Refraction / Frosted Satin RenderEffect.
+ * - Neutral translucent gray active indicator & crisp monochrome icons (zero blue accent),
+ *   matching Xiaomi HyperOS 4 Gallery's pure tactile glass aesthetic.
+ * - Interactive finger sliding directly across the capsule with haptic detents & live pager sync.
  */
 @Composable
 private fun HyperOsFloatingPillNavBar(
@@ -1336,10 +1543,10 @@ private fun HyperOsFloatingPillNavBar(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val primary = MiuixTheme.colorScheme.primary
     val pillShape = RoundedCornerShape(999.dp)
 
     var pillPosInRoot by remember { mutableStateOf(Offset.Zero) }
+    var pillSizePx by remember { mutableStateOf(IntSize.Zero) }
     var dragSlotFloat by remember { mutableStateOf<Float?>(null) }
     var isScrubbing by remember { mutableStateOf(false) }
     var lastScrubSlot by remember { mutableIntStateOf(-1) }
@@ -1356,98 +1563,84 @@ private fun HyperOsFloatingPillNavBar(
         label = "floatingGlassSlot",
     )
     val activeLensScale by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.05f else 1.0f,
+        targetValue = if (isScrubbing) 1.055f else 1.0f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
         label = "floatingGlassScale",
     )
 
-    val blurRadiusPx = with(density) { (if (isFrostedGlass) 28.dp else 14.dp).toPx() }
+    // Distinct optical profiles: Soft glass = clear crystal refraction (7.5dp blur), Frosted = deep satin (30dp blur)
+    val blurRadiusPx = with(density) { (if (isFrostedGlass) 30.dp else 7.5.dp).toPx() }
+    val refractionPx = with(density) { (if (isFrostedGlass) 3.dp else 14.dp).toPx() }
+    val chromaticPx = with(density) { (if (isFrostedGlass) 0.dp else 2.2.dp).toPx() }
 
-    val glassTintBrush = when {
+    val glassRenderEffect = remember(pillSizePx, blurRadiusPx, refractionPx, chromaticPx, isFrostedGlass, dark) {
+        buildHyperOsGlassRenderEffect(
+            sizePx = pillSizePx,
+            blurRadiusPx = blurRadiusPx,
+            refractionPx = refractionPx,
+            chromaticPx = chromaticPx,
+            isFrostedGlass = isFrostedGlass,
+            dark = dark,
+        )
+    }
+
+    // Light translucent veil so refracted backdrop & edge lensing clearly shine through
+    val glassVeilBrush = when {
         !advancedTextures -> Brush.verticalGradient(
             if (dark) {
-                listOf(Color(0xFF1C1E24).copy(alpha = 0.94f), Color(0xFF171920).copy(alpha = 0.94f))
+                listOf(Color(0xFF1C1E24).copy(alpha = 0.94f), Color(0xFF16181F).copy(alpha = 0.94f))
             } else {
-                listOf(Color.White.copy(alpha = 0.95f), Color(0xFFF4F6FA).copy(alpha = 0.95f))
+                listOf(Color.White.copy(alpha = 0.95f), Color(0xFFF5F7FA).copy(alpha = 0.95f))
             },
         )
         isFrostedGlass -> Brush.verticalGradient(
             if (dark) {
-                listOf(Color(0xFF1D2028).copy(alpha = 0.80f), Color(0xFF16181F).copy(alpha = 0.82f))
+                listOf(Color(0xFF1B1E26).copy(alpha = 0.50f), Color(0xFF13161D).copy(alpha = 0.56f))
             } else {
-                listOf(Color(0xFFFAFBFD).copy(alpha = 0.80f), Color(0xFFF2F5FA).copy(alpha = 0.78f))
+                listOf(Color(0xFFFCFDFF).copy(alpha = 0.42f), Color(0xFFF3F6FA).copy(alpha = 0.36f))
             },
         )
         else -> Brush.verticalGradient(
             if (dark) {
-                listOf(
-                    Color(0xFF20242E).copy(alpha = 0.54f),
-                    Color(0xFF14171F).copy(alpha = 0.62f),
-                )
+                listOf(Color(0xFF181C26).copy(alpha = 0.24f), Color(0xFF10131B).copy(alpha = 0.32f))
             } else {
-                listOf(
-                    Color.White.copy(alpha = 0.62f),
-                    Color(0xFFF5F7FB).copy(alpha = 0.54f),
-                )
+                listOf(Color.White.copy(alpha = 0.24f), Color(0xFFF6F8FC).copy(alpha = 0.16f))
             },
         )
     }
 
     val capsuleRimBrush = when {
         isFrostedGlass && dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f)),
+            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f)),
         )
         isFrostedGlass -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.86f), Color.Black.copy(alpha = 0.07f)),
+            listOf(Color.White.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.07f)),
         )
         dark -> Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.30f),
-                Color.White.copy(alpha = 0.08f),
-            ),
+            listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.10f)),
         )
         else -> Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.92f),
-                Color.Black.copy(alpha = 0.08f),
-            ),
+            listOf(Color.White.copy(alpha = 0.96f), Color.Black.copy(alpha = 0.09f)),
         )
     }
 
-    val activeBubbleBase = when {
-        dark && isFrostedGlass -> Color.White.copy(alpha = 0.07f)
-        dark -> Color.White.copy(alpha = 0.10f)
-        isFrostedGlass -> Color.White.copy(alpha = 0.42f)
-        else -> Color.White.copy(alpha = 0.56f)
+    // Pure HyperOS 4 neutral translucent gray active pill (zero blue accent)
+    val activeIndicatorFill = if (dark) {
+        Color.White.copy(alpha = if (isScrubbing) 0.20f else if (isFrostedGlass) 0.13f else 0.15f)
+    } else {
+        Color.Black.copy(alpha = if (isScrubbing) 0.105f else if (isFrostedGlass) 0.065f else 0.075f)
     }
-
-    val activeBubbleTintBrush = Brush.verticalGradient(
-        colors = if (dark) {
-            listOf(
-                primary.copy(alpha = if (isFrostedGlass) 0.22f else 0.26f),
-                primary.copy(alpha = if (isFrostedGlass) 0.14f else 0.16f),
-            )
-        } else {
-            listOf(
-                primary.copy(alpha = if (isFrostedGlass) 0.16f else 0.18f),
-                primary.copy(alpha = if (isFrostedGlass) 0.11f else 0.12f),
-            )
-        },
-    )
-
-    val activeBubbleRim = Brush.verticalGradient(
-        colors = if (dark) {
-            listOf(
-                primary.copy(alpha = if (isFrostedGlass) 0.34f else 0.44f),
-                primary.copy(alpha = 0.12f),
-            )
-        } else {
-            listOf(
-                primary.copy(alpha = if (isFrostedGlass) 0.24f else 0.30f),
-                primary.copy(alpha = 0.10f),
-            )
-        },
-    )
+    val activeIndicatorRim = if (dark) {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = if (isScrubbing) 0.30f else 0.22f), Color.White.copy(alpha = 0.05f)),
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.05f)),
+        )
+    }
+    val activeInk = if (dark) Color(0xFFF8FAFC) else Color(0xFF0E1015)
+    val inactiveInk = if (dark) Color(0xFF9AA3B2) else Color(0xFF4B525E)
 
     Box(
         modifier = Modifier
@@ -1462,8 +1655,8 @@ private fun HyperOsFloatingPillNavBar(
                 .shadow(
                     elevation = if (dark) 22.dp else 16.dp,
                     shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = if (dark) 0.50f else 0.20f),
-                    spotColor = Color.Black.copy(alpha = if (dark) 0.50f else 0.22f),
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.54f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.54f else 0.20f),
                 )
                 .clip(pillShape)
                 .onGloballyPositioned { coords ->
@@ -1473,13 +1666,19 @@ private fun HyperOsFloatingPillNavBar(
                     }
                 },
         ) {
-            // 1. Live GPU Blurred Backdrop Layer inside the floating capsule
+            // 1. Real-time Optical Chained GPU Blur + AGSL Refraction/Frosted Backdrop Layer
             if (advancedTextures) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
+                        .onSizeChanged { newSize ->
+                            if (newSize != pillSizePx) {
+                                pillSizePx = newSize
+                            }
+                        }
                         .graphicsLayer {
-                            renderEffect = BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Clamp)
+                            clip = true
+                            renderEffect = glassRenderEffect
                         }
                         .drawWithContent {
                             if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
@@ -1494,35 +1693,22 @@ private fun HyperOsFloatingPillNavBar(
                 )
             }
 
-            // 2. Optical Glass Tint + Subtle Top Highlight + Rim
+            // 2. Translucent Optical Glass Veil + Physical Rim Specular
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .background(glassTintBrush)
-                    .then(
-                        if (!isFrostedGlass && advancedTextures) {
-                            Modifier.background(
-                                Brush.verticalGradient(
-                                    0.00f to Color.White.copy(alpha = if (dark) 0.10f else 0.24f),
-                                    0.42f to Color.Transparent,
-                                    1.00f to Color.Transparent,
-                                ),
-                            )
-                        } else {
-                            Modifier
-                        },
-                    )
+                    .background(glassVeilBrush)
                     .border(
-                        BorderStroke(if (isFrostedGlass) 0.85.dp else 1.05.dp, capsuleRimBrush),
+                        BorderStroke(if (isFrostedGlass) 0.9.dp else 1.1.dp, capsuleRimBrush),
                         pillShape,
                     ),
             )
 
-            // 3. Slideable Glass Lens Indicator + Interactive Tabs
+            // 3. Slideable Neutral Glass Indicator + Crisp Monochrome Tabs
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 5.dp)
+                    .padding(horizontal = 5.dp, vertical = 5.dp)
                     .height(52.dp),
             ) {
                 val slotCount = tabs.size.coerceAtLeast(1)
@@ -1570,7 +1756,7 @@ private fun HyperOsFloatingPillNavBar(
                             )
                         },
                 ) {
-                    // Sliding Liquid / Frosted Glass Indicator Pill
+                    // Sliding Neutral Translucent Gray Active Pill (HyperOS 4 Gallery Style)
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((animatedSlot * slotWidthPx).roundToInt(), 0) }
@@ -1581,15 +1767,14 @@ private fun HyperOsFloatingPillNavBar(
                                 scaleY = activeLensScale
                             }
                             .clip(pillShape)
-                            .background(activeBubbleBase)
-                            .background(activeBubbleTintBrush)
+                            .background(activeIndicatorFill)
                             .border(
-                                BorderStroke(0.85.dp, activeBubbleRim),
+                                BorderStroke(0.75.dp, activeIndicatorRim),
                                 pillShape,
                             ),
                     )
 
-                    // Foreground Tab Items
+                    // Foreground Tab Items (Crisp Monochrome — Zero Blue Accent)
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1602,12 +1787,8 @@ private fun HyperOsFloatingPillNavBar(
                                 tab.index == selectedIndex
                             }
                             val contentTint by animateColorAsState(
-                                targetValue = if (selected) {
-                                    primary
-                                } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                },
-                                animationSpec = tween(160),
+                                targetValue = if (selected) activeInk else inactiveInk,
+                                animationSpec = tween(150),
                                 label = "pillTint",
                             )
 
@@ -1643,7 +1824,7 @@ private fun HyperOsFloatingPillNavBar(
                                                 .offset(x = 7.dp, y = (-4).dp)
                                                 .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
                                                 .clip(CircleShape)
-                                                .background(primary)
+                                                .background(Color(0xFFEF4444))
                                                 .padding(horizontal = 4.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {

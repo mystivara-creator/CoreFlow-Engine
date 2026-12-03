@@ -29,21 +29,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.coreflow.AppPreferences
@@ -1237,25 +1238,49 @@ private fun XiaomiGlassStylePreviewTile(
                 // HyperOS 4 abstract blue sweeping ribbon backdrop
                 HyperOsRibbonArtwork(modifier = Modifier.fillMaxSize())
 
-                // Center Glass Capsule Preview
+                // Center Glass Capsule Preview (uses the exact live AGSL optical shader)
+                val density = LocalDensity.current
+                var previewPillSize by remember { mutableStateOf(IntSize.Zero) }
+                val previewBlurPx = with(density) { (if (isFrosted) 24.dp else 6.dp).toPx() }
+                val previewRefractPx = with(density) { (if (isFrosted) 2.5.dp else 11.dp).toPx() }
+                val previewChromaPx = with(density) { (if (isFrosted) 0.dp else 2.dp).toPx() }
+                val previewGlassEffect = remember(previewPillSize, previewBlurPx, previewRefractPx, previewChromaPx, isFrosted) {
+                    buildHyperOsGlassRenderEffect(
+                        sizePx = previewPillSize,
+                        blurRadiusPx = previewBlurPx,
+                        refractionPx = previewRefractPx,
+                        chromaticPx = previewChromaPx,
+                        isFrostedGlass = isFrosted,
+                        dark = false,
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.76f)
                         .height(42.dp)
                         .clip(pillShape),
                 ) {
-                    // Blurred inner ribbon sampling (Soft glass = clear refraction, Frosted = deep creamy blur)
-                    HyperOsRibbonArtwork(
+                    // Optical refracted / frosted inner ribbon preview (1:1 glass lens over zoomed ribbon)
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .onSizeChanged { if (it != previewPillSize) previewPillSize = it }
                             .graphicsLayer {
-                                val r = if (isFrosted) 24f else 8f
-                                renderEffect = BlurEffect(r, r, TileMode.Clamp)
-                                scaleX = if (isFrosted) 1.35f else 1.48f
-                                scaleY = if (isFrosted) 2.8f else 3.2f
+                                clip = true
+                                renderEffect = previewGlassEffect
                             },
-                    )
-                    // Optical glass tint + rim highlight
+                    ) {
+                        HyperOsRibbonArtwork(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = if (isFrosted) 1.35f else 1.48f
+                                    scaleY = if (isFrosted) 2.8f else 3.2f
+                                },
+                        )
+                    }
+                    // Translucent glass veil + physical rim highlight
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1263,33 +1288,31 @@ private fun XiaomiGlassStylePreviewTile(
                                 if (isFrosted) {
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.62f),
-                                            Color(0xFFE6F0FA).copy(alpha = 0.56f),
+                                            Color.White.copy(alpha = 0.44f),
+                                            Color(0xFFEAF2FA).copy(alpha = 0.38f),
                                         ),
                                     )
                                 } else {
-                                    Brush.linearGradient(
+                                    Brush.verticalGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.44f),
-                                            Color(0xFF93C5FD).copy(alpha = 0.16f),
-                                            Color.White.copy(alpha = 0.34f),
+                                            Color.White.copy(alpha = 0.20f),
+                                            Color.White.copy(alpha = 0.12f),
                                         ),
                                     )
                                 },
                             )
                             .border(
-                                width = if (isFrosted) 0.9.dp else 1.25.dp,
+                                width = if (isFrosted) 0.9.dp else 1.2.dp,
                                 brush = Brush.verticalGradient(
                                     colors = if (isFrosted) {
                                         listOf(
-                                            Color.White.copy(alpha = 0.72f),
+                                            Color.White.copy(alpha = 0.78f),
                                             Color.White.copy(alpha = 0.25f),
                                         )
                                     } else {
                                         listOf(
-                                            Color.White.copy(alpha = 0.94f),
-                                            Color(0xFF60A5FA).copy(alpha = 0.30f),
-                                            Color.White.copy(alpha = 0.72f),
+                                            Color.White.copy(alpha = 0.96f),
+                                            Color.White.copy(alpha = 0.42f),
                                         )
                                     },
                                 ),

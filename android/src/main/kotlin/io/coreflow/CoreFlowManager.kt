@@ -349,6 +349,14 @@ object CoreFlowManager {
         val launches: Int = 0,
     )
 
+    data class DaemonIntelligence(
+        val awakeCadenceHz: Float = 1.0f,
+        val suppressedFalseJanks: Long = 0L,
+        val preloaderBucket: String = "day",
+        val preloaderDwellFiltered: Long = 0L,
+        val sensorHealth: String = "healthy",
+    )
+
     data class DaemonStatus(
         val version: String,
         val isRunning: Boolean,
@@ -421,6 +429,7 @@ object CoreFlowManager {
         val session: SessionMetrics = SessionMetrics(),
         val apps: AppRules = AppRules(),
         val appDnaEntries: Map<String, AppDnaSummary> = emptyMap(),
+        val daemonIntelligence: DaemonIntelligence = DaemonIntelligence(),
     ) {
         val activePillars: Int
             get() {
@@ -470,6 +479,7 @@ object CoreFlowManager {
             val battJson = json.optJSONObject("batteryPower")
             val hardwareJson = json.optJSONObject("hardware")
             val graphicsJson = json.optJSONObject("graphics")
+            val intelligenceJson = json.optJSONObject("daemonIntelligence")
             val memJson = json.optJSONObject("memory")
             val sessionJson = json.optJSONObject("session")
             val appsJson = json.optJSONObject("apps")
@@ -870,6 +880,13 @@ object CoreFlowManager {
                     excluded = appsJson?.optJSONArray("excluded").toStringList(),
                 ),
                 appDnaEntries = appDnaMap,
+                daemonIntelligence = DaemonIntelligence(
+                    awakeCadenceHz = intelligenceJson.optFiniteFloat("awakeCadenceHz", 1.0f).coerceIn(0.05f, 10f),
+                    suppressedFalseJanks = intelligenceJson?.optLong("suppressedFalseJanks", 0L) ?: 0L,
+                    preloaderBucket = intelligenceJson?.optString("preloaderBucket", "day").orEmpty().ifBlank { "day" },
+                    preloaderDwellFiltered = intelligenceJson?.optLong("preloaderDwellFiltered", 0L) ?: 0L,
+                    sensorHealth = intelligenceJson?.optString("sensorHealth", "healthy").orEmpty().ifBlank { "healthy" },
+                ),
             )
         }
     }

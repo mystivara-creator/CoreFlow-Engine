@@ -1302,6 +1302,12 @@ std::string build_readonly_status_json() {
     data.battery = HardwareLongevityManager::probe_battery_telemetry();
     data.low_battery_eco = compute_low_battery_eco(data.battery);
     data.autonomous_regime = compute_autonomous_regime(data);
+    v6::GraphicsApiProbe gprobe;
+    gprobe.discover(data.topo.gpu.model);
+    data.graphics = gprobe.sample(false, ForegroundGraphicsApi::Unknown, false);
+    data.sensor_health = (!std::isfinite(data.soc_temp) || data.soc_temp < 0.0f)
+                             ? "degraded_thermal"
+                             : (!data.battery.available ? "degraded_battery" : "healthy");
     data.baseline_nodes = count_journal_entries();
     data.recovery_pending = !journal_clear();
     data.conflicting_modules_json = read_conflicting_modules_json();
@@ -2434,6 +2440,7 @@ int main(int argc, char* argv[]) {
     int fg_timer_fd = -1;
     int thermal_timer_fd = -1;
     bool timers_in_screen_off = false;
+    bool awake_idle_cool_active = false;
     uint32_t active_thermal_interval_ms = 0U;
     uint64_t last_status_write_ms = 0U;
     ContextMode prev_published_mode = live_status.ctx.mode;
@@ -2488,6 +2495,7 @@ int main(int argc, char* argv[]) {
         if (config.inspection_mode || live_status.thermal_emergency) return;
         last_touch_event_ms = now_ms;
         last_awake_activity_ms = now_ms;
+        awake_idle_cool_active = false;
         if (last_screen_off) {
             last_screen_off = probe.is_screen_off(topo);
             if (last_screen_off) return;
@@ -2846,7 +2854,12 @@ int main(int argc, char* argv[]) {
                 live_status.battery.charging || live_status.thermal_guard || live_status.thermal_emergency ||
                 (std::isfinite(soc_temp) && soc_temp >= 45.0f) ||
                 (std::isfinite(batt_temp) && batt_temp >= 39.0f);
-            update_timer_cadence(screen_off, charging_or_warm, prev_screen_off && !screen_off, false);
+            if (screen_off) {
+                awake_idle_cool_active = false;
+            }
+            update_timer_cadence(
+                screen_off, charging_or_warm, prev_screen_off && !screen_off, false,
+                !screen_off && awake_idle_cool_active);
             if (!sim_mode) {
                 const bool now_bypass = longevity.is_bypass_active();
                 const bool status_urgent =
@@ -3328,6 +3341,7 @@ int main(int argc, char* argv[]) {
             const bool awake_idle_cool =
                 !awake_busy && now_ms >= last_awake_activity_ms &&
                 (now_ms - last_awake_activity_ms) >= 10'000ULL;
+            awake_idle_cool_active = awake_idle_cool;
             update_timer_cadence(false, live_status.battery.charging, false, false, awake_idle_cool);
         }
 

@@ -859,8 +859,31 @@ fun CoreFlowStudioScreen(
         if (isIndonesian) "ANGLE Tidak Tersedia" else "No ANGLE"
     }
     val baselineNodes = status?.baselineNodesSnapshotted ?: 0
+    val intel = status?.daemonIntelligence
+    val cadenceText = intel?.awakeCadenceHz?.let { hz ->
+        if (hz < 0.55f) String.format(java.util.Locale.US, "%.2f Hz", hz) else String.format(java.util.Locale.US, "%.1f Hz", hz)
+    } ?: "1.0 Hz"
+    val sensorHealthText = intel?.sensorHealth?.takeIf { it.isNotBlank() } ?: "healthy"
+    val suppressedJanks = intel?.suppressedFalseJanks ?: 0L
+    val preloaderBucket = intel?.preloaderBucket?.takeIf { it.isNotBlank() } ?: "day"
+    val dwellFiltered = intel?.preloaderDwellFiltered ?: 0L
 
-    val topics = remember(isIndonesian, tempText, battPowerW, hzText, dnaCount, gpuText, vkText, angleText, baselineNodes) {
+    val topics = remember(
+        isIndonesian,
+        tempText,
+        battPowerW,
+        hzText,
+        dnaCount,
+        gpuText,
+        vkText,
+        angleText,
+        baselineNodes,
+        cadenceText,
+        sensorHealthText,
+        suppressedJanks,
+        preloaderBucket,
+        dwellFiltered,
+    ) {
         if (isIndonesian) {
             listOf(
                 StudioTopic(
@@ -869,8 +892,8 @@ fun CoreFlowStudioScreen(
                     title = "Otak Otonom (Zero-Profile)",
                     shortSummary = "Tidak perlu repot ganti mode Gaming / Hemat Daya secara manual.",
                     analogy = "Seperti transmisi otomatis mobil modern: CoreFlow membaca apakah kamu sedang membaca santai, scrolling cepat, atau main game 3D lalu menyesuaikan tenaga mesin sendiri dalam hitungan milidetik.",
-                    whatItDoes = "Saat layar diam dan dingin, daemon otomatis melambat untuk menghemat baterai. Begitu jarimu menyentuh layar, ia langsung bangun dalam < 5 ms.",
-                    liveStatus = "Di HP kamu sekarang: Mode ${status?.mode ?: "Siaga"} · $dnaCount aplikasi sudah dipelajari.",
+                    whatItDoes = "Saat layar diam dan dingin, daemon otomatis melambat ke 0.33 Hz untuk menghemat baterai. Begitu jarimu menyentuh layar, ia langsung bangun dalam < 5 ms.",
+                    liveStatus = "Di HP kamu sekarang: Mode ${status?.mode ?: "Siaga"} · Ritme $cadenceText · Sensor $sensorHealthText.",
                     accent = Color(0xFF3482FF),
                 ),
                 StudioTopic(
@@ -890,7 +913,7 @@ fun CoreFlowStudioScreen(
                     shortSummary = "Scroll halus & FPS stabil tanpa boost palsu saat layar diam.",
                     analogy = "Memberi jalur tol prioritas khusus untuk gambar layar saat kamu sedang scroll atau main game, lalu mengembalikan jalur normal begitu kamu berhenti.",
                     whatItDoes = "Menggunakan fusi multi-sensor agar layar LTPO yang turun Hz saat diam tidak salah dianggap lag — hemat daya sekaligus responsif.",
-                    liveStatus = "Di HP kamu sekarang: Panel $hzText · Per-thread UClamp ${if (status?.uclampSupported == true) "Aktif" else "Standar"}.",
+                    liveStatus = "Di HP kamu sekarang: Panel $hzText · UClamp ${if (status?.uclampSupported == true) "Aktif" else "Standar"} · $suppressedJanks jank palsu dicegah.",
                     accent = Color(0xFF8B5CF6),
                 ),
                 StudioTopic(
@@ -900,7 +923,7 @@ fun CoreFlowStudioScreen(
                     shortSummary = "Belajar kebiasaan aplikasi favoritmu secara aman & bersih.",
                     analogy = "Seperti barista yang hafal kopi favoritmu di pagi hari dan teh hangat di malam hari — aplikasi yang sering kamu buka disiapkan lebih cepat.",
                     whatItDoes = "Hanya aplikasi yang benar-benar kamu pakai lama (>= 15 detik) yang masuk App DNA. Keyboard, popup singkat, dan utilitas sistem otomatis disaring.",
-                    liveStatus = "Di HP kamu sekarang: $dnaCount aplikasi utama tersimpan aman di App DNA.",
+                    liveStatus = "Di HP kamu sekarang: $dnaCount App DNA · Sesi $preloaderBucket · $dwellFiltered popup disaring.",
                     accent = Color(0xFFEC4899),
                 ),
                 StudioTopic(
@@ -932,8 +955,8 @@ fun CoreFlowStudioScreen(
                     title = "Autonomous Brain (Zero-Profile)",
                     shortSummary = "No manual Gaming / Battery profile switching needed.",
                     analogy = "Like a modern automatic transmission: CoreFlow senses whether you are reading, scrolling, or playing a 3D game and adapts smoothly in milliseconds.",
-                    whatItDoes = "When the screen is calm and cool, the daemon slows down to save battery. The instant you touch the screen, it wakes up in < 5 ms.",
-                    liveStatus = "On your phone now: Mode ${status?.mode ?: "Idle"} · $dnaCount apps learned.",
+                    whatItDoes = "When the screen is calm and cool, the daemon slows down to 0.33 Hz to save battery. The instant you touch the screen, it wakes up in < 5 ms.",
+                    liveStatus = "On your phone now: Mode ${status?.mode ?: "Idle"} · Cadence $cadenceText · Sensors $sensorHealthText.",
                     accent = Color(0xFF3482FF),
                 ),
                 StudioTopic(
@@ -953,7 +976,7 @@ fun CoreFlowStudioScreen(
                     shortSummary = "Silky scrolling & steady FPS without false boosts when idle.",
                     analogy = "Opens an express lane for rendering threads while you scroll or game, then closes it to save battery the moment the screen is still.",
                     whatItDoes = "Uses multi-sensor jank fusion so LTPO refresh drops while reading are never mistaken for lag.",
-                    liveStatus = "On your phone now: $hzText display · Per-thread UClamp ${if (status?.uclampSupported == true) "Active" else "Standard"}.",
+                    liveStatus = "On your phone now: $hzText display · UClamp ${if (status?.uclampSupported == true) "Active" else "Standard"} · $suppressedJanks false janks filtered.",
                     accent = Color(0xFF8B5CF6),
                 ),
                 StudioTopic(
@@ -963,7 +986,7 @@ fun CoreFlowStudioScreen(
                     shortSummary = "Learns your real daily app habits cleanly and safely.",
                     analogy = "Like a barista who remembers your morning coffee and evening tea — your most-used apps open faster without cluttering memory.",
                     whatItDoes = "Only real apps you actively use (>= 15s) enter App DNA. Keyboards, brief popups, and system utilities are filtered out automatically.",
-                    liveStatus = "On your phone now: $dnaCount primary apps saved in App DNA.",
+                    liveStatus = "On your phone now: $dnaCount App DNA · Bucket $preloaderBucket · $dwellFiltered transient filtered.",
                     accent = Color(0xFFEC4899),
                 ),
                 StudioTopic(

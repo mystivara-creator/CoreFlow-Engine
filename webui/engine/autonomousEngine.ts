@@ -225,6 +225,30 @@ export interface CausalVerificationTelemetry {
   domains: CausalDomainTelemetry[];
 }
 
+export interface GraphicsTelemetry {
+  gpuVendor: string;
+  gpuModel: string;
+  vulkanAvailable: boolean;
+  vulkanHal: string;
+  vulkanDriverPath: string;
+  angleAvailable: boolean;
+  customDriverDetected: boolean;
+  customDriverName: string;
+  hwuiRenderer: string;
+  renderEngineBackend: string;
+  eglDriver: string;
+  foregroundApi: string;
+  vulkanPipelineBoost: boolean;
+}
+
+export interface DaemonIntelligenceTelemetry {
+  awakeCadenceHz: number;
+  suppressedFalseJanks: number;
+  preloaderBucket: string;
+  preloaderDwellFiltered: number;
+  sensorHealth: string;
+}
+
 export interface CoreFlowV5Status {
   version: string;
   running: boolean;
@@ -271,6 +295,8 @@ export interface CoreFlowV5Status {
   appDnaEntries: AppDnaEntrySummary[];
   actuators: CoreFlowActuatorStats;
   hardware: CoreFlowHardwareInfo;
+  graphics: GraphicsTelemetry;
+  daemonIntelligence: DaemonIntelligenceTelemetry;
   memory: MemorySnapshot;
   cpuClusters: CpuClusterSnapshot[];
   thermalZones: ThermalZoneSnapshot[];
@@ -787,6 +813,35 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       mglruAvailable: hw.mglruAvailable === true,
       cgroupV2Available: hw.cgroupV2Available === true,
     },
+    graphics: (() => {
+      const gfx = isRecord(raw.graphics) ? raw.graphics : {};
+      return {
+        gpuVendor: typeof gfx.gpuVendor === 'string' ? gfx.gpuVendor : 'Unknown',
+        gpuModel: typeof gfx.gpuModel === 'string' ? gfx.gpuModel : (typeof hw.gpuModel === 'string' ? hw.gpuModel : 'Unknown'),
+        vulkanAvailable: gfx.vulkanAvailable === true,
+        vulkanHal: typeof gfx.vulkanHal === 'string' ? gfx.vulkanHal : '',
+        vulkanDriverPath: typeof gfx.vulkanDriverPath === 'string' ? gfx.vulkanDriverPath : '',
+        angleAvailable: gfx.angleAvailable === true,
+        customDriverDetected: gfx.customDriverDetected === true,
+        customDriverName: typeof gfx.customDriverName === 'string' ? gfx.customDriverName : '',
+        hwuiRenderer: typeof gfx.hwuiRenderer === 'string' ? gfx.hwuiRenderer : 'auto',
+        renderEngineBackend: typeof gfx.renderEngineBackend === 'string' ? gfx.renderEngineBackend : 'auto',
+        eglDriver: typeof gfx.eglDriver === 'string' ? gfx.eglDriver : 'default',
+        foregroundApi: typeof gfx.foregroundApi === 'string' ? gfx.foregroundApi : 'Unknown',
+        vulkanPipelineBoost: gfx.vulkanPipelineBoost === true,
+      };
+    })(),
+    daemonIntelligence: (() => {
+      const di = isRecord(raw.daemonIntelligence) ? raw.daemonIntelligence : {};
+      const cadence = isFiniteNum(di.awakeCadenceHz) ? Math.max(0.05, Math.min(10, di.awakeCadenceHz)) : 1.0;
+      return {
+        awakeCadenceHz: cadence,
+        suppressedFalseJanks: isFiniteNum(di.suppressedFalseJanks) ? Math.max(0, Math.round(di.suppressedFalseJanks)) : 0,
+        preloaderBucket: typeof di.preloaderBucket === 'string' && di.preloaderBucket.length > 0 ? di.preloaderBucket : 'day',
+        preloaderDwellFiltered: isFiniteNum(di.preloaderDwellFiltered) ? Math.max(0, Math.round(di.preloaderDwellFiltered)) : 0,
+        sensorHealth: typeof di.sensorHealth === 'string' && di.sensorHealth.length > 0 ? di.sensorHealth : 'healthy',
+      };
+    })(),
     memory: {
       totalBytes: isFiniteNum(mem.totalBytes) ? mem.totalBytes : (isFiniteNum(hw.ramBytes) ? hw.ramBytes : 0),
       availableBytes: isFiniteNum(mem.availableBytes) ? mem.availableBytes : 0,
@@ -1010,6 +1065,28 @@ export function createPreviewStatus(): CoreFlowV5Status {
       mglruAvailable: true,
       cgroupV2Available: true,
     },
+    graphics: {
+      gpuVendor: 'Qualcomm',
+      gpuModel: 'Adreno / Mali Preview',
+      vulkanAvailable: true,
+      vulkanHal: 'vulkan.adreno.so',
+      vulkanDriverPath: '/vendor/lib64/hw/vulkan.adreno.so',
+      angleAvailable: true,
+      customDriverDetected: false,
+      customDriverName: '',
+      hwuiRenderer: 'skiavk',
+      renderEngineBackend: 'skiavkthreaded',
+      eglDriver: 'default',
+      foregroundApi: 'Vulkan',
+      vulkanPipelineBoost: true,
+    },
+    daemonIntelligence: {
+      awakeCadenceHz: 1.0,
+      suppressedFalseJanks: 7,
+      preloaderBucket: 'day',
+      preloaderDwellFiltered: 14,
+      sensorHealth: 'healthy',
+    },
     memory: {
       totalBytes: 12 * 1024 * 1024 * 1024,
       availableBytes: 4.8 * 1024 * 1024 * 1024,
@@ -1132,6 +1209,16 @@ export function stepPreviewStatus(prev: CoreFlowV5Status, tick: number): CoreFlo
     renderPressure: nextMode === 'GAMING' ? 0.62 : nextMode === 'LAUNCH_BURST' ? 0.48 : 0.18,
     gpuBusyPct: nextMode === 'GAMING' ? 68 : nextMode === 'LAUNCH_BURST' ? 24 : 8,
     capacityScale: scale,
+    graphics: {
+      ...prev.graphics,
+      foregroundApi: nextMode === 'GAMING' ? 'Vulkan' : 'GLES+SkiaVK',
+      vulkanPipelineBoost: nextMode === 'GAMING',
+    },
+    daemonIntelligence: {
+      ...prev.daemonIntelligence,
+      awakeCadenceHz: nextMode === 'EFFICIENCY' ? 0.33 : 1.0,
+      suppressedFalseJanks: prev.daemonIntelligence.suppressedFalseJanks + (nextMode === 'EFFICIENCY' ? 1 : 0),
+    },
     actuators: {
       ...prev.actuators,
       boostedTids: nextMode === 'EFFICIENCY' ? 0 : 4,
