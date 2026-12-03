@@ -74,6 +74,9 @@ fun HomeTab(
     onOpenDialogue: (String?) -> Unit = {},
     updateReport: CoreFlowUpdateChecker.UpdateCheckReport? = null,
     onOpenUpdateCenter: () -> Unit = {},
+    proMode: Boolean = false,
+    onOpenStudio: () -> Unit = {},
+    onToggleProMode: (Boolean) -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val pullState = rememberPullToRefreshState()
@@ -183,7 +186,158 @@ fun HomeTab(
                 }
             }
 
-            // Hero Status Card (HyperOS 4 / KernelSU 3D Perspective Tilt Style)
+            if (!proMode) {
+                // Simple Mode (Default): Calm, jargon-free 3-card consumer dashboard
+                item {
+                    val isRunning = status?.isRunning == true
+                    val isPaused = status?.inspectionMode == true
+                    val isThermalGuard = status?.thermalGuardActive == true
+                    val accent = when {
+                        !isRunning -> Color(0xFFEF4444)
+                        isPaused -> Color(0xFFF59E0B)
+                        isThermalGuard -> Color(0xFFF97316)
+                        else -> Color(0xFF22C55E)
+                    }
+                    val simpleTitle = when {
+                        status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
+                        !isRunning -> if (strings.isIndonesian) "CoreFlow Berhenti" else "CoreFlow Stopped"
+                        isPaused -> if (strings.isIndonesian) "Dijeda (Mode Bawaan)" else "Paused (Stock Mode)"
+                        isThermalGuard -> if (strings.isIndonesian) "Menjaga Suhu Tetap Adem" else "Protecting Temperature"
+                        status.mode.equals("GAMING", ignoreCase = true) -> if (strings.isIndonesian) "Mode Gaming Aktif" else "Gaming Mode Active"
+                        else -> if (strings.isIndonesian) "Optimal · Adem & Mulus" else "Optimal · Cool & Smooth"
+                    }
+                    val simpleSub = when {
+                        !isRunning -> if (strings.isIndonesian) "Ketuk tombol di bawah untuk mengaktifkan kembali." else "Tap below to start CoreFlow again."
+                        isPaused -> if (strings.isIndonesian) "Saat ini perangkat berjalan dalam mode standar pabrik." else "Device is currently running in stock factory mode."
+                        else -> if (strings.isIndonesian) "Bekerja otomatis di latar belakang — kamu tidak perlu mengatur apa pun." else "Working automatically in the background — no manual tuning needed."
+                    }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(18.dp),
+                        pressFeedbackType = PressFeedbackType.None,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(accent),
+                            )
+                            Text(
+                                text = simpleTitle,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = simpleSub,
+                            fontSize = 12.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val socC = status?.socTempCelsius?.takeIf { it > 0f }
+                            val tempLabel = if (socC != null) String.format(Locale.US, "%.0f°C", socC) else "--"
+                            val tempHint = when {
+                                socC == null -> if (strings.isIndonesian) "Suhu" else "Temp"
+                                socC < 41f -> if (strings.isIndonesian) "Adem" else "Cool"
+                                socC < 46f -> if (strings.isIndonesian) "Hangat" else "Warm"
+                                else -> if (strings.isIndonesian) "Panas" else "Hot"
+                            }
+                            val pwrW = status?.batteryPower?.powerMw?.takeIf { it > 0f }?.div(1000f)
+                            val pwrLabel = if (pwrW != null) String.format(Locale.US, "%.1f W", pwrW) else "--"
+                            val hzLabel = "${status?.hardware?.refreshHz ?: 60} Hz"
+
+                            MetricPill(
+                                label = tempHint,
+                                value = tempLabel,
+                                accent = if ((socC ?: 35f) < 42f) Color(0xFF10B981) else Color(0xFFF59E0B),
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricPill(
+                                label = if (strings.isIndonesian) "Layar" else "Display",
+                                value = hzLabel,
+                                accent = Color(0xFF3482FF),
+                                modifier = Modifier.weight(1f),
+                            )
+                            MetricPill(
+                                label = if (strings.isIndonesian) "Daya" else "Power",
+                                value = pwrLabel,
+                                accent = Color(0xFF8B5CF6),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (!isRunning || isPaused) {
+                            Spacer(Modifier.height(12.dp))
+                            TextButton(
+                                text = if (!isRunning) {
+                                    if (strings.isIndonesian) "Jalankan CoreFlow" else "Start CoreFlow"
+                                } else {
+                                    if (strings.isIndonesian) "Lanjutkan CoreFlow" else "Resume CoreFlow"
+                                },
+                                onClick = { if (!isRunning) onStartDaemon() else onTogglePause(false) },
+                                enabled = !busy,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                // CoreFlow Studio Interactive Guide Card
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(16.dp),
+                        pressFeedbackType = PressFeedbackType.Sink,
+                        onClick = onOpenStudio,
+                    ) {
+                        Text(
+                            text = "CoreFlow Studio",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Ingin tahu bagaimana CoreFlow menjaga HP tetap adem, mulus, dan aman tanpa istilah rumit? Pelajari dalam 1 menit."
+                            } else {
+                                "Curious how CoreFlow keeps your phone cool, smooth, and safe without technical jargon? Learn in 1 minute."
+                            },
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            TextButton(
+                                text = if (strings.isIndonesian) "Buka Studio" else "Open Studio",
+                                onClick = onOpenStudio,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                text = if (strings.isIndonesian) "Mode Pro" else "Pro Mode",
+                                onClick = { onToggleProMode(true) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            } else {
+            // Pro Mode: Full Technical Dashboard
             item {
                 val isRunning = status?.isRunning == true
                 val isPaused = status?.inspectionMode == true
@@ -770,6 +924,8 @@ fun HomeTab(
                         )
                     }
                 }
+            }
+
             }
 
             item { Spacer(Modifier.height(12.dp)) }

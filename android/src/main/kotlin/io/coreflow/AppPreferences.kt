@@ -103,6 +103,19 @@ object AppPreferences {
             .apply()
     }
 
+    private const val KEY_PRO_MODE = "pro_mode_enabled"
+
+    fun isProMode(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PRO_MODE, false)
+
+    fun setProMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PRO_MODE, enabled)
+            .apply()
+    }
+
     private const val KEY_UPDATE_ETAG = "update_release_etag"
     private const val KEY_UPDATE_RELEASE_JSON = "update_release_json"
     private const val KEY_UPDATE_MANIFEST_JSON = "update_manifest_json"

@@ -101,6 +101,9 @@ fun SystemTab(
     onToggleGlobalAngle: (Boolean) -> Unit = {},
     onFlushShaderCache: () -> Unit = {},
     onResetGraphicsStack: () -> Unit = {},
+    proMode: Boolean = false,
+    onToggleProMode: (Boolean) -> Unit = {},
+    onOpenStudio: () -> Unit = {},
     onRunSelfAudit: () -> Unit,
     onShareSelfAudit: (String) -> Unit,
     onLoadJournal: () -> Unit,
@@ -148,20 +151,54 @@ fun SystemTab(
                 )
             }
 
-            // Graphics API Studio (Vulkan / SkiaVK / ANGLE / Custom GPU Driver / AGSL Shader)
-            item { SmallTitle(text = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio") }
+            // Simple / Pro Experience Mode & CoreFlow Studio Guide
             item {
-                GraphicsApiStudioCard(
-                    strings = strings,
-                    daemonGraphics = status?.graphics,
-                    stackState = graphicsStackState,
-                    busy = busy,
-                    onRefreshStack = onRefreshGraphicsStack,
-                    onSetHwuiRenderer = onSetHwuiRenderer,
-                    onToggleGlobalAngle = onToggleGlobalAngle,
-                    onFlushShaderCache = onFlushShaderCache,
-                    onResetToStock = onResetGraphicsStack,
+                SmallTitle(
+                    text = if (strings.isIndonesian) "Tampilan & Panduan" else "Experience & Guide",
                 )
+            }
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SwitchPreference(
+                        title = if (strings.isIndonesian) "Mode Pro (Tampilan Teknis)" else "Pro Mode (Technical View)",
+                        summary = if (strings.isIndonesian) {
+                            "Tampilkan metrik kernel lengkap, Graphics API Studio, dan alat audit"
+                        } else {
+                            "Show full kernel metrics, Graphics API Studio, and audit tools"
+                        },
+                        checked = proMode,
+                        onCheckedChange = onToggleProMode,
+                        startAction = { SettingLeadingIcon(MiuixIcons.Layers) },
+                    )
+                    ArrowPreference(
+                        title = "CoreFlow Studio",
+                        summary = if (strings.isIndonesian) {
+                            "Panduan santai tiap fitur CoreFlow dengan status langsung dari HP-mu"
+                        } else {
+                            "Plain-language guide to every CoreFlow feature with live device status"
+                        },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Info) },
+                        onClick = onOpenStudio,
+                    )
+                }
+            }
+
+            if (proMode) {
+                // Graphics API Studio (Vulkan / SkiaVK / ANGLE / Custom GPU Driver / AGSL Shader)
+                item { SmallTitle(text = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio") }
+                item {
+                    GraphicsApiStudioCard(
+                        strings = strings,
+                        daemonGraphics = status?.graphics,
+                        stackState = graphicsStackState,
+                        busy = busy,
+                        onRefreshStack = onRefreshGraphicsStack,
+                        onSetHwuiRenderer = onSetHwuiRenderer,
+                        onToggleGlobalAngle = onToggleGlobalAngle,
+                        onFlushShaderCache = onFlushShaderCache,
+                        onResetToStock = onResetGraphicsStack,
+                    )
+                }
             }
 
             // App Preferences & HyperOS 4 Visual Style
@@ -217,6 +254,7 @@ fun SystemTab(
                 }
             }
 
+            if (proMode) {
             // Profile Backup & Share (SAF with SoC Provenance)
             item { SmallTitle(text = strings.sectionProfileTransfer) }
             item {
@@ -464,6 +502,8 @@ fun SystemTab(
                         )
                     }
                 }
+            }
+
             }
 
             // Emergency Recovery

@@ -77,6 +77,9 @@ fun ControlHubTab(
     onToggleFeature: (key: String, label: String, enabled: Boolean) -> Unit,
     onSetPowerControl: (key: String, value: String, msg: String) -> Unit,
     onMessage: (String) -> Unit,
+    proMode: Boolean = false,
+    onOpenStudio: () -> Unit = {},
+    onToggleProMode: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val overlayRunning by CoreFlowOverlayService.running.collectAsState()
@@ -119,6 +122,130 @@ fun ControlHubTab(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (!proMode) {
+                item {
+                    SmallTitle(
+                        text = if (strings.isIndonesian) "Kontrol Harian" else "Everyday Controls",
+                    )
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        pressFeedbackType = PressFeedbackType.None,
+                    ) {
+                        SwitchPreference(
+                            title = if (strings.isIndonesian) "Jaga Layar Tetap Mulus" else "Keep Display Smooth",
+                            summary = if (strings.isIndonesian) {
+                                "Mengurangi patah-patah saat scroll dan bermain game"
+                            } else {
+                                "Reduces stutter during scrolling and gaming"
+                            },
+                            checked = features.frameSmoothness,
+                            enabled = !busy,
+                            onCheckedChange = { enabled ->
+                                onToggleFeature("enable_frame_smoothness", "Smooth Display", enabled)
+                            },
+                        )
+                        SwitchPreference(
+                            title = if (strings.isIndonesian) "Jaga Suhu Tetap Adem" else "Keep Device Cool",
+                            summary = if (strings.isIndonesian) {
+                                "Menahan panas berlebih secara halus sebelum HP terasa panas"
+                            } else {
+                                "Gently paces heat before the device gets uncomfortable"
+                            },
+                            checked = features.thermalPacing,
+                            enabled = !busy,
+                            onCheckedChange = { enabled ->
+                                onToggleFeature("enable_thermal_pacing", "Thermal Care", enabled)
+                            },
+                        )
+                        SwitchPreference(
+                            title = if (strings.isIndonesian) "Percepat Buka Aplikasi" else "Faster App Launches",
+                            summary = if (strings.isIndonesian) {
+                                "Menyiapkan aplikasi favoritmu agar terbuka lebih sigap"
+                            } else {
+                                "Prepares your favorite apps so they open faster"
+                            },
+                            checked = features.storageBurst,
+                            enabled = !busy,
+                            onCheckedChange = { enabled ->
+                                onToggleFeature("enable_storage_burst", "Fast Launch", enabled)
+                            },
+                        )
+                        SwitchPreference(
+                            title = if (strings.isIndonesian) "Boost Kamera" else "Camera Boost",
+                            summary = if (strings.isIndonesian) {
+                                "Membuka kamera dan mengambil foto lebih responsif"
+                            } else {
+                                "Makes camera launch and capture feel snappier"
+                            },
+                            checked = features.cameraBoost,
+                            enabled = !busy,
+                            onCheckedChange = { enabled ->
+                                onToggleFeature("enable_camera_boost", "Camera Boost", enabled)
+                            },
+                        )
+                        SwitchPreference(
+                            title = if (strings.isIndonesian) "Jaga Kesehatan Baterai" else "Battery Care",
+                            summary = if (strings.isIndonesian) {
+                                "Menjaga suhu saat mengisi daya agar baterai lebih awet"
+                            } else {
+                                "Protects battery temperature during charging"
+                            },
+                            checked = features.batteryStepCharging,
+                            enabled = !busy,
+                            onCheckedChange = { enabled ->
+                                onToggleFeature("enable_battery_step_charging", "Battery Care", enabled)
+                            },
+                        )
+                    }
+                }
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(15.dp),
+                        pressFeedbackType = PressFeedbackType.None,
+                    ) {
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Butuh kontrol CPU, Thermal Zone, atau Bypass Charging?"
+                            } else {
+                                "Need CPU clusters, Thermal Zones, or Bypass Charging?"
+                            },
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Buka CoreFlow Studio untuk penjelasan tiap fitur, atau aktifkan Mode Pro."
+                            } else {
+                                "Open CoreFlow Studio to learn what each feature does, or switch to Pro Mode."
+                            },
+                            fontSize = 11.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            TextButton(
+                                text = if (strings.isIndonesian) "Buka Studio" else "Open Studio",
+                                onClick = onOpenStudio,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                text = if (strings.isIndonesian) "Mode Pro" else "Pro Mode",
+                                onClick = { onToggleProMode(true) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            } else {
             // 0. Autonomous Co-Pilot Dynamic Subsystem Knobs
             item { SmallTitle(text = strings.sectionCopilot) }
             item {
@@ -732,6 +859,8 @@ fun ControlHubTab(
                     )
                 }
             }
+        }
+
         }
 
         item { Spacer(Modifier.height(12.dp)) }

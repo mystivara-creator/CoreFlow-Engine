@@ -112,6 +112,8 @@ fun CoreFlowApp(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var activeDialoguePrompt by remember { mutableStateOf<String?>(null) }
     var showAboutScreen by rememberSaveable { mutableStateOf(false) }
+    var showStudioScreen by rememberSaveable { mutableStateOf(false) }
+    var proMode by remember { mutableStateOf(AppPreferences.isProMode(context)) }
     var pollIntervalIndex by remember { mutableIntStateOf(AppPreferences.getPollIntervalIndex(context)) }
     var languageIndex by remember { mutableIntStateOf(AppPreferences.getLanguageIndex(context)) }
     var floatingNavBar by remember { mutableStateOf(AppPreferences.getFloatingNavBar(context)) }
@@ -375,10 +377,15 @@ fun CoreFlowApp(
                 },
             )
         } else {
+            val activeRoute = when {
+                showAboutScreen -> 1
+                showStudioScreen -> 2
+                else -> 0
+            }
             AnimatedContent(
-                targetState = showAboutScreen,
+                targetState = activeRoute,
                 transitionSpec = {
-                    if (targetState) {
+                    if (targetState > initialState) {
                         (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
                             (slideOutHorizontally(tween(240)) { -it / 6 } + fadeOut(tween(180)))
                     } else {
@@ -387,12 +394,26 @@ fun CoreFlowApp(
                     }
                 },
                 label = "CoreFlowRouteTransition",
-            ) { isAbout ->
-        if (isAbout) {
+            ) { route ->
+        if (route == 1) {
             AboutScreen(
                 strings = strings,
                 daemonVersion = status?.version,
                 onBack = { showAboutScreen = false },
+            )
+            return@AnimatedContent
+        }
+        if (route == 2) {
+            CoreFlowStudioScreen(
+                isIndonesian = strings.isIndonesian,
+                proMode = proMode,
+                status = status,
+                graphicsStackState = graphicsStackState,
+                onToggleProMode = { enabled ->
+                    proMode = enabled
+                    AppPreferences.setProMode(context, enabled)
+                },
+                onBack = { showStudioScreen = false },
             )
             return@AnimatedContent
         }
@@ -554,6 +575,21 @@ fun CoreFlowApp(
                         },
                         updateReport = updateReport,
                         onOpenUpdateCenter = { selectedTab = 4 },
+                        proMode = proMode,
+                        onOpenStudio = { showStudioScreen = true },
+                        onToggleProMode = { enabled ->
+                            proMode = enabled
+                            AppPreferences.setProMode(context, enabled)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (enabled) {
+                                        if (strings.isIndonesian) "Mode Pro aktif" else "Pro Mode enabled"
+                                    } else {
+                                        if (strings.isIndonesian) "Mode Sederhana aktif" else "Simple Mode enabled"
+                                    },
+                                )
+                            }
+                        },
                     )
 
                     1 -> ControlHubTab(
@@ -594,6 +630,12 @@ fun CoreFlowApp(
                         },
                         onMessage = { msg ->
                             scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                        proMode = proMode,
+                        onOpenStudio = { showStudioScreen = true },
+                        onToggleProMode = { enabled ->
+                            proMode = enabled
+                            AppPreferences.setProMode(context, enabled)
                         },
                     )
 
@@ -811,6 +853,21 @@ fun CoreFlowApp(
                                 busyAction = false
                             }
                         },
+                        proMode = proMode,
+                        onToggleProMode = { enabled ->
+                            proMode = enabled
+                            AppPreferences.setProMode(context, enabled)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (enabled) {
+                                        if (strings.isIndonesian) "Mode Pro aktif" else "Pro Mode enabled"
+                                    } else {
+                                        if (strings.isIndonesian) "Mode Sederhana aktif" else "Simple Mode enabled"
+                                    },
+                                )
+                            }
+                        },
+                        onOpenStudio = { showStudioScreen = true },
                         onRunSelfAudit = {
                             scope.launch {
                                 auditBusy = true

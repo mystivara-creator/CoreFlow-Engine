@@ -788,3 +788,375 @@ fun CoreFlowUpdatePopupDialog(
         }
     }
 }
+
+private data class StudioTopic(
+    val id: String,
+    val badge: String,
+    val title: String,
+    val shortSummary: String,
+    val analogy: String,
+    val whatItDoes: String,
+    val liveStatus: String,
+    val accent: Color,
+)
+
+/**
+ * CoreFlow Studio: Plain-language interactive guide & live glossary inside the Companion App.
+ * Translates every kernel/physics/graphics concept into everyday analogies backed by real
+ * live telemetry from the user's own device.
+ */
+@Composable
+fun CoreFlowStudioScreen(
+    isIndonesian: Boolean,
+    proMode: Boolean,
+    status: io.coreflow.CoreFlowManager.DaemonStatus?,
+    graphicsStackState: io.coreflow.GraphicsApiController.GraphicsStackState?,
+    onToggleProMode: (Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    var expandedId by remember { mutableStateOf<String?>("auto") }
+    val scroll = rememberScrollState()
+
+    val tempText = status?.socTempCelsius?.takeIf { it > 0f }
+        ?.let { String.format(java.util.Locale.US, "%.1f°C", it) } ?: "--"
+    val battPowerW = status?.batteryPower?.powerMw?.takeIf { it > 0f }
+        ?.let { String.format(java.util.Locale.US, "%.2f W", it / 1000f) } ?: "--"
+    val hzText = "${status?.hardware?.refreshHz ?: 60} Hz"
+    val dnaCount = status?.hyperFluid?.appDnaLearned ?: 0
+    val gpuText = graphicsStackState?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }
+        ?: status?.graphics?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }
+        ?: "System GPU"
+    val vkText = graphicsStackState?.vulkanVersion?.takeIf { it.isNotBlank() }
+        ?: if (status?.graphics?.vulkanAvailable == true) "Vulkan Ready" else "Auto"
+    val angleText = if (graphicsStackState?.angleAvailable == true || status?.graphics?.angleAvailable == true) {
+        if (isIndonesian) "ANGLE Siap" else "ANGLE Ready"
+    } else {
+        if (isIndonesian) "ANGLE Tidak Tersedia" else "No ANGLE"
+    }
+    val baselineNodes = status?.baselineNodesSnapshotted ?: 0
+
+    val topics = remember(isIndonesian, tempText, battPowerW, hzText, dnaCount, gpuText, vkText, angleText, baselineNodes) {
+        if (isIndonesian) {
+            listOf(
+                StudioTopic(
+                    id = "auto",
+                    badge = "01",
+                    title = "Otak Otonom (Zero-Profile)",
+                    shortSummary = "Tidak perlu repot ganti mode Gaming / Hemat Daya secara manual.",
+                    analogy = "Seperti transmisi otomatis mobil modern: CoreFlow membaca apakah kamu sedang membaca santai, scrolling cepat, atau main game 3D lalu menyesuaikan tenaga mesin sendiri dalam hitungan milidetik.",
+                    whatItDoes = "Saat layar diam dan dingin, daemon otomatis melambat untuk menghemat baterai. Begitu jarimu menyentuh layar, ia langsung bangun dalam < 5 ms.",
+                    liveStatus = "Di HP kamu sekarang: Mode ${status?.mode ?: "Siaga"} · $dnaCount aplikasi sudah dipelajari.",
+                    accent = Color(0xFF3482FF),
+                ),
+                StudioTopic(
+                    id = "thermal",
+                    badge = "02",
+                    title = "Penjaga Suhu & Baterai",
+                    shortSummary = "Mencegah HP panas & frame drop sebelum throttling terjadi.",
+                    analogy = "Seperti AC pintar yang menurunkan suhu sebelum ruangan terasa gerah, bukan menunggu kepanasan dulu baru bereaksi.",
+                    whatItDoes = "CoreFlow mempelajari karakter panas HP-mu (RC Thermal & Silicon EDP) agar performa tetap stabil dan nyaman digenggam tanpa menguras baterai.",
+                    liveStatus = "Di HP kamu sekarang: Suhu SoC $tempText · Daya $battPowerW.",
+                    accent = Color(0xFF10B981),
+                ),
+                StudioTopic(
+                    id = "smooth",
+                    badge = "03",
+                    title = "Kelancaran Layar & Game",
+                    shortSummary = "Scroll halus & FPS stabil tanpa boost palsu saat layar diam.",
+                    analogy = "Memberi jalur tol prioritas khusus untuk gambar layar saat kamu sedang scroll atau main game, lalu mengembalikan jalur normal begitu kamu berhenti.",
+                    whatItDoes = "Menggunakan fusi multi-sensor agar layar LTPO yang turun Hz saat diam tidak salah dianggap lag — hemat daya sekaligus responsif.",
+                    liveStatus = "Di HP kamu sekarang: Panel $hzText · Per-thread UClamp ${if (status?.uclampSupported == true) "Aktif" else "Standar"}.",
+                    accent = Color(0xFF8B5CF6),
+                ),
+                StudioTopic(
+                    id = "dna",
+                    badge = "04",
+                    title = "App DNA & Preloader Cerdas",
+                    shortSummary = "Belajar kebiasaan aplikasi favoritmu secara aman & bersih.",
+                    analogy = "Seperti barista yang hafal kopi favoritmu di pagi hari dan teh hangat di malam hari — aplikasi yang sering kamu buka disiapkan lebih cepat.",
+                    whatItDoes = "Hanya aplikasi yang benar-benar kamu pakai lama (>= 15 detik) yang masuk App DNA. Keyboard, popup singkat, dan utilitas sistem otomatis disaring.",
+                    liveStatus = "Di HP kamu sekarang: $dnaCount aplikasi utama tersimpan aman di App DNA.",
+                    accent = Color(0xFFEC4899),
+                ),
+                StudioTopic(
+                    id = "graphics",
+                    badge = "05",
+                    title = "API Grafis (Vulkan, SkiaVK, ANGLE)",
+                    shortSummary = "Memanfaatkan jalur grafis modern Vulkan tanpa risiko bootloop.",
+                    analogy = "ANGLE bekerja seperti penerjemah modern yang membuat game OpenGL lama berjalan di mesin Vulkan terbaru agar CPU lebih ringan.",
+                    whatItDoes = "Semua pengaturan grafis bersifat dinamis dan bisa di-reset 1 ketuk. Disarankan biarkan Global ANGLE OFF dan aktifkan selektif per-game di tab Aplikasi.",
+                    liveStatus = "Di HP kamu sekarang: $gpuText · $vkText · $angleText.",
+                    accent = Color(0xFF06B6D4),
+                ),
+                StudioTopic(
+                    id = "safety",
+                    badge = "06",
+                    title = "Keamanan OEM & Rollback 1-Ketuk",
+                    shortSummary = "Tidak pernah merusak partisi sistem dan selalu bisa kembali ke bawaan pabrik.",
+                    analogy = "Sebelum mengubah satu angka pun, CoreFlow mencatat nilai asli pabrik di buku catatan (CFJ4). Jika terjadi konflik dengan sistem OEM, CoreFlow langsung mengalah dengan sopan.",
+                    whatItDoes = "Menghapus modul atau menekan Reset/Rollback akan mengembalikan seluruh pengaturan ke kondisi bawaan pabrik dengan bersih.",
+                    liveStatus = "Di HP kamu sekarang: $baselineNodes node baseline dijaga · ${status?.oemYieldedNodes ?: 0} node yield ke OEM.",
+                    accent = Color(0xFFF59E0B),
+                ),
+            )
+        } else {
+            listOf(
+                StudioTopic(
+                    id = "auto",
+                    badge = "01",
+                    title = "Autonomous Brain (Zero-Profile)",
+                    shortSummary = "No manual Gaming / Battery profile switching needed.",
+                    analogy = "Like a modern automatic transmission: CoreFlow senses whether you are reading, scrolling, or playing a 3D game and adapts smoothly in milliseconds.",
+                    whatItDoes = "When the screen is calm and cool, the daemon slows down to save battery. The instant you touch the screen, it wakes up in < 5 ms.",
+                    liveStatus = "On your phone now: Mode ${status?.mode ?: "Idle"} · $dnaCount apps learned.",
+                    accent = Color(0xFF3482FF),
+                ),
+                StudioTopic(
+                    id = "thermal",
+                    badge = "02",
+                    title = "Thermal & Battery Guardian",
+                    shortSummary = "Prevents overheating & frame drops before throttling hits.",
+                    analogy = "Like a smart thermostat that cools the room gently before it gets hot, instead of slamming the brakes after overheating.",
+                    whatItDoes = "Learns your device's real heat & power curve (RC Thermal & Silicon EDP) to keep performance steady and comfortable.",
+                    liveStatus = "On your phone now: SoC $tempText · Power $battPowerW.",
+                    accent = Color(0xFF10B981),
+                ),
+                StudioTopic(
+                    id = "smooth",
+                    badge = "03",
+                    title = "Display & Game Fluidity",
+                    shortSummary = "Silky scrolling & steady FPS without false boosts when idle.",
+                    analogy = "Opens an express lane for rendering threads while you scroll or game, then closes it to save battery the moment the screen is still.",
+                    whatItDoes = "Uses multi-sensor jank fusion so LTPO refresh drops while reading are never mistaken for lag.",
+                    liveStatus = "On your phone now: $hzText display · Per-thread UClamp ${if (status?.uclampSupported == true) "Active" else "Standard"}.",
+                    accent = Color(0xFF8B5CF6),
+                ),
+                StudioTopic(
+                    id = "dna",
+                    badge = "04",
+                    title = "App DNA & Smart Preloader",
+                    shortSummary = "Learns your real daily app habits cleanly and safely.",
+                    analogy = "Like a barista who remembers your morning coffee and evening tea — your most-used apps open faster without cluttering memory.",
+                    whatItDoes = "Only real apps you actively use (>= 15s) enter App DNA. Keyboards, brief popups, and system utilities are filtered out automatically.",
+                    liveStatus = "On your phone now: $dnaCount primary apps saved in App DNA.",
+                    accent = Color(0xFFEC4899),
+                ),
+                StudioTopic(
+                    id = "graphics",
+                    badge = "05",
+                    title = "Graphics API (Vulkan, SkiaVK, ANGLE)",
+                    shortSummary = "Modern Vulkan rendering pipeline with zero bootloop risk.",
+                    analogy = "ANGLE acts like a modern translator that lets older OpenGL ES games run on top of Vulkan for lower CPU overhead.",
+                    whatItDoes = "All graphics controls are dynamic and 1-tap reversible. Best practice: keep Global ANGLE OFF and enable it selectively per-game in the Apps tab.",
+                    liveStatus = "On your phone now: $gpuText · $vkText · $angleText.",
+                    accent = Color(0xFF06B6D4),
+                ),
+                StudioTopic(
+                    id = "safety",
+                    badge = "06",
+                    title = "OEM Safety & 1-Tap Rollback",
+                    shortSummary = "Never modifies /system and always restores stock factory defaults.",
+                    analogy = "Before touching any setting, CoreFlow records the stock factory value in a journal (CFJ4). If your ROM wants control of a node, CoreFlow yields politely.",
+                    whatItDoes = "Tapping Reset/Rollback or uninstalling the module cleanly restores every single value back to stock.",
+                    liveStatus = "On your phone now: $baselineNodes baseline nodes protected · ${status?.oemYieldedNodes ?: 0} OEM-yielded.",
+                    accent = Color(0xFFF59E0B),
+                ),
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scroll)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Header Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CoreFlow Studio",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (isIndonesian) {
+                            "Panduan santai & status langsung dari HP kamu"
+                        } else {
+                            "Plain-language guide & live status from your phone"
+                        },
+                        fontSize = 12.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+                TextButton(
+                    text = if (isIndonesian) "Tutup" else "Close",
+                    onClick = onBack,
+                )
+            }
+
+            // Friendly Reassurance Banner
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(14.dp),
+                pressFeedbackType = PressFeedbackType.None,
+            ) {
+                Text(
+                    text = if (isIndonesian) {
+                        "Kamu tidak perlu memahami istilah kernel untuk menikmati CoreFlow."
+                    } else {
+                        "You don't need kernel expertise to enjoy CoreFlow."
+                    },
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (isIndonesian) {
+                        "Ketuk salah satu kartu di bawah untuk melihat penjelasan singkat dengan analogi sehari-hari dan kondisi nyatanya di perangkatmu."
+                    } else {
+                        "Tap any card below for an everyday analogy and live telemetry from your device."
+                    },
+                    fontSize = 12.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+
+            // 6 Interactive Expandable Studio Cards
+            topics.forEach { topic ->
+                val expanded = expandedId == topic.id
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(14.dp),
+                    pressFeedbackType = PressFeedbackType.Sink,
+                    onClick = { expandedId = if (expanded) null else topic.id },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(topic.accent.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = topic.badge,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = topic.accent,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = topic.title,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = topic.shortSummary,
+                                fontSize = 11.5.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Text(
+                            text = if (expanded) "−" else "+",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = topic.accent,
+                        )
+                    }
+
+                    if (expanded) {
+                        Spacer(Modifier.height(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(topic.accent.copy(alpha = 0.10f))
+                                .padding(10.dp),
+                        ) {
+                            Text(
+                                text = topic.analogy,
+                                fontSize = 12.sp,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = topic.whatItDoes,
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = topic.liveStatus,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = topic.accent,
+                        )
+                    }
+                }
+            }
+
+            // Simple / Pro Mode Switch Footer
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(14.dp),
+                pressFeedbackType = PressFeedbackType.None,
+            ) {
+                Text(
+                    text = if (proMode) {
+                        if (isIndonesian) "Saat ini: Mode Pro (Teknis)" else "Current: Pro Mode (Technical)"
+                    } else {
+                        if (isIndonesian) "Saat ini: Mode Sederhana (Direkomendasikan)" else "Current: Simple Mode (Recommended)"
+                    },
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (isIndonesian) {
+                        "Mode Sederhana menyembunyikan metrik kernel yang rumit. Nyalakan Mode Pro kapan saja jika ingin melihat grafik RC Thermal, EDP Knee, Graphics API Studio, dan alat audit."
+                    } else {
+                        "Simple Mode hides complex kernel jargon. Switch to Pro Mode anytime for RC Thermal, EDP Knee, Graphics API Studio, and audit tools."
+                    },
+                    fontSize = 11.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+                Spacer(Modifier.height(10.dp))
+                TextButton(
+                    text = if (proMode) {
+                        if (isIndonesian) "Ganti ke Mode Sederhana" else "Switch to Simple Mode"
+                    } else {
+                        if (isIndonesian) "Aktifkan Mode Pro (Teknis)" else "Enable Pro Mode (Technical)"
+                    },
+                    onClick = { onToggleProMode(!proMode) },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
