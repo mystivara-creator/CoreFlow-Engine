@@ -1235,16 +1235,18 @@ private fun HyperOsBoundaryBlurCurtain(
 
     val scrimBrush = remember(isTop, surfaceColor, advancedTextures, isFrostedGlass) {
         val peakAlpha = when {
-            !advancedTextures -> 0.96f
+            !advancedTextures -> 0.98f
+            isTop -> 0.95f
             isFrostedGlass -> 0.90f
             else -> 0.84f
         }
         val midAlpha = when {
-            !advancedTextures -> 0.84f
+            !advancedTextures -> 0.86f
+            isTop -> 0.74f
             isFrostedGlass -> 0.66f
             else -> 0.56f
         }
-        val tailAlpha = if (advancedTextures) 0.24f else 0.36f
+        val tailAlpha = if (advancedTextures) 0.26f else 0.36f
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to surfaceColor.copy(alpha = peakAlpha),
@@ -1354,12 +1356,12 @@ private fun HyperOsFloatingPillNavBar(
         label = "floatingGlassSlot",
     )
     val activeLensScale by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.06f else 1.0f,
+        targetValue = if (isScrubbing) 1.05f else 1.0f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
         label = "floatingGlassScale",
     )
 
-    val blurRadiusPx = with(density) { (if (isFrostedGlass) 28.dp else 12.dp).toPx() }
+    val blurRadiusPx = with(density) { (if (isFrostedGlass) 28.dp else 14.dp).toPx() }
 
     val glassTintBrush = when {
         !advancedTextures -> Brush.verticalGradient(
@@ -1371,22 +1373,21 @@ private fun HyperOsFloatingPillNavBar(
         )
         isFrostedGlass -> Brush.verticalGradient(
             if (dark) {
-                listOf(Color(0xFF1D2028).copy(alpha = 0.76f), Color(0xFF16181F).copy(alpha = 0.78f))
+                listOf(Color(0xFF1D2028).copy(alpha = 0.80f), Color(0xFF16181F).copy(alpha = 0.82f))
             } else {
-                listOf(Color(0xFFFAFBFD).copy(alpha = 0.76f), Color(0xFFF0F4FA).copy(alpha = 0.72f))
+                listOf(Color(0xFFFAFBFD).copy(alpha = 0.80f), Color(0xFFF2F5FA).copy(alpha = 0.78f))
             },
         )
         else -> Brush.verticalGradient(
             if (dark) {
                 listOf(
-                    Color(0xFF222836).copy(alpha = 0.46f),
-                    Color(0xFF151923).copy(alpha = 0.54f),
+                    Color(0xFF20242E).copy(alpha = 0.54f),
+                    Color(0xFF14171F).copy(alpha = 0.62f),
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.56f),
-                    Color(0xFFEAF3FF).copy(alpha = 0.34f),
-                    Color.White.copy(alpha = 0.48f),
+                    Color.White.copy(alpha = 0.62f),
+                    Color(0xFFF5F7FB).copy(alpha = 0.54f),
                 )
             },
         )
@@ -1397,57 +1398,56 @@ private fun HyperOsFloatingPillNavBar(
             listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f)),
         )
         isFrostedGlass -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.80f), Color.Black.copy(alpha = 0.07f)),
+            listOf(Color.White.copy(alpha = 0.86f), Color.Black.copy(alpha = 0.07f)),
         )
         dark -> Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.38f),
-                Color(0xFF60A5FA).copy(alpha = 0.14f),
-                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.30f),
+                Color.White.copy(alpha = 0.08f),
             ),
         )
         else -> Brush.verticalGradient(
             listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color(0xFF60A5FA).copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.70f),
+                Color.White.copy(alpha = 0.92f),
+                Color.Black.copy(alpha = 0.08f),
             ),
         )
     }
 
-    val activeBubbleBrush = when {
-        isFrostedGlass && dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.10f)),
-        )
-        isFrostedGlass -> Brush.verticalGradient(
-            listOf(primary.copy(alpha = 0.15f), primary.copy(alpha = 0.10f)),
-        )
-        dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
-        )
-        else -> Brush.verticalGradient(
+    val activeBubbleBase = when {
+        dark && isFrostedGlass -> Color.White.copy(alpha = 0.07f)
+        dark -> Color.White.copy(alpha = 0.10f)
+        isFrostedGlass -> Color.White.copy(alpha = 0.42f)
+        else -> Color.White.copy(alpha = 0.56f)
+    }
+
+    val activeBubbleTintBrush = Brush.verticalGradient(
+        colors = if (dark) {
             listOf(
-                Color.White.copy(alpha = 0.86f),
+                primary.copy(alpha = if (isFrostedGlass) 0.22f else 0.26f),
+                primary.copy(alpha = if (isFrostedGlass) 0.14f else 0.16f),
+            )
+        } else {
+            listOf(
+                primary.copy(alpha = if (isFrostedGlass) 0.16f else 0.18f),
+                primary.copy(alpha = if (isFrostedGlass) 0.11f else 0.12f),
+            )
+        },
+    )
+
+    val activeBubbleRim = Brush.verticalGradient(
+        colors = if (dark) {
+            listOf(
+                primary.copy(alpha = if (isFrostedGlass) 0.34f else 0.44f),
                 primary.copy(alpha = 0.12f),
-                Color.White.copy(alpha = 0.62f),
-            ),
-        )
-    }
-
-    val activeBubbleRim = when {
-        isFrostedGlass && dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.18f), Color.Transparent),
-        )
-        isFrostedGlass -> Brush.verticalGradient(
-            listOf(primary.copy(alpha = 0.24f), primary.copy(alpha = 0.08f)),
-        )
-        dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.42f), Color.White.copy(alpha = 0.08f)),
-        )
-        else -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.98f), primary.copy(alpha = 0.18f), Color.White.copy(alpha = 0.70f)),
-        )
-    }
+            )
+        } else {
+            listOf(
+                primary.copy(alpha = if (isFrostedGlass) 0.24f else 0.30f),
+                primary.copy(alpha = 0.10f),
+            )
+        },
+    )
 
     Box(
         modifier = Modifier
@@ -1494,7 +1494,7 @@ private fun HyperOsFloatingPillNavBar(
                 )
             }
 
-            // 2. Optical Glass Tint + Specular Caustic Sheen + Rim
+            // 2. Optical Glass Tint + Subtle Top Highlight + Rim
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -1503,9 +1503,9 @@ private fun HyperOsFloatingPillNavBar(
                         if (!isFrostedGlass && advancedTextures) {
                             Modifier.background(
                                 Brush.verticalGradient(
-                                    0.00f to Color.White.copy(alpha = if (dark) 0.14f else 0.45f),
-                                    0.38f to Color.Transparent,
-                                    1.00f to Color.White.copy(alpha = if (dark) 0.05f else 0.14f),
+                                    0.00f to Color.White.copy(alpha = if (dark) 0.10f else 0.24f),
+                                    0.42f to Color.Transparent,
+                                    1.00f to Color.Transparent,
                                 ),
                             )
                         } else {
@@ -1513,7 +1513,7 @@ private fun HyperOsFloatingPillNavBar(
                         },
                     )
                     .border(
-                        BorderStroke(if (isFrostedGlass) 0.85.dp else 1.15.dp, capsuleRimBrush),
+                        BorderStroke(if (isFrostedGlass) 0.85.dp else 1.05.dp, capsuleRimBrush),
                         pillShape,
                     ),
             )
@@ -1581,9 +1581,10 @@ private fun HyperOsFloatingPillNavBar(
                                 scaleY = activeLensScale
                             }
                             .clip(pillShape)
-                            .background(activeBubbleBrush)
+                            .background(activeBubbleBase)
+                            .background(activeBubbleTintBrush)
                             .border(
-                                BorderStroke(if (isFrostedGlass) 0.75.dp else 1.05.dp, activeBubbleRim),
+                                BorderStroke(0.85.dp, activeBubbleRim),
                                 pillShape,
                             ),
                     )
