@@ -398,80 +398,84 @@ html[data-theme="dark"] .cf-seg-btn.is-active {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
-/* Apple iOS 27 Liquid Glass Toggle Switch */
+/* Apple Liquid Glass Toggle Switch: solid green capsule track + taller protruding convex glass thumb */
 .cf-ios-switch {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 3.55rem;
-  height: 1.9rem;
-  padding: 2.5px;
+  width: 3.45rem;
+  height: 1.62rem;
+  padding: 0;
   border-radius: 9999px;
   border: none;
-  background-color: #e5e5ea;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.10);
+  background-color: #d1d1d6;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
   cursor: pointer;
   flex-shrink: 0;
+  overflow: visible;
   transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 html[data-theme="dark"] .cf-ios-switch {
-  background-color: #39393d;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  background-color: #3a3a3c;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.34);
 }
 
 .cf-ios-switch[aria-checked="true"] {
-  background-color: #34c759;
+  background-color: #16cf4a;
 }
 
 html[data-theme="dark"] .cf-ios-switch[aria-checked="true"] {
-  background-color: #30d158;
+  background-color: #2cd158;
 }
 
 .cf-ios-switch-thumb {
+  position: relative;
   display: block;
-  width: 2.05rem;
-  height: 1.55rem;
+  width: 2.38rem;
+  height: 1.94rem;
   border-radius: 9999px;
-  background: #ffffff;
+  background:
+    radial-gradient(88% 52% at 50% 16%, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.08) 54%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.38) 0%,
+      rgba(255, 255, 255, 0.06) 46%,
+      rgba(255, 255, 255, 0.03) 68%,
+      rgba(255, 255, 255, 0.34) 100%
+    );
+  backdrop-filter: blur(1.5px) saturate(1.55) contrast(1.06);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.55) contrast(1.06);
+  border: 1.4px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 2px 5px rgba(0, 0, 0, 0.20),
-    0 0 0 0.5px rgba(0, 0, 0, 0.05);
-  transform: translateX(0);
+    0 5px 12px -2px rgba(0, 0, 0, 0.24),
+    0 2px 4px rgba(0, 0, 0, 0.10),
+    inset 0 1.2px 1.2px rgba(255, 255, 255, 0.95),
+    inset 0 -1.4px 2px rgba(15, 23, 42, 0.14);
+  transform: translateX(-0.22rem);
   transition:
     transform 240ms cubic-bezier(0.32, 1.18, 0.54, 1),
-    background-color 160ms ease,
-    box-shadow 160ms ease,
-    width 160ms ease;
+    box-shadow 180ms ease,
+    border-color 180ms ease;
 }
 
 .cf-ios-switch[aria-checked="true"] .cf-ios-switch-thumb {
-  transform: translateX(1.18rem);
+  transform: translateX(1.30rem);
+  border-color: rgba(20, 198, 72, 0.92);
+  box-shadow:
+    0 6px 14px -2px rgba(16, 185, 72, 0.34),
+    0 2px 5px rgba(0, 0, 0, 0.12),
+    inset 0 1.4px 1.5px rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 2px rgba(22, 163, 74, 0.42),
+    0 0 0 0.6px rgba(255, 255, 255, 0.65);
 }
 
-/* Crystal Liquid Glass droplet morph on press */
 .cf-ios-switch:enabled:active .cf-ios-switch-thumb {
-  width: 2.25rem;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.58) 0%,
-    rgba(255, 255, 255, 0.14) 50%,
-    rgba(255, 255, 255, 0.46) 100%
-  );
-  box-shadow:
-    0 2px 8px rgba(0, 0, 0, 0.20),
-    inset 0 1px 1px rgba(255, 255, 255, 0.92),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.72),
-    0 0 0 1.4px rgba(255, 255, 255, 0.85);
+  transform: translateX(-0.22rem) scale(1.08, 1.09);
 }
 
 .cf-ios-switch[aria-checked="true"]:enabled:active .cf-ios-switch-thumb {
-  transform: translateX(0.98rem);
-  box-shadow:
-    0 2px 8px rgba(22, 163, 74, 0.34),
-    inset 0 1px 1px rgba(255, 255, 255, 0.95),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.75),
-    0 0 0 1.5px rgba(22, 163, 74, 0.92);
+  transform: translateX(1.30rem) scale(1.08, 1.09);
 }
 
 .cf-metric-tile {
@@ -546,7 +550,7 @@ html[data-theme="dark"] .md3-hero-container {
 }
 
 /* ============================================================================
-   Apple iOS 27 Liquid Glass Floating Capsule Dock (Clear / Tinted) & Edge Blur
+   iOS Floating Glass Dock (Frosted Glass Blur + 3D Liquid Glass Droplet Tab)
    ============================================================================ */
 
 .cf-bottom-blur-curtain {
@@ -577,57 +581,60 @@ html[data-theme="dark"] .md3-hero-container {
   z-index: 40;
   display: flex;
   justify-content: center;
-  padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  padding: 0.5rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
   pointer-events: none;
 }
 
-/* Default / Clear Liquid Glass: ultra-clear crystal revealing vivid content beneath */
+/* Frosted Floating Pill Dock: blurred glass + thin glossy rim + soft floating shadow */
 .cf-floating-dock {
   pointer-events: auto;
   width: 100%;
   max-width: 28rem;
   display: grid;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
   padding: 0.34rem;
   border-radius: 9999px;
-  border: 1px solid rgba(255, 255, 255, 0.86);
+  overflow: visible;
+  border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow:
-    0 12px 32px -12px rgba(15, 23, 42, 0.22),
-    inset 0 1px 0.8px rgba(255, 255, 255, 0.92),
+    0 16px 36px -12px rgba(15, 23, 42, 0.24),
+    0 4px 12px -4px rgba(15, 23, 42, 0.10),
+    inset 0 1.2px 0.8px rgba(255, 255, 255, 0.94),
     inset 0 -1px 1px rgba(15, 23, 42, 0.06);
   background: linear-gradient(
     180deg,
-    rgba(255, 255, 255, 0.34) 0%,
-    rgba(246, 249, 255, 0.22) 100%
+    rgba(255, 255, 255, 0.56) 0%,
+    rgba(244, 247, 252, 0.44) 100%
   );
-  backdrop-filter: blur(10px) saturate(2.15) contrast(1.06);
-  -webkit-backdrop-filter: blur(10px) saturate(2.15) contrast(1.06);
+  backdrop-filter: blur(20px) saturate(1.95) contrast(1.04);
+  -webkit-backdrop-filter: blur(20px) saturate(1.95) contrast(1.04);
 }
 
 /* Tinted Liquid Glass: elevated opacity & satin contrast */
 .cf-floating-dock[data-glass="tinted"],
 .cf-floating-dock[data-glass="frosted"] {
-  border-color: rgba(255, 255, 255, 0.76);
+  border-color: rgba(255, 255, 255, 0.80);
   background: linear-gradient(
     180deg,
-    rgba(252, 253, 255, 0.78) 0%,
-    rgba(242, 245, 250, 0.72) 100%
+    rgba(252, 253, 255, 0.80) 0%,
+    rgba(242, 245, 250, 0.74) 100%
   );
-  backdrop-filter: blur(30px) saturate(1.40);
-  -webkit-backdrop-filter: blur(30px) saturate(1.40);
+  backdrop-filter: blur(32px) saturate(1.40);
+  -webkit-backdrop-filter: blur(32px) saturate(1.40);
 }
 
 html[data-theme="dark"] .cf-floating-dock {
   border: 1px solid rgba(255, 255, 255, 0.22);
   box-shadow:
-    0 16px 36px -12px rgba(0, 0, 0, 0.64),
-    inset 0 1px 0.8px rgba(255, 255, 255, 0.32),
-    inset 0 -1px 1px rgba(0, 0, 0, 0.26);
+    0 18px 40px -12px rgba(0, 0, 0, 0.68),
+    0 4px 12px -4px rgba(0, 0, 0, 0.42),
+    inset 0 1.2px 0.8px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.30);
   background: linear-gradient(
     180deg,
-    rgba(30, 36, 48, 0.32) 0%,
-    rgba(16, 20, 28, 0.42) 100%
+    rgba(30, 35, 46, 0.52) 0%,
+    rgba(16, 20, 28, 0.62) 100%
   );
 }
 
@@ -636,12 +643,12 @@ html[data-theme="dark"] .cf-floating-dock[data-glass="frosted"] {
   border-color: rgba(255, 255, 255, 0.16);
   background: linear-gradient(
     180deg,
-    rgba(26, 30, 39, 0.78) 0%,
-    rgba(18, 21, 28, 0.82) 100%
+    rgba(26, 30, 39, 0.80) 0%,
+    rgba(18, 21, 28, 0.84) 100%
   );
 }
 
-/* Neutral translucent gray active indicator + monochrome ink (zero blue accent) */
+/* Dock tab items + enlarged 3D Liquid Glass Droplet active tab indicator */
 .cf-dock-tab {
   position: relative;
   display: flex;
@@ -649,7 +656,7 @@ html[data-theme="dark"] .cf-floating-dock[data-glass="frosted"] {
   align-items: center;
   justify-content: center;
   gap: 0.15rem;
-  min-height: 3.1rem;
+  min-height: 3.15rem;
   border-radius: 9999px;
   border: 1px solid transparent;
   background: transparent;
@@ -657,6 +664,11 @@ html[data-theme="dark"] .cf-floating-dock[data-glass="frosted"] {
   font-size: 0.64rem;
   font-weight: 500;
   letter-spacing: 0.01em;
+  transition:
+    transform 240ms cubic-bezier(0.32, 1.18, 0.54, 1),
+    background 200ms ease,
+    box-shadow 200ms ease,
+    color 160ms ease;
 }
 
 html[data-theme="dark"] .cf-dock-tab {
@@ -664,16 +676,42 @@ html[data-theme="dark"] .cf-dock-tab {
 }
 
 .cf-dock-tab.is-active {
-  background: rgba(15, 23, 42, 0.08);
-  border-color: rgba(255, 255, 255, 0.62);
-  color: #0e1015;
+  z-index: 2;
+  transform: scale(1.06, 1.13);
+  background:
+    radial-gradient(85% 48% at 50% 14%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.18) 58%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.68) 0%,
+      rgba(236, 240, 246, 0.34) 55%,
+      rgba(255, 255, 255, 0.58) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 10px 22px -6px rgba(15, 23, 42, 0.24),
+    0 2px 6px -1px rgba(15, 23, 42, 0.12),
+    inset 0 1.5px 1.2px rgba(255, 255, 255, 1),
+    inset 0 -1.5px 2px rgba(15, 23, 42, 0.10);
+  color: #0b0d12;
   font-weight: 600;
 }
 
 html[data-theme="dark"] .cf-dock-tab.is-active {
-  background: rgba(255, 255, 255, 0.15);
-  border-color: rgba(255, 255, 255, 0.24);
-  color: #f8fafc;
+  background:
+    radial-gradient(85% 48% at 50% 14%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.08) 58%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(160, 174, 196, 0.10) 55%,
+      rgba(255, 255, 255, 0.18) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.44);
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.68),
+    0 3px 8px -2px rgba(0, 0, 0, 0.44),
+    inset 0 1.4px 1.2px rgba(255, 255, 255, 0.54),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.36);
+  color: #ffffff;
 }
 
 .cf-soft-horizon {

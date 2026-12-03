@@ -305,7 +305,7 @@ fun rememberAppStrings(languageIndex: Int): AppStrings {
                 updateError = "Gagal Memeriksa Pembaruan",
                 updateDownloadApk = "Unduh APK",
                 updateDownloadModule = "Unduh Modul ZIP",
-                updateOpenReleases = "Buka Halaman Rilis",
+                updateOpenReleases = "Halaman Rilis",
                 updateModuleLabel = "Modul CFAE Engine",
                 updateAppLabel = "Companion App",
                 updateSkewWarning = "Versi Modul & Aplikasi berbeda — samakan keduanya agar protokol telemetri tetap sinkron.",

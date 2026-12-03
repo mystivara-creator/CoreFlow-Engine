@@ -1229,27 +1229,47 @@ private fun XiaomiHyperOsGlassStyleCard(
                         .border(if (isTinted) 0.9.dp else 1.25.dp, rimBrush, pillShape),
                 )
 
-                // 3 crisp icons inside the floating Liquid Glass capsule (zero blue accent)
-                val iconTint = if (dark) Color.White else Color(0xFF11141B)
+                // 3 crisp icons inside the floating Liquid Glass capsule with 3D specular droplet around active icon
+                val iconTint = if (dark) Color.White else Color(0xFF0A0C12)
                 val mutedTint = if (dark) Color.White.copy(alpha = 0.72f) else Color(0xFF11141B).copy(alpha = 0.68f)
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 62.dp, height = 40.dp)
+                            .size(width = 68.dp, height = 46.dp)
                             .clip(pillShape)
                             .background(
-                                if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.36f),
+                                Brush.verticalGradient(
+                                    colors = if (dark) {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.30f),
+                                            Color.White.copy(alpha = 0.10f),
+                                            Color.White.copy(alpha = 0.22f),
+                                        )
+                                    } else {
+                                        listOf(
+                                            Color.White.copy(alpha = 0.84f),
+                                            Color.White.copy(alpha = 0.32f),
+                                            Color.White.copy(alpha = 0.68f),
+                                        )
+                                    },
+                                ),
                             )
                             .border(
-                                0.7.dp,
-                                Color.White.copy(alpha = if (dark) 0.22f else 0.65f),
-                                pillShape,
+                                width = 1.25.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (dark) 0.62f else 0.98f),
+                                        Color.White.copy(alpha = if (dark) 0.16f else 0.38f),
+                                        Color.White.copy(alpha = if (dark) 0.36f else 0.78f),
+                                    ),
+                                ),
+                                shape = pillShape,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1257,7 +1277,7 @@ private fun XiaomiHyperOsGlassStyleCard(
                             imageVector = MiuixIcons.Home,
                             contentDescription = null,
                             tint = iconTint,
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     Icon(
