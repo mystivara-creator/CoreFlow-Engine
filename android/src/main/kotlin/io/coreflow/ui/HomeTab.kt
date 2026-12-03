@@ -214,7 +214,7 @@ fun HomeTab(
             }
 
             if (!proMode) {
-                // Simple Mode (Default): HyperOS 4 Glass + Living Core Orb + 2x2 Bento Ringkas
+                // Lite Mode (Default): Authentic HyperOS 4 Soft-Glass Live Engine & Protection Overview
                 item {
                     val haptic = LocalHapticFeedback.current
                     val isRunning = status?.isRunning == true
@@ -222,248 +222,355 @@ fun HomeTab(
                     val isThermalGuard = status?.thermalGuardActive == true
                     val isGaming = isRunning && !isPaused && status?.mode.equals("GAMING", ignoreCase = true)
 
-                    val orbPrimary = when {
+                    val accentPrimary = when {
                         !isRunning -> Color(0xFFEF4444)
                         isPaused -> Color(0xFFF59E0B)
                         isThermalGuard -> Color(0xFFF97316)
-                        isGaming -> Color(0xFF6366F1)
-                        else -> Color(0xFF10B981)
+                        isGaming -> Color(0xFF5B7FFF)
+                        else -> Color(0xFF22C55E)
                     }
-                    val orbSecondary = when {
-                        !isRunning -> Color(0xFFF97316)
+                    val accentSecondary = when {
+                        !isRunning -> Color(0xFFDC2626)
                         isPaused -> Color(0xFFFBBF24)
                         isThermalGuard -> Color(0xFFF59E0B)
-                        isGaming -> Color(0xFFA855F7)
-                        else -> Color(0xFF06B6D4)
+                        isGaming -> Color(0xFF38BDF8)
+                        else -> Color(0xFF38BDF8)
                     }
-                    val orbSpeed = when {
-                        !isRunning -> 0.35f
-                        isPaused -> 0.45f
-                        isGaming -> 1.15f
-                        isThermalGuard -> 0.85f
-                        else -> 0.72f
-                    }
-                    val heroSurfaceTint = if (dark) {
-                        orbPrimary.copy(alpha = 0.08f)
-                    } else {
-                        orbPrimary.copy(alpha = 0.05f)
-                    }
-                    val heroBorderColor = orbPrimary.copy(alpha = if (dark) 0.28f else 0.20f)
 
-                    val simpleTitle = when {
-                        status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
-                        !isRunning -> if (strings.isIndonesian) "CoreFlow Berhenti" else "CoreFlow Stopped"
-                        isPaused -> if (strings.isIndonesian) "Dijeda · Mode Bawaan" else "Paused · Stock Mode"
-                        isThermalGuard -> if (strings.isIndonesian) "Menjaga Suhu Tetap Adem" else "Protecting Temperature"
-                        isGaming -> if (strings.isIndonesian) "Mode Gaming Aktif" else "Gaming Mode Active"
-                        else -> if (strings.isIndonesian) "Optimal · Adem & Mulus" else "Optimal · Cool & Smooth"
+                    val statusBadge = when {
+                        status == null -> if (strings.isIndonesian) "Menghubungkan" else "Connecting"
+                        !isRunning -> if (strings.isIndonesian) "Nonaktif" else "Stopped"
+                        isPaused -> if (strings.isIndonesian) "Dijeda" else "Paused"
+                        isThermalGuard -> if (strings.isIndonesian) "Penjaga Suhu" else "Thermal Guard"
+                        isGaming -> if (strings.isIndonesian) "Mode Gaming" else "Gaming Mode"
+                        else -> if (strings.isIndonesian) "Aktif · Optimal" else "Active · Optimal"
                     }
-                    val simpleSub = when {
+                    val regimeBadge = when {
+                        !isRunning -> if (strings.isIndonesian) "Engine Mati" else "Engine Off"
+                        isPaused -> if (strings.isIndonesian) "Mode Pabrik" else "Stock Mode"
+                        else -> if (strings.isIndonesian) "Otonom" else "Autonomous"
+                    }
+
+                    val heroTitle = when {
+                        status == null -> if (strings.isIndonesian) "Menyiapkan CoreFlow..." else "Connecting to CoreFlow..."
+                        !isRunning -> if (strings.isIndonesian) "CoreFlow Sedang Berhenti" else "CoreFlow Engine Stopped"
+                        isPaused -> if (strings.isIndonesian) "Berjalan di Mode Pabrik" else "Running in Stock Mode"
+                        isThermalGuard -> if (strings.isIndonesian) "Menjaga Suhu Tetap Nyaman" else "Keeping Temperature Safe"
+                        isGaming -> if (strings.isIndonesian) "Performa Gaming Stabil" else "Steady Gaming Performance"
+                        else -> if (strings.isIndonesian) "Adem & Mulus Otomatis" else "Cool & Smooth Automatically"
+                    }
+                    val heroSubtitle = when {
                         !isRunning -> if (strings.isIndonesian) {
-                            "CoreFlow sedang nonaktif. Ketuk bola untuk menyalakan kembali."
+                            "Aktifkan kembali agar CoreFlow menjaga suhu, kelancaran, dan baterai secara otomatis."
                         } else {
-                            "CoreFlow is inactive. Tap the orb to start it again."
+                            "Start CoreFlow to automatically balance temperature, smoothness, and battery."
                         }
                         isPaused -> if (strings.isIndonesian) {
-                            "Perangkat berjalan dalam mode standar pabrik. Ketuk bola untuk melanjutkan."
+                            "Semua pengaturan dikembalikan ke standar pabrik sementara waktu."
                         } else {
-                            "Running in stock factory mode. Tap the orb to resume."
+                            "All kernel tuning is temporarily paused in stock factory mode."
                         }
                         isThermalGuard -> if (strings.isIndonesian) {
-                            "CoreFlow menurunkan beban panas secara halus agar HP tetap nyaman."
+                            "Beban panas diturunkan secara halus agar HP tetap nyaman digenggam tanpa patah-patah."
                         } else {
-                            "CoreFlow gently eases thermal load to keep your phone comfortable."
+                            "Gently easing thermal load so your phone stays comfortable without stutter."
                         }
                         isGaming -> if (strings.isIndonesian) {
-                            "Fokus stabilitas frame dan sentuhan responsif tanpa bikin cepat panas."
+                            "Memprioritaskan kestabilan frame dan respons sentuhan sambil menjaga panas tetap terkendali."
                         } else {
-                            "Focused on steady frame pacing and crisp touch without overheating."
+                            "Prioritizing steady frame pacing and crisp touch while keeping thermals in check."
                         }
                         else -> if (strings.isIndonesian) {
-                            "Bekerja otomatis di latar belakang — kamu tidak perlu mengatur apa pun."
+                            "CoreFlow menyesuaikan performa secara diam-diam di latar belakang — tanpa perlu diatur manual."
                         } else {
-                            "Working automatically in the background — no manual tuning needed."
+                            "CoreFlow silently balances performance in the background — no manual setup needed."
                         }
-                    }
-                    val tapHint = when {
-                        !isRunning -> if (strings.isIndonesian) "Ketuk bola untuk mengaktifkan →" else "Tap orb to activate →"
-                        isPaused -> if (strings.isIndonesian) "Ketuk bola untuk melanjutkan →" else "Tap orb to resume →"
-                        else -> if (strings.isIndonesian) "Ketuk bola untuk CoreFlow Studio →" else "Tap orb for CoreFlow Studio →"
                     }
 
-                    val onOrbTap: () -> Unit = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        when {
-                            !isRunning && !busy -> onStartDaemon()
-                            isPaused && !busy -> onTogglePause(false)
-                            else -> onOpenStudio()
-                        }
+                    val socC = status?.socTempCelsius?.takeIf { it > 0f }
+                    val tempValue = if (socC != null) String.format(Locale.US, "%.0f°C", socC) else "--"
+                    val tempProgress = ((socC ?: 34f) - 25f).div(30f).coerceIn(0.08f, 1f)
+                    val tempColor = when {
+                        socC == null || socC < 41f -> Color(0xFF22C55E)
+                        socC < 46f -> Color(0xFFF59E0B)
+                        else -> Color(0xFFEF4444)
                     }
+
+                    val refreshHz = status?.hardware?.refreshHz ?: 60
+                    val hzValue = "$refreshHz Hz"
+                    val hzProgress = (refreshHz.toFloat() / 120f).coerceIn(0.25f, 1f)
+                    val hzColor = Color(0xFF3482FF)
+
+                    val pwrW = status?.batteryPower?.powerMw?.takeIf { it > 0f }?.div(1000f)
+                    val powerValue = if (pwrW != null) String.format(Locale.US, "%.1f W", pwrW) else "--"
+                    val powerProgress = ((pwrW ?: 1.5f) / 6.0f).coerceIn(0.10f, 1f)
+                    val powerColor = Color(0xFF38BDF8)
+
+                    val cardShape = RoundedCornerShape(22.dp)
+                    val glassRim = if (dark) {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                Color.White.copy(alpha = 0.04f),
+                            ),
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.90f),
+                                Color.Black.copy(alpha = 0.06f),
+                            ),
+                        )
+                    }
+                    val cardBase = if (dark) Color(0xFF181A1F) else Color(0xFFFFFFFF)
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .border(1.dp, heroBorderColor, RoundedCornerShape(22.dp)),
+                            .clip(cardShape)
+                            .border(0.9.dp, glassRim, cardShape),
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            heroSurfaceTint,
-                                            Color.Transparent,
-                                        ),
-                                    ),
+                                .coreFlowSoftHorizonBackdrop(
+                                    baseColor = cardBase,
+                                    accentA = accentPrimary,
+                                    accentB = accentSecondary,
+                                    isActive = isRunning && !isPaused,
+                                    dark = dark,
                                 )
-                                .padding(horizontal = 20.dp, vertical = 22.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
                         ) {
-                            CoreFlowLivingOrb(
-                                primaryColor = orbPrimary,
-                                secondaryColor = orbSecondary,
-                                speedMultiplier = orbSpeed,
-                                isActive = isRunning && !isPaused,
-                                dark = dark,
-                                onClick = onOrbTap,
-                            )
+                            // Top status pill + autonomous regime tag
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(accentPrimary.copy(alpha = if (dark) 0.16f else 0.11f))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(accentPrimary),
+                                    )
+                                    Text(
+                                        text = statusBadge,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentPrimary,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Text(
+                                    text = regimeBadge,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                )
+                            }
+
                             Spacer(Modifier.height(14.dp))
+
+                            // Clear, expressive human headline
                             Text(
-                                text = simpleTitle,
-                                fontSize = 19.sp,
+                                text = heroTitle,
+                                fontSize = 21.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MiuixTheme.colorScheme.onSurface,
-                                textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(5.dp))
                             Text(
-                                text = simpleSub,
+                                text = heroSubtitle,
                                 fontSize = 12.5.sp,
-                                lineHeight = 17.sp,
+                                lineHeight = 17.5.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                textAlign = TextAlign.Center,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(12.dp))
-                            Box(
+
+                            Spacer(Modifier.height(16.dp))
+
+                            // Integrated Neutral Soft-Glass 3-Column Vitals Bar with Precision Gauges
+                            Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(orbPrimary.copy(alpha = if (dark) 0.16f else 0.11f))
-                                    .border(0.75.dp, orbPrimary.copy(alpha = 0.28f), RoundedCornerShape(999.dp))
-                                    .clickable(onClick = onOrbTap)
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (dark) Color.Black.copy(alpha = 0.28f) else Color(0xFFF3F6FA),
+                                    )
+                                    .border(
+                                        0.6.dp,
+                                        if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
+                                        RoundedCornerShape(16.dp),
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Text(
-                                    text = tapHint,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = orbPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                LiteVitalGaugeColumn(
+                                    label = if (strings.isIndonesian) "Suhu" else "Temp",
+                                    value = tempValue,
+                                    progress = tempProgress,
+                                    accent = tempColor,
+                                    dark = dark,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                LiteVitalGaugeColumn(
+                                    label = if (strings.isIndonesian) "Layar" else "Display",
+                                    value = hzValue,
+                                    progress = hzProgress,
+                                    accent = hzColor,
+                                    dark = dark,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                LiteVitalGaugeColumn(
+                                    label = if (strings.isIndonesian) "Daya" else "Power",
+                                    value = powerValue,
+                                    progress = powerProgress,
+                                    accent = powerColor,
+                                    dark = dark,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+
+                            Spacer(Modifier.height(14.dp))
+
+                            // Action Strip: Instant Engine Control + CoreFlow Studio Guide
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                TextButton(
+                                    text = when {
+                                        !isRunning -> if (strings.isIndonesian) "Aktifkan" else "Start"
+                                        isPaused -> if (strings.isIndonesian) "Lanjutkan" else "Resume"
+                                        else -> if (strings.isIndonesian) "Jeda" else "Pause"
+                                    },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        when {
+                                            !isRunning -> onStartDaemon()
+                                            isPaused -> onTogglePause(false)
+                                            else -> onTogglePause(true)
+                                        }
+                                    },
+                                    enabled = !busy,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    text = if (strings.isIndonesian) "CoreFlow Studio" else "CoreFlow Studio",
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenStudio()
+                                    },
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    modifier = Modifier.weight(1.2f),
                                 )
                             }
                         }
                     }
                 }
 
-                // 2x2 Bento Ringkas: Suhu, Kelancaran, Daya, CoreFlow Studio
+                // Live Autonomous Protections Card ("Apa yang CoreFlow Lakukan Sekarang")
                 item {
+                    val isRunning = status?.isRunning == true
+                    val isPaused = status?.inspectionMode == true
+                    val isActive = isRunning && !isPaused
                     val socC = status?.socTempCelsius?.takeIf { it > 0f }
-                    val tempValue = if (socC != null) String.format(Locale.US, "%.0f°C", socC) else "--"
-                    val tempStatus = when {
-                        socC == null -> if (strings.isIndonesian) "Memantau" else "Reading"
-                        socC < 41f -> if (strings.isIndonesian) "Adem" else "Cool"
-                        socC < 46f -> if (strings.isIndonesian) "Hangat" else "Warm"
-                        else -> if (strings.isIndonesian) "Panas" else "Hot"
-                    }
-                    val tempAccent = when {
-                        socC == null || socC < 41f -> Color(0xFF10B981)
-                        socC < 46f -> Color(0xFFF59E0B)
-                        else -> Color(0xFFEF4444)
-                    }
-
                     val refreshHz = status?.hardware?.refreshHz ?: 60
-                    val smoothValue = "$refreshHz Hz"
-                    val isGamingNow = status?.mode.equals("GAMING", ignoreCase = true)
-                    val smoothStatus = when {
-                        isGamingNow -> if (strings.isIndonesian) "Mode Gaming" else "Gaming Mode"
-                        refreshHz >= 90 -> if (strings.isIndonesian) "Sangat Mulus" else "Ultra Smooth"
-                        else -> if (strings.isIndonesian) "Mulus" else "Smooth"
-                    }
-                    val smoothAccent = if (isGamingNow) Color(0xFF6366F1) else Color(0xFF38BDF8)
-
                     val pwrW = status?.batteryPower?.powerMw?.takeIf { it > 0f }?.div(1000f)
-                    val powerValue = if (pwrW != null) String.format(Locale.US, "%.1f W", pwrW) else "--"
-                    val powerStatus = when {
-                        pwrW == null -> if (strings.isIndonesian) "Efisien" else "Efficient"
-                        pwrW < 2.2f -> if (strings.isIndonesian) "Hemat" else "Low Draw"
-                        pwrW < 4.0f -> if (strings.isIndonesian) "Normal" else "Balanced"
-                        else -> if (strings.isIndonesian) "Tinggi" else "High Draw"
-                    }
-                    val powerAccent = Color(0xFF8B5CF6)
+                    val isGamingNow = isActive && status?.mode.equals("GAMING", ignoreCase = true)
+                    val isThermalNow = isActive && status?.thermalGuardActive == true
+                    val isBypassNow = status?.batteryPower?.bypassActive == true
 
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
+                    val cardShape = RoundedCornerShape(20.dp)
+                    val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(0.8.dp, subtleBorder, cardShape),
+                        insideMargin = PaddingValues(16.dp),
+                        pressFeedbackType = PressFeedbackType.None,
+                    ) {
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Perlindungan Aktif Sekarang"
+                            } else {
+                                "Active Protections Right Now"
+                            },
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(12.dp))
+
+                        LiteProtectionRow(
+                            title = if (strings.isIndonesian) "Penjaga Suhu Adaptif" else "Adaptive Thermal Guard",
+                            detail = when {
+                                !isActive -> if (strings.isIndonesian) "Menunggu CoreFlow aktif" else "Waiting for CoreFlow to run"
+                                isThermalNow -> if (strings.isIndonesian) "Aktif menurunkan panas secara halus" else "Actively easing heat smoothly"
+                                socC != null && socC < 41f -> if (strings.isIndonesian) "Suhu nyaman (${String.format(Locale.US, "%.0f°C", socC)}) · Siaga penuh" else "Cool (${String.format(Locale.US, "%.0f°C", socC)}) · Standing guard"
+                                socC != null -> if (strings.isIndonesian) "Memantau suhu hangat (${String.format(Locale.US, "%.0f°C", socC)})" else "Balancing warm load (${String.format(Locale.US, "%.0f°C", socC)})"
+                                else -> if (strings.isIndonesian) "Memantau sensor suhu otomatis" else "Monitoring thermal sensors"
+                            },
+                            active = isActive,
+                            accent = if (isThermalNow) Color(0xFFF97316) else Color(0xFF22C55E),
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            BentoMetricTile(
-                                title = if (strings.isIndonesian) "Suhu" else "Temperature",
-                                value = tempValue,
-                                subtitle = tempStatus,
-                                accent = tempAccent,
-                                dark = dark,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                            BentoMetricTile(
-                                title = if (strings.isIndonesian) "Kelancaran" else "Smoothness",
-                                value = smoothValue,
-                                subtitle = smoothStatus,
-                                accent = smoothAccent,
-                                dark = dark,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                        }
-                        Row(
+                                .height(0.6.dp)
+                                .background(subtleBorder),
+                        )
+                        Spacer(Modifier.height(10.dp))
+
+                        LiteProtectionRow(
+                            title = if (strings.isIndonesian) "Kelancaran Layar & Sentuhan" else "Display & Touch Fluidity",
+                            detail = when {
+                                !isActive -> if (strings.isIndonesian) "Menggunakan pengaturan bawaan pabrik" else "Using stock factory behavior"
+                                isGamingNow -> if (strings.isIndonesian) "Mode Gaming · Frame & respons sentuhan diprioritaskan" else "Gaming Mode · Prioritizing steady frames & touch"
+                                else -> if (strings.isIndonesian) "$refreshHz Hz · Menjaga guliran tetap halus" else "$refreshHz Hz · Keeping scrolling fluid"
+                            },
+                            active = isActive,
+                            accent = Color(0xFF3482FF),
+                        )
+
+                        Spacer(Modifier.height(10.dp))
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            BentoMetricTile(
-                                title = if (strings.isIndonesian) "Daya" else "Power",
-                                value = powerValue,
-                                subtitle = powerStatus,
-                                accent = powerAccent,
-                                dark = dark,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                            BentoMetricTile(
-                                title = "CoreFlow Studio",
-                                value = if (strings.isIndonesian) "Panduan" else "Guide",
-                                subtitle = if (strings.isIndonesian) "1 Menit · Buka →" else "1-Min · Open →",
-                                accent = MiuixTheme.colorScheme.primary,
-                                dark = dark,
-                                emphasized = true,
-                                onClick = onOpenStudio,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                        }
+                                .height(0.6.dp)
+                                .background(subtleBorder),
+                        )
+                        Spacer(Modifier.height(10.dp))
+
+                        LiteProtectionRow(
+                            title = if (strings.isIndonesian) "Efisiensi Daya & Baterai" else "Battery & Power Efficiency",
+                            detail = when {
+                                !isActive -> if (strings.isIndonesian) "Penghematan otonom tidak aktif" else "Autonomous power saving inactive"
+                                isBypassNow -> if (strings.isIndonesian) "Bypass Charging aktif · Baterai tetap dingin" else "Bypass Charging active · Battery stays cool"
+                                pwrW != null -> if (strings.isIndonesian) "Konsumsi ${String.format(Locale.US, "%.1f W", pwrW)} · Otomatis hemat saat diam" else "Drawing ${String.format(Locale.US, "%.1f W", pwrW)} · Auto-saving when idle"
+                                else -> if (strings.isIndonesian) "Menyesuaikan daya secara otomatis" else "Balancing power draw automatically"
+                            },
+                            active = isActive,
+                            accent = Color(0xFF38BDF8),
+                        )
                     }
                 }
 
@@ -1334,51 +1441,37 @@ private fun formatUptime(sec: Long): String {
 }
 
 /**
- * HyperOS 4 Glass + Living Aura AGSL shader for the Simple Mode Core Orb (API 33+).
- *
- * Battery & LTPO QC invariants:
- * - Single remembered RuntimeShader + ShaderBrush (zero per-frame allocations).
- * - Automatically pauses animation when app is not RESUMED, Power Saver is active,
- *   or Android Animator Duration Scale == 0f, preserving LTPO idle refresh drops.
+ * Authentic HyperOS 4 Soft-Glass ambient horizon shader (API 33+).
+ * Renders a restrained, silky aurora wash along the upper edge of a neutral obsidian/porcelain
+ * glass card — never muddy, zero per-frame ShaderBrush allocations, and LTPO/Power-Save safe.
  */
-private const val COREFLOW_LIVING_ORB_AGSL = """
+private const val COREFLOW_HORIZON_WAVE_AGSL = """
     uniform float2 iResolution;
     uniform float iTime;
-    uniform half4 uColorA;
-    uniform half4 uColorB;
-    uniform half4 uCoreHighlight;
-    uniform float uActive;
+    uniform half4 uBaseColor;
+    uniform half4 uAccentA;
+    uniform half4 uAccentB;
+    uniform float uIntensity;
 
     half4 main(float2 fragCoord) {
-        float2 uv = (fragCoord / max(iResolution, float2(1.0, 1.0))) * 2.0 - 1.0;
-        float dist = length(uv);
-        float angle = atan(uv.y, uv.x);
-
-        float swirl1 = sin(uv.x * 2.8 + iTime) * cos(uv.y * 2.6 - iTime * 0.8);
-        float swirl2 = sin(angle * 2.0 + iTime * 0.9 - dist * 2.4);
-        float mixFactor = clamp(0.5 + 0.34 * swirl1 + 0.16 * swirl2, 0.0, 1.0);
-
-        half4 plasma = mix(uColorA, uColorB, half(mixFactor));
-
-        // Soft glowing core + glass rim specular
-        float innerGlow = 1.0 - smoothstep(0.0, 0.82, dist);
-        float specular = 1.0 - smoothstep(0.0, 0.52, distance(uv, float2(-0.34, -0.36)));
-        float rim = smoothstep(0.68, 0.98, dist) * (1.0 - smoothstep(0.96, 1.02, dist));
-
-        half4 col = mix(plasma * half(0.72 + 0.28 * uActive), uCoreHighlight, half(innerGlow * 0.32 + specular * 0.42 + rim * 0.26));
-        return half4(col.rgb, half(1.0));
+        float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
+        float wave = sin(uv.x * 3.1 + iTime * 0.65) * 0.08 + cos(uv.x * 1.9 - iTime * 0.45) * 0.05;
+        float topGlow = 1.0 - smoothstep(0.0, 0.58 + wave, uv.y);
+        float blend = clamp(0.5 + 0.5 * sin(uv.x * 2.4 + iTime * 0.5), 0.0, 1.0);
+        half4 tint = mix(uAccentA, uAccentB, half(blend));
+        float alpha = clamp(topGlow * uIntensity, 0.0, 0.24);
+        return mix(uBaseColor, tint, half(alpha));
     }
 """
 
 @Composable
-private fun CoreFlowLivingOrb(
-    primaryColor: Color,
-    secondaryColor: Color,
-    speedMultiplier: Float,
+private fun Modifier.coreFlowSoftHorizonBackdrop(
+    baseColor: Color,
+    accentA: Color,
+    accentB: Color,
     isActive: Boolean,
     dark: Boolean,
-    onClick: () -> Unit,
-) {
+): Modifier {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isResumed by remember(lifecycleOwner) {
@@ -1406,213 +1499,146 @@ private fun CoreFlowLivingOrb(
         }
     }
 
-    val durationMs = (9000f / speedMultiplier.coerceIn(0.35f, 1.5f)).toInt().coerceIn(5500, 22000)
-    val orbPhase: Float = if (allowMotion) {
-        val transition = rememberInfiniteTransition(label = "coreflow_living_orb")
-        val phase by transition.animateFloat(
+    val phase: Float = if (allowMotion && isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val transition = rememberInfiniteTransition(label = "coreflow_soft_horizon")
+        val p by transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = durationMs, easing = LinearEasing),
+                animation = tween(durationMillis = 18000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
-            label = "orb_phase",
+            label = "horizon_phase",
         )
-        phase
+        p
     } else {
-        1.15f
+        0.85f
     }
 
-    val haloPulse: Float = if (allowMotion && isActive) {
-        val transition = rememberInfiniteTransition(label = "coreflow_orb_halo")
-        val pulse by transition.animateFloat(
-            initialValue = 0.22f,
-            targetValue = 0.42f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = (durationMs / 2).coerceIn(2600, 6000), easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
+    val intensity = when {
+        !isActive -> 0.06f
+        dark -> 0.18f
+        else -> 0.10f
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val shader = remember { RuntimeShader(COREFLOW_HORIZON_WAVE_AGSL) }
+        val brush = remember(shader) { ShaderBrush(shader) }
+        return this.drawWithCache {
+            shader.setFloatUniform("iResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+            onDrawBehind {
+                shader.setFloatUniform("iTime", phase)
+                shader.setFloatUniform("uBaseColor", baseColor.red, baseColor.green, baseColor.blue, 1f)
+                shader.setFloatUniform("uAccentA", accentA.red, accentA.green, accentA.blue, 1f)
+                shader.setFloatUniform("uAccentB", accentB.red, accentB.green, accentB.blue, 1f)
+                shader.setFloatUniform("uIntensity", intensity)
+                drawRect(brush = brush)
+            }
+        }
+    }
+
+    return this.background(
+        Brush.verticalGradient(
+            colors = listOf(
+                accentA.copy(alpha = intensity * 0.7f),
+                baseColor,
             ),
-            label = "halo_alpha",
+        ),
+    )
+}
+
+@Composable
+private fun LiteVitalGaugeColumn(
+    label: String,
+    value: String,
+    progress: Float,
+    accent: Color,
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        pulse
-    } else {
-        0.24f
-    }
-
-    val highlightColor = if (dark) Color(0xFFE0F2FE) else Color.White
-
-    Box(
-        modifier = Modifier
-            .size(136.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Soft breathing outer aura halo
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(7.dp))
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .height(3.5.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            primaryColor.copy(alpha = haloPulse),
-                            secondaryColor.copy(alpha = haloPulse * 0.45f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
-        )
-
-        // Core Living Glass Sphere (108.dp)
-        val orbModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val shader = remember { RuntimeShader(COREFLOW_LIVING_ORB_AGSL) }
-            val shaderBrush = remember(shader) { ShaderBrush(shader) }
-            Modifier
-                .size(108.dp)
-                .clip(CircleShape)
-                .drawWithCache {
-                    shader.setFloatUniform("iResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-                    onDrawBehind {
-                        shader.setFloatUniform("iTime", orbPhase)
-                        shader.setFloatUniform("uColorA", primaryColor.red, primaryColor.green, primaryColor.blue, 1f)
-                        shader.setFloatUniform("uColorB", secondaryColor.red, secondaryColor.green, secondaryColor.blue, 1f)
-                        shader.setFloatUniform("uCoreHighlight", highlightColor.red, highlightColor.green, highlightColor.blue, 1f)
-                        shader.setFloatUniform("uActive", if (isActive) 1f else 0.35f)
-                        drawCircle(brush = shaderBrush)
-                    }
-                }
-        } else {
-            Modifier
-                .size(108.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            highlightColor.copy(alpha = 0.72f),
-                            primaryColor,
-                            secondaryColor,
-                        ),
-                        center = Offset(72f, 72f),
-                    ),
-                )
-        }
-
-        Box(
-            modifier = orbModifier
-                .border(
-                    width = 1.25.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (dark) 0.48f else 0.75f),
-                            primaryColor.copy(alpha = 0.25f),
-                            secondaryColor.copy(alpha = 0.50f),
-                        ),
-                    ),
-                    shape = CircleShape,
-                )
-                .clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
+                .background(if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.08f)),
         ) {
-            Text(
-                text = "CF",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp,
-                color = Color.White.copy(alpha = 0.94f),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceIn(0.08f, 1f))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(accent),
             )
         }
     }
 }
 
 @Composable
-private fun BentoMetricTile(
+private fun LiteProtectionRow(
     title: String,
-    value: String,
-    subtitle: String,
+    detail: String,
+    active: Boolean,
     accent: Color,
-    dark: Boolean,
-    modifier: Modifier = Modifier,
-    emphasized: Boolean = false,
-    onClick: (() -> Unit)? = null,
 ) {
-    val tintColor = if (emphasized) {
-        accent.copy(alpha = if (dark) 0.14f else 0.08f)
-    } else {
-        accent.copy(alpha = if (dark) 0.06f else 0.03f)
-    }
-    val borderColor = accent.copy(
-        alpha = when {
-            emphasized && dark -> 0.36f
-            emphasized -> 0.28f
-            dark -> 0.16f
-            else -> 0.12f
-        },
-    )
-
-    val tileContent: @Composable () -> Unit = {
-        Column(
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxSize()
-                .background(tintColor)
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(
+                    if (active) accent.copy(alpha = 0.14f) else MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(accent),
-                )
-                Text(
-                    text = title,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (active) accent else Color(0xFF64748B)),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = value,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (emphasized) accent else MiuixTheme.colorScheme.onSurface,
+                text = title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height(2.dp))
             Text(
-                text = subtitle,
+                text = detail,
                 fontSize = 11.5.sp,
-                fontWeight = if (emphasized) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (emphasized) accent.copy(alpha = 0.90f) else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-    }
-
-    if (onClick != null) {
-        Card(
-            modifier = modifier.border(1.dp, borderColor, RoundedCornerShape(18.dp)),
-            insideMargin = PaddingValues(0.dp),
-            pressFeedbackType = PressFeedbackType.Sink,
-            onClick = onClick,
-        ) {
-            tileContent()
-        }
-    } else {
-        Card(
-            modifier = modifier.border(1.dp, borderColor, RoundedCornerShape(18.dp)),
-            insideMargin = PaddingValues(0.dp),
-            pressFeedbackType = PressFeedbackType.None,
-        ) {
-            tileContent()
         }
     }
 }
+
 

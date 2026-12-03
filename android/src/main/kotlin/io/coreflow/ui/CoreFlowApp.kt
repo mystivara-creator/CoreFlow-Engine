@@ -45,9 +45,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -433,6 +437,8 @@ fun CoreFlowApp(
                     st == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
                     !st.isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
                     st.inspectionMode -> if (strings.isIndonesian) "Dijeda · Mode Pabrik" else "Paused · Stock Mode"
+                    st.thermalGuardActive -> if (strings.isIndonesian) "Menjaga Suhu Tetap Aman" else "Thermal Guard Active"
+                    st.mode.equals("GAMING", ignoreCase = true) -> if (strings.isIndonesian) "Mode Gaming · Responsif" else "Gaming Mode · Responsive"
                     else -> if (strings.isIndonesian) "Otomatis · Adem & Mulus" else "Autonomous · Cool & Smooth"
                 }
             } else {
@@ -532,7 +538,35 @@ fun CoreFlowApp(
             },
             snackbarHost = { SnackbarHost(state = snackbarHostState) },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        val h = size.height
+                        if (h > 1f) {
+                            val topPadPx = innerPadding.calculateTopPadding().toPx()
+                            val bottomPadPx = innerPadding.calculateBottomPadding().toPx()
+                            val topFadeStart = ((topPadPx - 10.dp.toPx()) / h).coerceIn(0f, 0.35f)
+                            val topFadeEnd = ((topPadPx + 22.dp.toPx()) / h).coerceIn(topFadeStart + 0.01f, 0.45f)
+                            val bottomFadeStart = ((h - bottomPadPx - 20.dp.toPx()) / h).coerceIn(topFadeEnd + 0.05f, 0.95f)
+                            val bottomFadeEnd = ((h - (bottomPadPx * 0.25f)) / h).coerceIn(bottomFadeStart + 0.01f, 1.0f)
+
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    topFadeStart to Color.Transparent,
+                                    topFadeEnd to Color.Black,
+                                    bottomFadeStart to Color.Black,
+                                    bottomFadeEnd to Color.Transparent,
+                                    1f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    },
+            ) {
                 when (selectedTab) {
                     0 -> HomeTab(
                         strings = strings,
@@ -1055,14 +1089,24 @@ private fun HyperOsFloatingPillNavBar(
     val surface = MiuixTheme.colorScheme.surface
     val pillShape = RoundedCornerShape(999.dp)
     val glassBg = if (dark) {
-        Color(0xFF1A1C22).copy(alpha = 0.94f)
+        Color(0xFF1A1C20).copy(alpha = 0.88f)
     } else {
-        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
+        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)
     }
-    val rimColor = if (dark) {
-        Color.White.copy(alpha = 0.14f)
+    val rimBrush = if (dark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.06f),
+            ),
+        )
     } else {
-        Color.Black.copy(alpha = 0.08f)
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.85f),
+                Color.Black.copy(alpha = 0.08f),
+            ),
+        )
     }
 
     Box(
@@ -1070,11 +1114,10 @@ private fun HyperOsFloatingPillNavBar(
             .fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        surface.copy(alpha = 0.72f),
-                        surface.copy(alpha = 0.94f),
-                    ),
+                    0.0f to Color.Transparent,
+                    0.35f to surface.copy(alpha = 0.55f),
+                    0.75f to surface.copy(alpha = 0.88f),
+                    1.0f to surface.copy(alpha = 0.96f),
                 ),
             )
             .navigationBarsPadding()
@@ -1085,14 +1128,14 @@ private fun HyperOsFloatingPillNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 16.dp,
+                    elevation = 18.dp,
                     shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = 0.40f),
-                    spotColor = Color.Black.copy(alpha = 0.40f),
+                    ambientColor = Color.Black.copy(alpha = 0.42f),
+                    spotColor = Color.Black.copy(alpha = 0.42f),
                 )
                 .clip(pillShape)
                 .background(glassBg)
-                .border(BorderStroke(0.85.dp, rimColor), pillShape)
+                .border(BorderStroke(0.9.dp, rimBrush), pillShape)
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),

@@ -1,13 +1,16 @@
 package io.coreflow.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,9 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -201,7 +207,21 @@ fun SystemTab(
                 }
             }
 
-            // App Preferences & HyperOS 4 Visual Style
+            // Authentic Xiaomi HyperOS 4 Visual Theme Picker (Display & Brightness style)
+            item {
+                SmallTitle(
+                    text = if (strings.isIndonesian) "Tampilan & Tema" else "Display & Theme",
+                )
+            }
+            item {
+                XiaomiHyperOsThemePickerCard(
+                    isIndonesian = strings.isIndonesian,
+                    themeModeIndex = themeModeIndex,
+                    onThemeModeChange = onThemeModeChange,
+                )
+            }
+
+            // App Preferences & Navigation
             item { SmallTitle(text = strings.sectionAppSettings) }
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -212,18 +232,6 @@ fun SystemTab(
                         summary = "Instant switch between English and Bahasa Indonesia",
                         startAction = { SettingLeadingIcon(MiuixIcons.Translate) },
                         onSelectedIndexChange = onLanguageChange,
-                    )
-                    OverlayDropdownPreference(
-                        items = AppPreferences.themeModeLabels,
-                        selectedIndex = themeModeIndex,
-                        title = if (strings.isIndonesian) "Tema & Monet" else "Appearance & Monet Theme",
-                        summary = if (strings.isIndonesian) {
-                            "Sesuaikan tema Miuix terang, gelap, atau warna dinamis Monet"
-                        } else {
-                            "Customize Miuix light, dark, or dynamic wallpaper palette"
-                        },
-                        startAction = { SettingLeadingIcon(MiuixIcons.Theme) },
-                        onSelectedIndexChange = onThemeModeChange,
                     )
                     OverlayDropdownPreference(
                         items = AppPreferences.pollIntervalLabels,
@@ -850,3 +858,204 @@ private fun SettingLeadingIcon(icon: ImageVector) {
             .size(22.dp),
     )
 }
+
+/**
+ * Authentic Xiaomi HyperOS 4 Display & Brightness visual theme selector:
+ * Side-by-side sky-gradient Light/Dark preview cards with active blue outer ring,
+ * paired with Follow System and Monet Dynamic Color switches.
+ */
+@Composable
+private fun XiaomiHyperOsThemePickerCard(
+    isIndonesian: Boolean,
+    themeModeIndex: Int,
+    onThemeModeChange: (Int) -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val systemDark = isSystemInDarkTheme()
+
+    val followSystem = themeModeIndex == 0 || themeModeIndex == 1
+    val isMonet = themeModeIndex == 0 || themeModeIndex == 4 || themeModeIndex == 5
+    val isDarkSelected = when (themeModeIndex) {
+        0, 1 -> systemDark
+        3, 5 -> true
+        else -> false
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                XiaomiThemePreviewTile(
+                    label = if (isIndonesian) "Mode terang" else "Light mode",
+                    isDarkPreview = false,
+                    selected = !isDarkSelected,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onThemeModeChange(if (isMonet) 4 else 2)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                XiaomiThemePreviewTile(
+                    label = if (isIndonesian) "Mode gelap" else "Dark mode",
+                    isDarkPreview = true,
+                    selected = isDarkSelected,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onThemeModeChange(if (isMonet) 5 else 3)
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            SwitchPreference(
+                title = if (isIndonesian) "Ikuti tema sistem" else "Follow system theme",
+                summary = if (isIndonesian) {
+                    "Otomatis menyesuaikan mode terang/gelap HyperOS"
+                } else {
+                    "Automatically match system light and dark mode"
+                },
+                checked = followSystem,
+                onCheckedChange = { enabled ->
+                    if (enabled) {
+                        onThemeModeChange(if (isMonet) 0 else 1)
+                    } else {
+                        val next = when {
+                            isDarkSelected && isMonet -> 5
+                            isDarkSelected -> 3
+                            isMonet -> 4
+                            else -> 2
+                        }
+                        onThemeModeChange(next)
+                    }
+                },
+                startAction = { SettingLeadingIcon(MiuixIcons.Theme) },
+            )
+            SwitchPreference(
+                title = if (isIndonesian) "Warna dinamis Monet" else "Monet dynamic color",
+                summary = if (isIndonesian) {
+                    "Serasikan aksen tombol dengan palet wallpaper perangkat"
+                } else {
+                    "Adapt accent color to your device wallpaper palette"
+                },
+                checked = isMonet,
+                onCheckedChange = { monetOn ->
+                    val next = when {
+                        followSystem && monetOn -> 0
+                        followSystem -> 1
+                        isDarkSelected && monetOn -> 5
+                        isDarkSelected -> 3
+                        monetOn -> 4
+                        else -> 2
+                    }
+                    onThemeModeChange(next)
+                },
+                startAction = { SettingLeadingIcon(MiuixIcons.Layers) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun XiaomiThemePreviewTile(
+    label: String,
+    isDarkPreview: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeBlue = Color(0xFF3482FF)
+    val outerShape = RoundedCornerShape(22.dp)
+    val innerShape = RoundedCornerShape(17.dp)
+
+    val skyBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF4C7BFF),
+            Color(0xFF569BFF),
+            Color(0xFF63C3FF),
+        ),
+    )
+    val mockCardBg = if (isDarkPreview) {
+        Color(0xFF28559A).copy(alpha = 0.82f)
+    } else {
+        Color(0xFFBBD8FF).copy(alpha = 0.68f)
+    }
+    val mockLinePrimary = if (isDarkPreview) {
+        Color(0xFF8FB5E6).copy(alpha = 0.85f)
+    } else {
+        Color(0xFF5A84C6).copy(alpha = 0.72f)
+    }
+    val mockLineSecondary = if (isDarkPreview) {
+        Color(0xFF7CA5DC).copy(alpha = 0.55f)
+    } else {
+        Color(0xFF6F96D1).copy(alpha = 0.50f)
+    }
+
+    Column(
+        modifier = modifier
+            .clip(outerShape)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.06f)
+                .clip(outerShape)
+                .then(
+                    if (selected) {
+                        Modifier.border(2.2.dp, activeBlue, outerShape)
+                    } else {
+                        Modifier.border(1.dp, Color.Transparent, outerShape)
+                    },
+                )
+                .padding(4.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(innerShape)
+                    .background(skyBrush)
+                    .padding(horizontal = 12.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+            ) {
+                repeat(2) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(mockCardBg)
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(mockLinePrimary),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.52f)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(mockLineSecondary),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) activeBlue else MiuixTheme.colorScheme.onSurface,
+        )
+    }
+}
+
