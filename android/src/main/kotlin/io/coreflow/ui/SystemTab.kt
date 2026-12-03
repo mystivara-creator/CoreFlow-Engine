@@ -52,30 +52,28 @@ import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowUpdateChecker
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Backup
 import top.yukonga.miuix.kmp.icon.extended.File
+import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
 import top.yukonga.miuix.kmp.icon.extended.Import
 import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.icon.extended.Layers
+import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Share
 import top.yukonga.miuix.kmp.icon.extended.Theme
 import top.yukonga.miuix.kmp.icon.extended.Timer
 import top.yukonga.miuix.kmp.icon.extended.Translate
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.Locale
@@ -151,15 +149,15 @@ fun SystemTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Dual-Source CFAE Update Center (Module + Companion APK + Pending Public Release Guard)
-            item { SmallTitle(text = strings.sectionUpdateCenter) }
+            item { IosSectionHeader(title = strings.sectionUpdateCenter) }
             item {
                 UpdateCenterCard(
                     strings = strings,
@@ -173,13 +171,13 @@ fun SystemTab(
 
             // Simple / Pro Experience Mode & CoreFlow Studio Guide
             item {
-                SmallTitle(
-                    text = if (strings.isIndonesian) "Tampilan & Panduan" else "Experience & Guide",
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Tampilan & Panduan" else "Experience & Guide",
                 )
             }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    SwitchPreference(
+                IosGroupedCard {
+                    IosSwitchRow(
                         title = if (strings.isIndonesian) "Mode Pro (Tampilan Teknis)" else "Pro Mode (Technical View)",
                         summary = if (strings.isIndonesian) {
                             "Tampilkan metrik kernel lengkap, Graphics API Studio, dan alat audit"
@@ -188,16 +186,17 @@ fun SystemTab(
                         },
                         checked = proMode,
                         onCheckedChange = onToggleProMode,
-                        startAction = { SettingLeadingIcon(MiuixIcons.Layers, Color(0xFF6366F1)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF6366F1)) },
                     )
-                    ArrowPreference(
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosDisclosureRow(
                         title = "CoreFlow Studio",
                         summary = if (strings.isIndonesian) {
                             "Panduan santai tiap fitur CoreFlow dengan status langsung dari HP-mu"
                         } else {
                             "Plain-language guide to every CoreFlow feature with live device status"
                         },
-                        startAction = { SettingLeadingIcon(MiuixIcons.Info, Color(0xFF3482FF)) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info, Color(0xFF0A84FF)) },
                         onClick = onOpenStudio,
                     )
                 }
@@ -205,7 +204,7 @@ fun SystemTab(
 
             if (proMode) {
                 // Graphics API Studio (Vulkan / SkiaVK / ANGLE / Custom GPU Driver / AGSL Shader)
-                item { SmallTitle(text = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio") }
+                item { IosSectionHeader(title = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio") }
                 item {
                     GraphicsApiStudioCard(
                         strings = strings,
@@ -221,10 +220,10 @@ fun SystemTab(
                 }
             }
 
-            // Authentic Xiaomi HyperOS 4 Visual Theme & Glass Style (Display & Brightness style)
+            // Authentic Xiaomi HyperOS 4 Display Theme + Apple iOS 27 Liquid Glass (Clear / Tinted)
             item {
-                SmallTitle(
-                    text = if (strings.isIndonesian) "Tampilan & Gaya Kaca" else "Display & Visual Style",
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Tampilan & Tema" else "Display & Theme",
                 )
             }
             item {
@@ -232,6 +231,11 @@ fun SystemTab(
                     isIndonesian = strings.isIndonesian,
                     themeModeIndex = themeModeIndex,
                     onThemeModeChange = onThemeModeChange,
+                )
+            }
+            item {
+                IosSectionHeader(
+                    title = "Liquid Glass",
                 )
             }
             item {
@@ -245,17 +249,18 @@ fun SystemTab(
             }
 
             // App Preferences & Navigation
-            item { SmallTitle(text = strings.sectionAppSettings) }
+            item { IosSectionHeader(title = strings.sectionAppSettings) }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                IosGroupedCard {
                     OverlayDropdownPreference(
                         items = AppPreferences.languageLabels,
                         selectedIndex = languageIndex,
                         title = "Language / Bahasa",
                         summary = "Instant switch between English and Bahasa Indonesia",
-                        startAction = { SettingLeadingIcon(MiuixIcons.Translate) },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Translate, Color(0xFF0EA5E9)) },
                         onSelectedIndexChange = onLanguageChange,
                     )
+                    IosInsetDivider(startIndent = 60.dp)
                     OverlayDropdownPreference(
                         items = AppPreferences.pollIntervalLabels,
                         selectedIndex = pollIntervalIndex,
@@ -265,42 +270,45 @@ fun SystemTab(
                         } else {
                             "How often live daemon stats update while app is open"
                         },
-                        startAction = { SettingLeadingIcon(MiuixIcons.Timer) },
+                        startAction = { SettingLeadingIcon(MiuixIcons.Timer, Color(0xFFF59E0B)) },
                         onSelectedIndexChange = onPollIntervalChange,
                     )
-                    SwitchPreference(
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
                         checked = floatingNavBar,
                         onCheckedChange = onFloatingNavBarChange,
                         title = strings.floatingBarTitle,
                         summary = strings.floatingBarSummary,
-                        startAction = { SettingLeadingIcon(MiuixIcons.HorizontalSplit) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, Color(0xFF0A84FF)) },
                     )
-                    SwitchPreference(
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
                         checked = navBadgesEnabled,
                         onCheckedChange = onNavBadgesChange,
                         title = strings.navBadgesTitle,
                         summary = strings.navBadgesSummary,
-                        startAction = { SettingLeadingIcon(MiuixIcons.Layers) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF8B5CF6)) },
                     )
                 }
             }
 
             if (proMode) {
             // Profile Backup & Share (SAF with SoC Provenance)
-            item { SmallTitle(text = strings.sectionProfileTransfer) }
+            item { IosSectionHeader(title = strings.sectionProfileTransfer) }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
+                IosGroupedCard {
+                    IosDisclosureRow(
                         title = strings.exportProfileTitle,
                         summary = strings.exportProfileSummary,
-                        startAction = { SettingLeadingIcon(MiuixIcons.Backup) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Backup, Color(0xFF10B981)) },
                         enabled = !busy && status != null,
                         onClick = onExportProfile,
                     )
-                    ArrowPreference(
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosDisclosureRow(
                         title = strings.importProfileTitle,
                         summary = strings.importProfileSummary,
-                        startAction = { SettingLeadingIcon(MiuixIcons.Import) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Import, Color(0xFF0A84FF)) },
                         enabled = !busy,
                         onClick = onImportProfile,
                     )
@@ -308,7 +316,7 @@ fun SystemTab(
             }
 
             // Phase A/B Daemon Neural Model Manager (CFW2 Micro-MLP / Optional ONNX Add-on)
-            item { SmallTitle(text = strings.sectionNeuralModel) }
+            item { IosSectionHeader(title = strings.sectionNeuralModel) }
             item {
                 val activeBackend = status?.let { strings.humanizeAiBackend(it.aiBackend) } ?: "Embedded RLS"
                 val modelStatusSummary = buildString {
@@ -320,19 +328,20 @@ fun SystemTab(
                         append(" · equilibrium.onnx (${neuralModelInfo.onnxBytes / 1024L} KB)")
                     }
                 }
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
+                IosGroupedCard {
+                    IosDisclosureRow(
                         title = strings.importCfw2Title,
                         summary = "$modelStatusSummary\n${strings.importCfw2Summary}",
-                        startAction = { SettingLeadingIcon(MiuixIcons.File) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.File, Color(0xFFA78BFA)) },
                         enabled = !busy,
                         onClick = onImportCfw2,
                     )
                     if (neuralModelInfo.cfw2Installed) {
-                        ArrowPreference(
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosDisclosureRow(
                             title = strings.removeCfw2Title,
                             summary = strings.removeCfw2Summary,
-                            startAction = { SettingLeadingIcon(MiuixIcons.Layers) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFFF59E0B)) },
                             enabled = !busy,
                             onClick = onRemoveCfw2,
                         )
@@ -341,11 +350,10 @@ fun SystemTab(
             }
 
             // 1-Tap Device Health Self-Audit (v6.2 Cross-Device Readiness Check)
-            item { SmallTitle(text = strings.sectionSelfAudit) }
+            item { IosSectionHeader(title = strings.sectionSelfAudit) }
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                IosGroupedCard(
+                    insideMargin = PaddingValues(18.dp),
                 ) {
                     if (selfAuditReport != null) {
                         Text(
@@ -429,7 +437,7 @@ fun SystemTab(
             }
 
             // Persistent OEM-Collaboration Map & Diagnostics
-            item { SmallTitle(text = strings.sectionCoexistence) }
+            item { IosSectionHeader(title = strings.sectionCoexistence) }
             item {
                 val yielded = status?.oemYieldedPaths.orEmpty()
                 val yieldedSet = yielded.toSet()
@@ -445,9 +453,8 @@ fun SystemTab(
                     else -> Color(0xFF22C55E)
                 }
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
+                IosGroupedCard(
+                    insideMargin = PaddingValues(18.dp),
                 ) {
                     Text(
                         text = headerText,
@@ -501,18 +508,19 @@ fun SystemTab(
             }
 
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
+                IosGroupedCard {
+                    IosDisclosureRow(
                         title = "Export & Share Diagnostics (--diag)",
                         summary = "Generate coreflow-diag-v${BuildConfig.VERSION_NAME}.json (Atlas + Status + CFJ4 Journal)",
-                        startAction = { SettingLeadingIcon(MiuixIcons.Share) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Share, Color(0xFF38BDF8)) },
                         enabled = !busy,
                         onClick = onShareDiag,
                     )
-                    ArrowPreference(
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosDisclosureRow(
                         title = "Inspect CFJ4 Baseline Journal",
                         summary = "${status?.baselineNodesSnapshotted ?: 0} OEM sysfs nodes currently held",
-                        startAction = { SettingLeadingIcon(MiuixIcons.File) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.File, Color(0xFF6366F1)) },
                         enabled = !busy,
                         onClick = onLoadJournal,
                     )
@@ -521,9 +529,8 @@ fun SystemTab(
 
             if (!journalText.isNullOrBlank()) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(14.dp),
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
                     ) {
                         Text(
                             text = journalText.take(2400),
@@ -538,12 +545,10 @@ fun SystemTab(
             }
 
             // Emergency Recovery
-            item { SmallTitle(text = strings.sectionRecovery) }
+            item { IosSectionHeader(title = strings.sectionRecovery) }
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.Sink,
+                IosGroupedCard(
+                    insideMargin = PaddingValues(18.dp),
                     onClick = { if (!busy) confirmRollback = !confirmRollback },
                 ) {
                     Text(
@@ -579,13 +584,14 @@ fun SystemTab(
                 }
             }
 
-            // Dedicated About Entry (KernelSU / HyperOS 4 Style)
+            // Dedicated About Entry (MIUIX × iOS 27 Grouped Row)
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
+                IosGroupedCard {
+                    IosDisclosureRow(
                         title = strings.aboutTitle,
-                        summary = "${strings.aboutSummary} · v${BuildConfig.VERSION_NAME}",
-                        startAction = { SettingLeadingIcon(MiuixIcons.Info) },
+                        summary = strings.aboutSummary,
+                        valueText = "v${BuildConfig.VERSION_NAME}",
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info, Color(0xFF0A84FF)) },
                         onClick = onOpenAbout,
                     )
                 }
@@ -633,9 +639,8 @@ private fun UpdateCenterCard(
     val installedAppVer = report?.installedAppVersion?.takeIf { it.isNotEmpty() }
         ?: CoreFlowUpdateChecker.normalizeVersion(BuildConfig.VERSION_NAME)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
+    IosGroupedCard(
+        insideMargin = PaddingValues(18.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -703,7 +708,7 @@ private fun UpdateCenterCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
@@ -726,7 +731,7 @@ private fun UpdateCenterCard(
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF0D84FF),
+                        color = Color(0xFF0A84FF),
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { expandedInline = !expandedInline }
@@ -876,12 +881,12 @@ private fun SettingLeadingIcon(
     tint: Color? = null,
 ) {
     val iconColor = tint ?: MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val bgAlpha = if (tint != null) 0.13f else 0.08f
+    val bgAlpha = if (tint != null) 0.14f else 0.08f
     Box(
         modifier = Modifier
             .padding(end = 12.dp)
             .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(9.dp))
             .background(iconColor.copy(alpha = bgAlpha)),
         contentAlignment = Alignment.Center,
     ) {
@@ -889,15 +894,14 @@ private fun SettingLeadingIcon(
             imageVector = icon,
             contentDescription = null,
             tint = iconColor,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(17.dp),
         )
     }
 }
 
 /**
- * Authentic Xiaomi HyperOS 4 Display & Brightness visual theme selector:
- * Side-by-side sky-gradient Light/Dark preview cards with active blue outer ring,
- * paired with Follow System and Monet Dynamic Color switches.
+ * Authentic Xiaomi HyperOS 4 Display & Brightness visual theme selector
+ * styled inside an iOS 27 concentric grouped card with Liquid Glass toggles.
  */
 @Composable
 private fun XiaomiHyperOsThemePickerCard(
@@ -916,81 +920,81 @@ private fun XiaomiHyperOsThemePickerCard(
         else -> false
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                XiaomiThemePreviewTile(
-                    label = if (isIndonesian) "Mode terang" else "Light mode",
-                    isDarkPreview = false,
-                    selected = !isDarkSelected,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onThemeModeChange(if (isMonet) 4 else 2)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                XiaomiThemePreviewTile(
-                    label = if (isIndonesian) "Mode gelap" else "Dark mode",
-                    isDarkPreview = true,
-                    selected = isDarkSelected,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onThemeModeChange(if (isMonet) 5 else 3)
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            SwitchPreference(
-                title = if (isIndonesian) "Ikuti tema sistem" else "Follow system theme",
-                summary = if (isIndonesian) {
-                    "Otomatis menyesuaikan mode terang/gelap HyperOS"
-                } else {
-                    "Automatically match system light and dark mode"
+    IosGroupedCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            XiaomiThemePreviewTile(
+                label = if (isIndonesian) "Mode terang" else "Light mode",
+                isDarkPreview = false,
+                selected = !isDarkSelected,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onThemeModeChange(if (isMonet) 4 else 2)
                 },
-                checked = followSystem,
-                onCheckedChange = { enabled ->
-                    if (enabled) {
-                        onThemeModeChange(if (isMonet) 0 else 1)
-                    } else {
-                        val next = when {
-                            isDarkSelected && isMonet -> 5
-                            isDarkSelected -> 3
-                            isMonet -> 4
-                            else -> 2
-                        }
-                        onThemeModeChange(next)
-                    }
-                },
-                startAction = { SettingLeadingIcon(MiuixIcons.Theme) },
+                modifier = Modifier.weight(1f),
             )
-            SwitchPreference(
-                title = if (isIndonesian) "Warna dinamis Monet" else "Monet dynamic color",
-                summary = if (isIndonesian) {
-                    "Serasikan aksen tombol dengan palet wallpaper perangkat"
-                } else {
-                    "Adapt accent color to your device wallpaper palette"
+            XiaomiThemePreviewTile(
+                label = if (isIndonesian) "Mode gelap" else "Dark mode",
+                isDarkPreview = true,
+                selected = isDarkSelected,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onThemeModeChange(if (isMonet) 5 else 3)
                 },
-                checked = isMonet,
-                onCheckedChange = { monetOn ->
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        IosInsetDivider(startIndent = 16.dp)
+        IosSwitchRow(
+            title = if (isIndonesian) "Ikuti tema sistem" else "Follow system theme",
+            summary = if (isIndonesian) {
+                "Otomatis menyesuaikan mode terang/gelap HyperOS"
+            } else {
+                "Automatically match system light and dark mode"
+            },
+            checked = followSystem,
+            onCheckedChange = { enabled ->
+                if (enabled) {
+                    onThemeModeChange(if (isMonet) 0 else 1)
+                } else {
                     val next = when {
-                        followSystem && monetOn -> 0
-                        followSystem -> 1
-                        isDarkSelected && monetOn -> 5
+                        isDarkSelected && isMonet -> 5
                         isDarkSelected -> 3
-                        monetOn -> 4
+                        isMonet -> 4
                         else -> 2
                     }
                     onThemeModeChange(next)
-                },
-                startAction = { SettingLeadingIcon(MiuixIcons.Layers) },
-            )
-        }
+                }
+            },
+            leadingIcon = { IosIconBadge(MiuixIcons.Theme, Color(0xFF0A84FF)) },
+        )
+        IosInsetDivider(startIndent = 60.dp)
+        IosSwitchRow(
+            title = if (isIndonesian) "Warna dinamis Monet" else "Monet dynamic color",
+            summary = if (isIndonesian) {
+                "Serasikan aksen tombol dengan palet wallpaper perangkat"
+            } else {
+                "Adapt accent color to your device wallpaper palette"
+            },
+            checked = isMonet,
+            onCheckedChange = { monetOn ->
+                val next = when {
+                    followSystem && monetOn -> 0
+                    followSystem -> 1
+                    isDarkSelected && monetOn -> 5
+                    isDarkSelected -> 3
+                    monetOn -> 4
+                    else -> 2
+                }
+                onThemeModeChange(next)
+            },
+            leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF8B5CF6)) },
+        )
     }
 }
 
@@ -1002,7 +1006,7 @@ private fun XiaomiThemePreviewTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeBlue = Color(0xFF3482FF)
+    val activeBlue = Color(0xFF0A84FF)
     val outerShape = RoundedCornerShape(22.dp)
     val innerShape = RoundedCornerShape(17.dp)
 
@@ -1095,9 +1099,11 @@ private fun XiaomiThemePreviewTile(
 }
 
 /**
- * Authentic Xiaomi HyperOS 4 Advanced Textures & Visual Style selector:
- * - "Advanced textures" toggle (real-time GPU blur + edge softening)
- * - Side-by-side "Soft glass" vs "Frosted glass" visual preview cards
+ * Apple iOS 27 Liquid Glass Settings panel (Clear vs Tinted):
+ * - Top concentric 26.dp sweeping azure/cobalt wave preview banner hosting a live AGSL
+ *   Liquid Glass capsule with 3 monochrome icons updating instantaneously between Clear & Tinted.
+ * - Concentric grouped card with iOS checkmark rows ("Clear" / "Tinted") + Advanced textures switch.
+ * - Explanatory Apple-style section footnote directly beneath.
  */
 @Composable
 private fun XiaomiHyperOsGlassStyleCard(
@@ -1109,159 +1115,58 @@ private fun XiaomiHyperOsGlassStyleCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val hairline = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f)
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            SwitchPreference(
-                title = if (isIndonesian) "Tekstur lanjutan" else "Advanced textures",
-                summary = if (isIndonesian) {
-                    "Menambahkan efek blur kaca dan gradasi tepi halus pada navigasi dan layar"
-                } else {
-                    "Adds real-time glass blur and edge softening across navigation and boundaries"
-                },
-                checked = advancedTextures,
-                onCheckedChange = { enabled ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAdvancedTexturesChange(enabled)
-                },
-                startAction = { SettingLeadingIcon(MiuixIcons.Theme, Color(0xFF0EA5E9)) },
-            )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(0.6.dp)
-                    .background(hairline),
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (isIndonesian) "Gaya visual kaca" else "Visual style",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = AppPreferences.glassStyleLabels[glassStyleIndex.coerceIn(0, 1)],
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF3482FF),
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    XiaomiGlassStylePreviewTile(
-                        label = "Soft glass",
-                        isFrosted = false,
-                        selected = glassStyleIndex == 0,
-                        enabled = advancedTextures,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (!advancedTextures) onAdvancedTexturesChange(true)
-                            onGlassStyleChange(0)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    XiaomiGlassStylePreviewTile(
-                        label = "Frosted glass",
-                        isFrosted = true,
-                        selected = glassStyleIndex == 1,
-                        enabled = advancedTextures,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            if (!advancedTextures) onAdvancedTexturesChange(true)
-                            onGlassStyleChange(1)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun XiaomiGlassStylePreviewTile(
-    label: String,
-    isFrosted: Boolean,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val activeBlue = Color(0xFF3482FF)
-    val outerShape = RoundedCornerShape(22.dp)
-    val innerShape = RoundedCornerShape(17.dp)
+    val isTinted = glassStyleIndex == 1
+    val bannerShape = RoundedCornerShape(26.dp)
     val pillShape = RoundedCornerShape(999.dp)
+    val density = LocalDensity.current
+
+    var previewPillSize by remember { mutableStateOf(IntSize.Zero) }
+    val previewBlurPx = with(density) { (if (isTinted) 24.dp else 4.dp).toPx() }
+    val previewRefractPx = with(density) { (if (isTinted) 4.dp else 15.dp).toPx() }
+    val previewChromaPx = with(density) { (if (isTinted) 0.dp else 2.4.dp).toPx() }
+    val previewGlassEffect = remember(previewPillSize, previewBlurPx, previewRefractPx, previewChromaPx, isTinted, dark) {
+        buildHyperOsGlassRenderEffect(
+            sizePx = previewPillSize,
+            blurRadiusPx = previewBlurPx,
+            refractionPx = previewRefractPx,
+            chromaticPx = previewChromaPx,
+            isFrostedGlass = isTinted,
+            dark = dark,
+        )
+    }
 
     Column(
-        modifier = modifier
-            .clip(outerShape)
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // Live Apple Liquid Glass Preview Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.06f)
-                .clip(outerShape)
-                .then(
-                    if (selected && enabled) {
-                        Modifier.border(2.2.dp, activeBlue, outerShape)
-                    } else {
-                        Modifier.border(1.dp, Color.Transparent, outerShape)
-                    },
+                .height(152.dp)
+                .clip(bannerShape)
+                .border(
+                    0.7.dp,
+                    if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
+                    bannerShape,
                 )
-                .padding(4.dp)
-                .graphicsLayer { alpha = if (enabled) 1f else 0.48f },
+                .graphicsLayer { alpha = if (advancedTextures) 1f else 0.55f },
+            contentAlignment = Alignment.Center,
         ) {
+            AppleLiquidGlassBannerArtwork(
+                dark = dark,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Floating Live AGSL Liquid Glass Capsule Preview (3 crisp monochrome icons)
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .clip(innerShape),
+                    .fillMaxWidth(0.74f)
+                    .height(56.dp)
+                    .clip(pillShape),
                 contentAlignment = Alignment.Center,
             ) {
-                // HyperOS 4 abstract blue sweeping ribbon backdrop
-                HyperOsRibbonArtwork(modifier = Modifier.fillMaxSize())
-
-                // Center Glass Capsule Preview (uses the exact live AGSL optical shader)
-                val density = LocalDensity.current
-                var previewPillSize by remember { mutableStateOf(IntSize.Zero) }
-                val previewBlurPx = with(density) { (if (isFrosted) 24.dp else 6.dp).toPx() }
-                val previewRefractPx = with(density) { (if (isFrosted) 2.5.dp else 11.dp).toPx() }
-                val previewChromaPx = with(density) { (if (isFrosted) 0.dp else 2.dp).toPx() }
-                val previewGlassEffect = remember(previewPillSize, previewBlurPx, previewRefractPx, previewChromaPx, isFrosted) {
-                    buildHyperOsGlassRenderEffect(
-                        sizePx = previewPillSize,
-                        blurRadiusPx = previewBlurPx,
-                        refractionPx = previewRefractPx,
-                        chromaticPx = previewChromaPx,
-                        isFrostedGlass = isFrosted,
-                        dark = false,
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.76f)
-                        .height(42.dp)
-                        .clip(pillShape),
-                ) {
-                    // Optical refracted / frosted inner ribbon preview (1:1 glass lens over zoomed ribbon)
+                if (advancedTextures) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1271,125 +1176,220 @@ private fun XiaomiGlassStylePreviewTile(
                                 renderEffect = previewGlassEffect
                             },
                     ) {
-                        HyperOsRibbonArtwork(
+                        AppleLiquidGlassBannerArtwork(
+                            dark = dark,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-                                    scaleX = if (isFrosted) 1.35f else 1.48f
-                                    scaleY = if (isFrosted) 2.8f else 3.2f
+                                    scaleX = if (isTinted) 1.38f else 1.44f
+                                    scaleY = if (isTinted) 2.75f else 2.95f
                                 },
                         )
                     }
-                    // Translucent glass veil + physical rim highlight
+                }
+
+                // Optical material veil + directional Fresnel specular rim
+                val veilBrush = when {
+                    !advancedTextures -> Brush.verticalGradient(
+                        listOf(
+                            if (dark) Color(0xFF1F2229).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
+                            if (dark) Color(0xFF181A20).copy(alpha = 0.90f) else Color(0xFFF3F6FA).copy(alpha = 0.90f),
+                        ),
+                    )
+                    isTinted && dark -> Brush.verticalGradient(
+                        listOf(Color(0xFF1A1D24).copy(alpha = 0.62f), Color(0xFF12141A).copy(alpha = 0.56f)),
+                    )
+                    isTinted -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.52f), Color(0xFFEDF3FA).copy(alpha = 0.44f)),
+                    )
+                    dark -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.22f), Color(0xFF0E1622).copy(alpha = 0.16f)),
+                    )
+                    else -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.12f)),
+                    )
+                }
+                val rimBrush = Brush.verticalGradient(
+                    colors = if (isTinted) {
+                        listOf(
+                            Color.White.copy(alpha = if (dark) 0.30f else 0.80f),
+                            Color.White.copy(alpha = if (dark) 0.08f else 0.28f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = if (dark) 0.54f else 0.96f),
+                            Color.White.copy(alpha = if (dark) 0.16f else 0.44f),
+                        )
+                    },
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(veilBrush)
+                        .border(if (isTinted) 0.9.dp else 1.25.dp, rimBrush, pillShape),
+                )
+
+                // 3 crisp icons inside the floating Liquid Glass capsule (zero blue accent)
+                val iconTint = if (dark) Color.White else Color(0xFF11141B)
+                val mutedTint = if (dark) Color.White.copy(alpha = 0.72f) else Color(0xFF11141B).copy(alpha = 0.68f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .size(width = 62.dp, height = 40.dp)
+                            .clip(pillShape)
                             .background(
-                                if (isFrosted) {
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.44f),
-                                            Color(0xFFEAF2FA).copy(alpha = 0.38f),
-                                        ),
-                                    )
-                                } else {
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            Color.White.copy(alpha = 0.20f),
-                                            Color.White.copy(alpha = 0.12f),
-                                        ),
-                                    )
-                                },
+                                if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.36f),
                             )
                             .border(
-                                width = if (isFrosted) 0.9.dp else 1.2.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = if (isFrosted) {
-                                        listOf(
-                                            Color.White.copy(alpha = 0.78f),
-                                            Color.White.copy(alpha = 0.25f),
-                                        )
-                                    } else {
-                                        listOf(
-                                            Color.White.copy(alpha = 0.96f),
-                                            Color.White.copy(alpha = 0.42f),
-                                        )
-                                    },
-                                ),
-                                shape = pillShape,
+                                0.7.dp,
+                                Color.White.copy(alpha = if (dark) 0.22f else 0.65f),
+                                pillShape,
                             ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.Home,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Icon(
+                        imageVector = MiuixIcons.Tune,
+                        contentDescription = null,
+                        tint = mutedTint,
+                        modifier = Modifier.size(21.dp),
+                    )
+                    Icon(
+                        imageVector = MiuixIcons.Settings,
+                        contentDescription = null,
+                        tint = mutedTint,
+                        modifier = Modifier.size(21.dp),
                     )
                 }
             }
         }
-        Spacer(Modifier.height(9.dp))
-        Text(
-            text = label,
-            fontSize = 13.sp,
-            fontWeight = if (selected && enabled) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected && enabled) activeBlue else MiuixTheme.colorScheme.onSurface,
+
+        // Apple iOS 27 Checkmark Selection Card (Clear / Tinted + Advanced Textures)
+        IosGroupedCard {
+            IosCheckmarkRow(
+                title = "Clear",
+                selected = glassStyleIndex == 0,
+                enabled = advancedTextures,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (!advancedTextures) onAdvancedTexturesChange(true)
+                    onGlassStyleChange(0)
+                },
+            )
+            IosInsetDivider(startIndent = 16.dp)
+            IosCheckmarkRow(
+                title = "Tinted",
+                selected = glassStyleIndex == 1,
+                enabled = advancedTextures,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (!advancedTextures) onAdvancedTexturesChange(true)
+                    onGlassStyleChange(1)
+                },
+            )
+            IosInsetDivider(startIndent = 16.dp)
+            IosSwitchRow(
+                title = if (isIndonesian) "Tekstur lanjutan (GPU AGSL)" else "Advanced textures (GPU AGSL)",
+                summary = if (isIndonesian) {
+                    "Aktifkan refraksi kaca cair real-time dan efek blur tepi saat menggulir"
+                } else {
+                    "Enable real-time Liquid Glass refraction and scroll edge blur"
+                },
+                checked = advancedTextures,
+                onCheckedChange = { enabled ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onAdvancedTexturesChange(enabled)
+                },
+                leadingIcon = { IosIconBadge(MiuixIcons.Theme, Color(0xFF0EA5E9)) },
+            )
+        }
+
+        // Apple-style explanatory footnote
+        IosSectionFooter(
+            text = if (isIndonesian) {
+                "Clear lebih transparan dan membiaskan konten di bawahnya secara jernih. Tinted menambah opasitas dan kontras untuk keterbacaan lebih tinggi."
+            } else {
+                "Clear is more transparent, revealing the content beneath. Tinted increases opacity and adds more contrast."
+            },
         )
     }
 }
 
 @Composable
-private fun HyperOsRibbonArtwork(modifier: Modifier = Modifier) {
+private fun AppleLiquidGlassBannerArtwork(
+    dark: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Soft pearl-ice base
+        // Luminous cyan-cobalt sweeping wallpaper backdrop (Apple Liquid Glass Settings style)
         drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFD5E1EC), Color(0xFFE6EEF6), Color(0xFF8FD3FE)),
+            brush = Brush.linearGradient(
+                colors = if (dark) {
+                    listOf(Color(0xFF072B52), Color(0xFF0D4E8C), Color(0xFF0E7490))
+                } else {
+                    listOf(Color(0xFF1CB5E0), Color(0xFF38BDF8), Color(0xFFBAE6FD))
+                },
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
             ),
         )
-        // Lower-left azure wave
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF1D8BFF), Color(0xFF0284C7), Color.Transparent),
-                center = Offset(w * 0.22f, h * 0.94f),
-                radius = w * 0.68f,
-            ),
-            center = Offset(w * 0.22f, h * 0.94f),
-            radius = w * 0.68f,
-        )
-        // Upper-left sweeping ribbon
-        val leftRibbon = Path().apply {
-            moveTo(-w * 0.08f, h * 0.14f)
-            cubicTo(w * 0.34f, h * 0.24f, w * 0.38f, h * 0.62f, w * 0.94f, h * 0.74f)
-            lineTo(w * 0.94f, h * 0.96f)
-            cubicTo(w * 0.44f, h * 0.80f, w * 0.24f, h * 0.44f, -w * 0.08f, h * 0.42f)
+        // Upper sweeping curved cyan ribbon
+        val topWave = Path().apply {
+            moveTo(-w * 0.05f, h * 0.24f)
+            cubicTo(w * 0.28f, -h * 0.08f, w * 0.56f, h * 0.54f, w * 1.06f, h * 0.16f)
+            lineTo(w * 1.06f, h * 0.62f)
+            cubicTo(w * 0.62f, h * 0.86f, w * 0.28f, h * 0.30f, -w * 0.05f, h * 0.60f)
             close()
         }
         drawPath(
-            path = leftRibbon,
+            path = topWave,
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF0B4DBB), Color(0xFF2B8DFF), Color(0xFF60C3FF)),
-                start = Offset(0f, h * 0.15f),
+                colors = if (dark) {
+                    listOf(Color(0xFF38BDF8), Color(0xFF0284C7), Color(0xFF1D4ED8))
+                } else {
+                    listOf(Color(0xFF0284C7), Color(0xFF0EA5E9), Color(0xFF2563EB))
+                },
+                start = Offset(0f, h * 0.10f),
                 end = Offset(w, h * 0.85f),
             ),
         )
-        // Deep obsidian-blue curved edge accent (top-right swoop)
-        val rightSwoop = Path().apply {
-            moveTo(w * 0.86f, -h * 0.05f)
-            cubicTo(w * 0.66f, h * 0.34f, w * 0.70f, h * 0.68f, w * 1.05f, h * 0.84f)
+        // Deep cobalt-sapphire diagonal swoop (creates vivid optical refraction edge inside capsule)
+        val deepArc = Path().apply {
+            moveTo(w * 0.12f, h * 1.08f)
+            cubicTo(w * 0.36f, h * 0.42f, w * 0.64f, h * 0.62f, w * 0.94f, -h * 0.10f)
         }
         drawPath(
-            path = rightSwoop,
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF0A1D3D), Color(0xFF1D4ED8), Color(0xFF38BDF8)),
+            path = deepArc,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF0F2D6B), Color(0xFF1D4ED8), Color(0xFF38BDF8)),
+                start = Offset(w * 0.12f, h),
+                end = Offset(w * 0.94f, 0f),
             ),
-            style = Stroke(width = w * 0.14f, cap = StrokeCap.Round),
+            style = Stroke(width = h * 0.24f, cap = StrokeCap.Round),
         )
-        // Crisp dark hairline curve like HyperOS 4 wallpaper
-        val hairlinePath = Path().apply {
-            moveTo(w * 0.80f, -h * 0.04f)
-            cubicTo(w * 0.60f, h * 0.34f, w * 0.64f, h * 0.70f, w * 0.98f, h * 0.92f)
+        // Crisp luminous turquoise highlight arc
+        val glowArc = Path().apply {
+            moveTo(-w * 0.04f, h * 0.84f)
+            cubicTo(w * 0.32f, h * 0.50f, w * 0.66f, h * 0.92f, w * 1.04f, h * 0.46f)
         }
         drawPath(
-            path = hairlinePath,
-            color = Color(0xFF0A1424).copy(alpha = 0.82f),
-            style = Stroke(width = w * 0.025f, cap = StrokeCap.Round),
+            path = glowArc,
+            color = Color(0xFF7DD3FC).copy(alpha = if (dark) 0.55f else 0.78f),
+            style = Stroke(width = h * 0.10f, cap = StrokeCap.Round),
         )
     }
 }

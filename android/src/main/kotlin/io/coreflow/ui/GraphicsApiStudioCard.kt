@@ -52,7 +52,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import kotlin.math.PI
@@ -319,8 +318,9 @@ fun GraphicsApiStudioCard(
                 },
             )
 
-            // Crisp 1-line Global ANGLE (OpenGL ES over Vulkan) Toggle
-            SwitchPreference(
+            // Crisp 1-line Global ANGLE (OpenGL ES over Vulkan) Toggle (iOS 27 Liquid Glass Switch)
+            IosInsetDivider(startIndent = 16.dp)
+            IosSwitchRow(
                 title = if (isIndonesian) "ANGLE Global" else "Global ANGLE",
                 summary = if (!angleAvailable) {
                     if (isIndonesian) "Driver ANGLE tidak tersedia di ROM ini"

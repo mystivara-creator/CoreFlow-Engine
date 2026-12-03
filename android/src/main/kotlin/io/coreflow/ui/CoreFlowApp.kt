@@ -20,15 +20,19 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -56,10 +60,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -68,6 +75,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -83,6 +91,11 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -104,6 +117,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -117,11 +132,13 @@ import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.ListView
+import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Stopwatch
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import java.io.File
 
 private data class NavTabSpec(
@@ -1203,10 +1220,9 @@ fun CoreFlowApp(
 }
 
 /**
- * Authentic HyperOS 4 2-tier progressive GPU blur + translucent fade curtain at top & bottom boundaries.
- * Combines a mid-band soft blur and a deep outer-edge blur sampled from the single-pass backdrop
- * GraphicsLayer, feathered smoothly via DstIn alpha masks with a lighter glass scrim so real
- * optical blur visibly dissolves scrolling content behind the TopAppBar and floating dock.
+ * Apple iOS 27 Scroll Edge Effect + 2-tier progressive GPU blur at top & bottom boundaries.
+ * Keeps TopAppBar titles and subtitles razor sharp (eliminating scrolled-card text collision)
+ * while visibly dissolving scrolled cards into smooth optical glass beneath.
  */
 @Composable
 private fun HyperOsBoundaryBlurCurtain(
@@ -1223,22 +1239,22 @@ private fun HyperOsBoundaryBlurCurtain(
     var curtainPosInRoot by remember { mutableStateOf(Offset.Zero) }
     var deepPosInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val midBlurPx = with(density) { (if (isFrostedGlass) 18.dp else 12.dp).toPx() }
-    val deepBlurPx = with(density) { (if (isFrostedGlass) 38.dp else 26.dp).toPx() }
+    val midBlurPx = with(density) { (if (isFrostedGlass) 20.dp else 14.dp).toPx() }
+    val deepBlurPx = with(density) { (if (isFrostedGlass) 40.dp else 30.dp).toPx() }
 
     val midMaskBrush = remember(isTop) {
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to Color.Black,
-                0.48f to Color.Black,
-                0.78f to Color.Black.copy(alpha = 0.42f),
+                0.56f to Color.Black,
+                0.82f to Color.Black.copy(alpha = 0.45f),
                 1.00f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.22f to Color.Black.copy(alpha = 0.42f),
-                0.52f to Color.Black,
+                0.20f to Color.Black.copy(alpha = 0.45f),
+                0.50f to Color.Black,
                 1.00f to Color.Black,
             )
         }
@@ -1248,13 +1264,13 @@ private fun HyperOsBoundaryBlurCurtain(
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to Color.Black,
-                0.45f to Color.Black.copy(alpha = 0.78f),
+                0.52f to Color.Black.copy(alpha = 0.82f),
                 1.00f to Color.Transparent,
             )
         } else {
             Brush.verticalGradient(
                 0.00f to Color.Transparent,
-                0.55f to Color.Black.copy(alpha = 0.78f),
+                0.50f to Color.Black.copy(alpha = 0.80f),
                 1.00f to Color.Black,
             )
         }
@@ -1262,29 +1278,28 @@ private fun HyperOsBoundaryBlurCurtain(
 
     val scrimBrush = remember(isTop, surfaceColor, advancedTextures, isFrostedGlass) {
         val peakAlpha = when {
-            !advancedTextures -> 0.97f
-            isFrostedGlass && isTop -> 0.84f
-            isFrostedGlass -> 0.76f
-            isTop -> 0.76f
-            else -> 0.66f
+            !advancedTextures -> 0.98f
+            isTop -> 0.92f
+            isFrostedGlass -> 0.82f
+            else -> 0.68f
         }
         val midAlpha = when {
-            !advancedTextures -> 0.82f
-            isFrostedGlass && isTop -> 0.48f
-            isFrostedGlass -> 0.42f
-            isTop -> 0.38f
+            !advancedTextures -> 0.86f
+            isTop -> 0.68f
+            isFrostedGlass -> 0.46f
             else -> 0.30f
         }
         val tailAlpha = when {
-            !advancedTextures -> 0.32f
+            !advancedTextures -> 0.34f
+            isTop -> 0.22f
             isFrostedGlass -> 0.14f
-            else -> 0.10f
+            else -> 0.08f
         }
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to surfaceColor.copy(alpha = peakAlpha),
-                0.46f to surfaceColor.copy(alpha = midAlpha),
-                0.78f to surfaceColor.copy(alpha = tailAlpha),
+                0.54f to surfaceColor.copy(alpha = midAlpha),
+                0.82f to surfaceColor.copy(alpha = tailAlpha),
                 1.00f to Color.Transparent,
             )
         } else {
@@ -1343,7 +1358,7 @@ private fun HyperOsBoundaryBlurCurtain(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(height * 0.62f)
+                    .height(height * 0.66f)
                     .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
                     .onGloballyPositioned { coords ->
                         val pos = coords.positionInRoot()
@@ -1378,7 +1393,7 @@ private fun HyperOsBoundaryBlurCurtain(
             }
         }
 
-        // Translucent HyperOS 4 edge gradient veil (preserves visible progressive blur underneath)
+        // Scroll Edge legibility veil (keeps header & dock crisp while preserving live optical blur)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1388,13 +1403,13 @@ private fun HyperOsBoundaryBlurCurtain(
 }
 
 /**
- * Real-time AGSL Optical Liquid / Frosted Glass shader (API 33+):
- * Runs chained directly after hardware GPU Gaussian blur via Android RenderEffect.createChainEffect:
- * - Analytical capsule SDF + Snell's Law curved bevel refraction (real optical bending at pill rim)
- * - Subtle optical RGB prism dispersion along the curved bevel (Soft glass)
- * - Optical backdrop vibrancy lift so colors glow cleanly through crystal instead of turning muddy
- * - Delicate crystalline micro-frost grain (Frosted glass)
- * - Physical directional Fresnel specular top-rim & bottom caustic bounce
+ * Apple iOS 27 Liquid Glass AGSL optical shader (API 33+):
+ * Implements Apple's Clear vs Tinted Liquid Glass material chained directly after GPU blur:
+ * - Analytical capsule SDF + Snell's Law curved edge lensing (strong optical bending along rim)
+ * - Optical RGB prism dispersion along the curved bevel (Clear style)
+ * - Luminous vibrancy lift so underlying content glows through crystal instead of turning muddy
+ * - Etched micro-frost satin grain & elevated legibility contrast (Tinted style)
+ * - Directional Fresnel top-edge reflection + bottom caustic bounce
  */
 private const val HYPEROS_LIQUID_GLASS_AGSL = """
     uniform shader uContent;
@@ -1431,14 +1446,14 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
         float2 grad = float2(gx, gy);
         float2 normal = grad / max(length(grad), 0.0001);
 
-        // Smooth curved optical bevel profile (0 in flat center -> 1 at curved capsule rim)
-        float bevelWidth = max(radius * 0.68, 14.0);
+        // Curved optical meniscus profile (flat crystal interior -> steep lens curvature at rim)
+        float bevelWidth = max(radius * 0.74, 15.0);
         float edgeT = clamp(1.0 - (depth / bevelWidth), 0.0, 1.0);
-        float curve = edgeT * edgeT * (2.25 - 1.25 * edgeT);
+        float curve = edgeT * edgeT * (2.35 - 1.35 * edgeT);
 
-        // Snell's Law inward ray refraction + gentle convex lens magnification
-        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.036 * (1.0 - uFrosted));
-        float2 refractOffset = normal * (curve * uRefraction) + convexPull * (1.0 - edgeT * 0.45);
+        // Snell's Law inward ray bending + subtle convex crystal magnification
+        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.042 * (1.0 - uFrosted));
+        float2 refractOffset = normal * (curve * uRefraction) + convexPull * (1.0 - edgeT * 0.40);
 
         float2 minB = float2(1.0, 1.0);
         float2 maxB = size - float2(1.0, 1.0);
@@ -1457,34 +1472,34 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
             );
         }
 
-        // Optical vibrancy boost (keeps refracted colors luminous instead of gray fog)
+        // Optical vibrancy lift (keeps Clear Liquid Glass vivid and Tinted glass rich)
         half luma = dot(rgb, half3(0.2126, 0.7152, 0.0722));
         rgb = mix(half3(luma, luma, luma), rgb, half(uVibrancy));
 
-        // Fine etched crystalline micro-grain on Frosted glass
+        // Fine crystalline satin micro-grain on Tinted Liquid Glass
         if (uFrosted > 0.5) {
-            float grain = (hash12(floor(fragCoord)) - 0.5) * 0.024;
+            float grain = (hash12(floor(fragCoord)) - 0.5) * 0.022;
             half g = half(grain);
             rgb += half3(g, g, g);
         }
 
-        // Balanced optical luminance tone (crystal clarity vs creamy satin frost)
+        // Clear (transparent crystal) vs Tinted (elevated contrast tint)
         if (uIsDark > 0.5) {
-            half darkScale = half(0.90 - 0.14 * uFrosted);
-            half darkLift = half(0.035 + 0.030 * uFrosted);
+            half darkScale = half(0.95 - 0.22 * uFrosted);
+            half darkLift = half(0.025 + 0.045 * uFrosted);
             rgb = clamp(rgb * darkScale + half3(darkLift, darkLift, darkLift), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         } else {
-            half lightMix = half(0.14 + 0.24 * uFrosted);
+            half lightMix = half(0.08 + 0.28 * uFrosted);
             rgb = clamp(mix(rgb, half3(1.0, 1.0, 1.0), lightMix), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         }
 
-        // Physical directional Fresnel rim specular + subtle bottom caustic light bounce
-        float rimBand = smoothstep(0.56, 1.0, edgeT);
-        float topLight = clamp(dot(normal, normalize(float2(-0.20, -0.98))), 0.0, 1.0);
-        float bottomBounce = clamp(dot(normal, normalize(float2(0.18, 0.98))), 0.0, 1.0);
-        float specular = rimBand * (topLight * (0.46 - 0.22 * uFrosted) + bottomBounce * (0.18 - 0.08 * uFrosted));
-        float topSheen = smoothstep(0.50, 0.0, fragCoord.y / size.y) * (0.075 - 0.04 * uFrosted);
-        half specVal = half((specular + topSheen) * (uIsDark > 0.5 ? 0.52 : 0.90));
+        // Directional Fresnel rim specular + crisp liquid caustic glow along top & bottom curvature
+        float rimBand = smoothstep(0.58, 1.0, edgeT);
+        float topLight = clamp(dot(normal, normalize(float2(-0.18, -0.98))), 0.0, 1.0);
+        float bottomBounce = clamp(dot(normal, normalize(float2(0.20, 0.98))), 0.0, 1.0);
+        float specular = rimBand * (topLight * (0.54 - 0.24 * uFrosted) + bottomBounce * (0.24 - 0.10 * uFrosted));
+        float topSheen = smoothstep(0.46, 0.0, fragCoord.y / size.y) * (0.085 - 0.045 * uFrosted);
+        half specVal = half((specular + topSheen) * (uIsDark > 0.5 ? 0.58 : 0.94));
 
         rgb = clamp(rgb + half3(specVal, specVal, specVal), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         return half4(rgb, half(1.0));
@@ -1505,7 +1520,7 @@ internal fun buildHyperOsGlassRenderEffect(
                 setFloatUniform("iResolution", sizePx.width.toFloat(), sizePx.height.toFloat())
                 setFloatUniform("uRefraction", refractionPx)
                 setFloatUniform("uChromatic", chromaticPx)
-                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.18f else if (dark) 1.42f else 1.38f)
+                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.20f else if (dark) 1.48f else 1.44f)
                 setFloatUniform("uFrosted", if (isFrostedGlass) 1f else 0f)
                 setFloatUniform("uIsDark", if (dark) 1f else 0f)
             }
@@ -1523,11 +1538,11 @@ internal fun buildHyperOsGlassRenderEffect(
 }
 
 /**
- * Authentic HyperOS 4 real optical-glass floating capsule bottom navigation bar:
- * - Uses chained GPU Gaussian Blur -> AGSL Snell's Law Liquid Refraction / Frosted Satin RenderEffect.
- * - Neutral translucent gray active indicator & crisp monochrome icons (zero blue accent),
- *   matching Xiaomi HyperOS 4 Gallery's pure tactile glass aesthetic.
- * - Interactive finger sliding directly across the capsule with haptic detents & live pager sync.
+ * MIUIX Compose × iOS 27 Liquid Glass floating capsule bottom navigation bar:
+ * - Implements Apple Liquid Glass Clear (ultra-clear optical crystal + curved edge refraction)
+ *   and Tinted (elevated contrast frosted glass) via chained GPU Blur + AGSL RenderEffect.
+ * - Pure neutral translucent active indicator + monochrome icons (zero blue accent),
+ *   morphing into an expanded magnifying Liquid Glass droplet while sliding across tabs.
  */
 @Composable
 private fun HyperOsFloatingPillNavBar(
@@ -1558,20 +1573,20 @@ private fun HyperOsFloatingPillNavBar(
         animationSpec = if (isScrubbing) {
             spring(dampingRatio = 0.86f, stiffness = 920f)
         } else {
-            spring(dampingRatio = 0.74f, stiffness = 460f)
+            spring(dampingRatio = 0.72f, stiffness = 440f)
         },
         label = "floatingGlassSlot",
     )
     val activeLensScale by animateFloatAsState(
-        targetValue = if (isScrubbing) 1.055f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        targetValue = if (isScrubbing) 1.09f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = 480f),
         label = "floatingGlassScale",
     )
 
-    // Distinct optical profiles: Soft glass = clear crystal refraction (7.5dp blur), Frosted = deep satin (30dp blur)
-    val blurRadiusPx = with(density) { (if (isFrostedGlass) 30.dp else 7.5.dp).toPx() }
-    val refractionPx = with(density) { (if (isFrostedGlass) 3.dp else 14.dp).toPx() }
-    val chromaticPx = with(density) { (if (isFrostedGlass) 0.dp else 2.2.dp).toPx() }
+    // Apple Liquid Glass profiles: Clear = ultra-clear 4.5dp optical lens + 18dp edge refraction; Tinted = 28dp satin blur
+    val blurRadiusPx = with(density) { (if (isFrostedGlass) 28.dp else 4.5.dp).toPx() }
+    val refractionPx = with(density) { (if (isFrostedGlass) 4.5.dp else 18.dp).toPx() }
+    val chromaticPx = with(density) { (if (isFrostedGlass) 0.dp else 2.6.dp).toPx() }
 
     val glassRenderEffect = remember(pillSizePx, blurRadiusPx, refractionPx, chromaticPx, isFrostedGlass, dark) {
         buildHyperOsGlassRenderEffect(
@@ -1584,59 +1599,59 @@ private fun HyperOsFloatingPillNavBar(
         )
     }
 
-    // Light translucent veil so refracted backdrop & edge lensing clearly shine through
+    // Apple Liquid Glass veil: Clear stays crystal transparent; Tinted boosts contrast & legibility
     val glassVeilBrush = when {
         !advancedTextures -> Brush.verticalGradient(
             if (dark) {
-                listOf(Color(0xFF1C1E24).copy(alpha = 0.94f), Color(0xFF16181F).copy(alpha = 0.94f))
+                listOf(Color(0xFF1C1C1E).copy(alpha = 0.94f), Color(0xFF161618).copy(alpha = 0.94f))
             } else {
                 listOf(Color.White.copy(alpha = 0.95f), Color(0xFFF5F7FA).copy(alpha = 0.95f))
             },
         )
         isFrostedGlass -> Brush.verticalGradient(
             if (dark) {
-                listOf(Color(0xFF1B1E26).copy(alpha = 0.50f), Color(0xFF13161D).copy(alpha = 0.56f))
+                listOf(Color(0xFF1E2028).copy(alpha = 0.56f), Color(0xFF15171E).copy(alpha = 0.62f))
             } else {
-                listOf(Color(0xFFFCFDFF).copy(alpha = 0.42f), Color(0xFFF3F6FA).copy(alpha = 0.36f))
+                listOf(Color(0xFFFCFDFF).copy(alpha = 0.50f), Color(0xFFF3F6FA).copy(alpha = 0.44f))
             },
         )
         else -> Brush.verticalGradient(
             if (dark) {
-                listOf(Color(0xFF181C26).copy(alpha = 0.24f), Color(0xFF10131B).copy(alpha = 0.32f))
+                listOf(Color(0xFF1A1D24).copy(alpha = 0.16f), Color(0xFF101218).copy(alpha = 0.22f))
             } else {
-                listOf(Color.White.copy(alpha = 0.24f), Color(0xFFF6F8FC).copy(alpha = 0.16f))
+                listOf(Color.White.copy(alpha = 0.16f), Color(0xFFF6F8FC).copy(alpha = 0.10f))
             },
         )
     }
 
     val capsuleRimBrush = when {
         isFrostedGlass && dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.06f)),
+            listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.07f)),
         )
         isFrostedGlass -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.07f)),
+            listOf(Color.White.copy(alpha = 0.90f), Color.Black.copy(alpha = 0.08f)),
         )
         dark -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.10f)),
+            listOf(Color.White.copy(alpha = 0.44f), Color.White.copy(alpha = 0.12f)),
         )
         else -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.96f), Color.Black.copy(alpha = 0.09f)),
+            listOf(Color.White.copy(alpha = 0.98f), Color.Black.copy(alpha = 0.10f)),
         )
     }
 
-    // Pure HyperOS 4 neutral translucent gray active pill (zero blue accent)
+    // Pure neutral translucent active indicator (zero blue accent) with Liquid Glass morph lift on drag
     val activeIndicatorFill = if (dark) {
-        Color.White.copy(alpha = if (isScrubbing) 0.20f else if (isFrostedGlass) 0.13f else 0.15f)
+        Color.White.copy(alpha = if (isScrubbing) 0.22f else if (isFrostedGlass) 0.14f else 0.15f)
     } else {
-        Color.Black.copy(alpha = if (isScrubbing) 0.105f else if (isFrostedGlass) 0.065f else 0.075f)
+        Color.Black.copy(alpha = if (isScrubbing) 0.11f else if (isFrostedGlass) 0.07f else 0.075f)
     }
     val activeIndicatorRim = if (dark) {
         Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = if (isScrubbing) 0.30f else 0.22f), Color.White.copy(alpha = 0.05f)),
+            listOf(Color.White.copy(alpha = if (isScrubbing) 0.45f else 0.24f), Color.White.copy(alpha = 0.06f)),
         )
     } else {
         Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.65f), Color.Black.copy(alpha = 0.05f)),
+            listOf(Color.White.copy(alpha = if (isScrubbing) 0.92f else 0.72f), Color.Black.copy(alpha = 0.06f)),
         )
     }
     val activeInk = if (dark) Color(0xFFF8FAFC) else Color(0xFF0E1015)
@@ -1655,8 +1670,8 @@ private fun HyperOsFloatingPillNavBar(
                 .shadow(
                     elevation = if (dark) 22.dp else 16.dp,
                     shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = if (dark) 0.54f else 0.18f),
-                    spotColor = Color.Black.copy(alpha = if (dark) 0.54f else 0.20f),
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.56f else 0.18f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.56f else 0.20f),
                 )
                 .clip(pillShape)
                 .onGloballyPositioned { coords ->
@@ -1666,7 +1681,7 @@ private fun HyperOsFloatingPillNavBar(
                     }
                 },
         ) {
-            // 1. Real-time Optical Chained GPU Blur + AGSL Refraction/Frosted Backdrop Layer
+            // 1. Real-time Optical Chained GPU Blur + AGSL Liquid Glass Backdrop Layer
             if (advancedTextures) {
                 Box(
                     modifier = Modifier
@@ -1693,13 +1708,13 @@ private fun HyperOsFloatingPillNavBar(
                 )
             }
 
-            // 2. Translucent Optical Glass Veil + Physical Rim Specular
+            // 2. Translucent Liquid Glass Veil + Physical Rim Specular
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(glassVeilBrush)
                     .border(
-                        BorderStroke(if (isFrostedGlass) 0.9.dp else 1.1.dp, capsuleRimBrush),
+                        BorderStroke(if (isFrostedGlass) 0.9.dp else 1.15.dp, capsuleRimBrush),
                         pillShape,
                     ),
             )
@@ -1756,7 +1771,7 @@ private fun HyperOsFloatingPillNavBar(
                             )
                         },
                 ) {
-                    // Sliding Neutral Translucent Gray Active Pill (HyperOS 4 Gallery Style)
+                    // Sliding Neutral Translucent Active Pill (morphs into Liquid Glass droplet on scrub)
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((animatedSlot * slotWidthPx).roundToInt(), 0) }
@@ -1769,7 +1784,7 @@ private fun HyperOsFloatingPillNavBar(
                             .clip(pillShape)
                             .background(activeIndicatorFill)
                             .border(
-                                BorderStroke(0.75.dp, activeIndicatorRim),
+                                BorderStroke(if (isScrubbing) 1.15.dp else 0.75.dp, activeIndicatorRim),
                                 pillShape,
                             ),
                     )
@@ -1824,7 +1839,7 @@ private fun HyperOsFloatingPillNavBar(
                                                 .offset(x = 7.dp, y = (-4).dp)
                                                 .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFFEF4444))
+                                                .background(Color(0xFFFF3B30))
                                                 .padding(horizontal = 4.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -1854,6 +1869,532 @@ private fun HyperOsFloatingPillNavBar(
                 }
             }
         }
+    }
+}
+
+/* ============================================================================
+ * MIUIX Compose × iOS 27 Liquid Glass Shared UI Kit
+ * Concentric 26.dp grouped cards, Title-Case headers, inset hairline dividers,
+ * and Apple's interactive Liquid Glass morphing toggle switch.
+ * ============================================================================ */
+
+/**
+ * Apple iOS 27 Liquid Glass Toggle Switch:
+ * - Vibrant iOS green track (#34C759 / #30D158) when ON, translucent iOS gray when OFF.
+ * - Elongated pill knob that fluidly expands and transforms into crystal-clear refracting
+ *   Liquid Glass (transparent center revealing the green track + optical caustic border +
+ *   specular top/bottom reflection arcs) on press, drag, or tap toggle.
+ */
+@Composable
+internal fun IosLiquidGlassSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val haptic = LocalHapticFeedback.current
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+
+    var isPressed by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
+    var flashLiquid by remember { mutableStateOf(false) }
+
+    LaunchedEffect(flashLiquid) {
+        if (flashLiquid) {
+            delay(270L)
+            flashLiquid = false
+        }
+    }
+
+    val isLiquidActive = isPressed || isDragging || flashLiquid
+    val targetFraction = (dragFraction ?: if (checked) 1f else 0f).coerceIn(0f, 1f)
+
+    val thumbFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = if (isDragging) {
+            spring(dampingRatio = 0.88f, stiffness = 980f)
+        } else {
+            spring(dampingRatio = 0.68f, stiffness = 520f)
+        },
+        label = "iosSwitchThumbPos",
+    )
+    val liquidMorph by animateFloatAsState(
+        targetValue = if (isLiquidActive) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = 540f),
+        label = "iosSwitchLiquidMorph",
+    )
+
+    val activeGreen = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+    val offTrack = if (dark) Color(0xFF39393D) else Color(0xFFE5E5EA)
+    val trackColor by animateColorAsState(
+        targetValue = if (thumbFraction >= 0.5f) activeGreen else offTrack,
+        animationSpec = tween(180),
+        label = "iosSwitchTrackColor",
+    )
+
+    val switchWidth = 60.dp
+    val switchHeight = 31.dp
+
+    Box(
+        modifier = modifier
+            .size(width = switchWidth, height = switchHeight)
+            .alpha(if (enabled) 1f else 0.45f)
+            .semantics {
+                role = Role.Switch
+                toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
+            }
+            .pointerInput(enabled, checked) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        isPressed = true
+                        val released = tryAwaitRelease()
+                        isPressed = false
+                        if (released) {
+                            flashLiquid = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCheckedChange(!checked)
+                        }
+                    },
+                )
+            }
+            .pointerInput(enabled, checked) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        isDragging = true
+                        dragFraction = if (checked) 1f else 0f
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        val travelPx = (size.width - size.height).coerceAtLeast(1).toFloat()
+                        val cur = dragFraction ?: if (checked) 1f else 0f
+                        dragFraction = (cur + dragAmount / travelPx).coerceIn(0f, 1f)
+                    },
+                    onDragEnd = {
+                        val finalOn = (dragFraction ?: if (checked) 1f else 0f) >= 0.5f
+                        isDragging = false
+                        dragFraction = null
+                        flashLiquid = true
+                        if (finalOn != checked) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCheckedChange(finalOn)
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        dragFraction = null
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val trackRadius = h / 2f
+
+            // 1. iOS 27 Vibrant Pill Track
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+                cornerRadius = CornerRadius(trackRadius, trackRadius),
+            )
+            // Subtle inner top shadow for depth inside track
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.Black.copy(alpha = if (dark) 0.16f else 0.08f),
+                    0.35f to Color.Transparent,
+                    1.0f to Color.White.copy(alpha = if (dark) 0.06f else 0.14f),
+                ),
+                topLeft = Offset.Zero,
+                size = Size(w, h),
+                cornerRadius = CornerRadius(trackRadius, trackRadius),
+            )
+
+            // 2. Elongated iOS 27 Pill Knob -> Expands & Morphs into Crystal Liquid Glass Droplet
+            val pad = 3.dp.toPx()
+            val restW = 35.dp.toPx()
+            val restH = h - pad * 2f
+            val morphW = restW + 6.dp.toPx() * liquidMorph
+            val morphH = restH + 4.dp.toPx() * liquidMorph
+            val travel = (w - restW - pad * 2f).coerceAtLeast(0f)
+            val restCenterX = pad + restW / 2f + travel * thumbFraction
+            val centerX = restCenterX.coerceIn(morphW / 2f - 1.5.dp.toPx(), w - morphW / 2f + 1.5.dp.toPx())
+            val centerY = h / 2f
+            val left = centerX - morphW / 2f
+            val top = centerY - morphH / 2f
+            val knobCorner = CornerRadius(morphH / 2f, morphH / 2f)
+
+            // Soft drop shadow beneath knob
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.20f - 0.06f * liquidMorph),
+                topLeft = Offset(left, top + 1.6.dp.toPx()),
+                size = Size(morphW, morphH),
+                cornerRadius = knobCorner,
+            )
+
+            // Knob body: pristine white at rest -> crystal-clear Liquid Glass droplet during interaction
+            val bodyAlpha = 1.0f - 0.80f * liquidMorph
+            drawRoundRect(
+                color = Color.White.copy(alpha = bodyAlpha),
+                topLeft = Offset(left, top),
+                size = Size(morphW, morphH),
+                cornerRadius = knobCorner,
+            )
+
+            if (liquidMorph > 0.02f) {
+                // Optical internal crystal sheen + caustic refraction band (matches Apple Liquid Glass toggle)
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0.00f to Color.White.copy(alpha = 0.72f * liquidMorph),
+                        0.26f to Color.White.copy(alpha = 0.14f * liquidMorph),
+                        0.72f to Color.Transparent,
+                        1.00f to Color.White.copy(alpha = 0.56f * liquidMorph),
+                        startY = top,
+                        endY = top + morphH,
+                    ),
+                    topLeft = Offset(left, top),
+                    size = Size(morphW, morphH),
+                    cornerRadius = knobCorner,
+                )
+
+                // Outer refractive chromatic rim (vibrant emerald caustic when ON, crisp crystal gray when OFF)
+                val rimAccent = if (thumbFraction >= 0.5f) {
+                    Color(0xFF16A34A)
+                } else {
+                    if (dark) Color(0xFFB0B8C4) else Color(0xFF8E8E93)
+                }
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to rimAccent.copy(alpha = 0.90f * liquidMorph),
+                        0.5f to Color.White.copy(alpha = 0.75f * liquidMorph),
+                        1.0f to rimAccent.copy(alpha = 0.95f * liquidMorph),
+                        startY = top,
+                        endY = top + morphH,
+                    ),
+                    topLeft = Offset(left, top),
+                    size = Size(morphW, morphH),
+                    cornerRadius = knobCorner,
+                    style = Stroke(width = 1.8.dp.toPx()),
+                )
+
+                // Crisp inner white specular highlight arc
+                val inset = 1.6.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.White.copy(alpha = 0.92f * liquidMorph),
+                        0.45f to Color.Transparent,
+                        0.60f to Color.Transparent,
+                        1.0f to Color.White.copy(alpha = 0.78f * liquidMorph),
+                        startY = top + inset,
+                        endY = top + morphH - inset,
+                    ),
+                    topLeft = Offset(left + inset, top + inset),
+                    size = Size((morphW - inset * 2f).coerceAtLeast(1f), (morphH - inset * 2f).coerceAtLeast(1f)),
+                    cornerRadius = CornerRadius((morphH / 2f - inset).coerceAtLeast(1f)),
+                    style = Stroke(width = 1.1.dp.toPx()),
+                )
+            } else {
+                // Crisp subtle specular rim even at rest
+                drawRoundRect(
+                    color = Color.Black.copy(alpha = 0.05f),
+                    topLeft = Offset(left, top),
+                    size = Size(morphW, morphH),
+                    cornerRadius = knobCorner,
+                    style = Stroke(width = 0.5.dp.toPx()),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Apple iOS 27 Title-Case Section Header (never ALL-CAPS, refined spacing & hierarchy).
+ */
+@Composable
+internal fun IosSectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
+    )
+}
+
+/**
+ * Apple iOS 27 Grouped Section Footnote (explains options cleanly beneath a grouped card).
+ */
+@Composable
+internal fun IosSectionFooter(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        lineHeight = 16.5.sp,
+        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.85f),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
+    )
+}
+
+/**
+ * MIUIX Compose × iOS 27 Concentric Grouped Inset Card (26.dp rounded corners + delicate optical rim).
+ */
+@Composable
+internal fun IosGroupedCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 26.dp,
+    insideMargin: PaddingValues = PaddingValues(0.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val shape = RoundedCornerShape(cornerRadius)
+    val cardBg = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val rimColor = if (dark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.055f)
+
+    if (onClick != null) {
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .border(0.65.dp, rimColor, shape),
+            colors = CardDefaults.defaultColors(color = cardBg),
+            cornerRadius = cornerRadius,
+            insideMargin = insideMargin,
+            pressFeedbackType = PressFeedbackType.Sink,
+            onClick = onClick,
+            content = content,
+        )
+    } else {
+        Card(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .border(0.65.dp, rimColor, shape),
+            colors = CardDefaults.defaultColors(color = cardBg),
+            cornerRadius = cornerRadius,
+            insideMargin = insideMargin,
+            pressFeedbackType = PressFeedbackType.None,
+            content = content,
+        )
+    }
+}
+
+/**
+ * Apple iOS 27 Inset Hairline Divider (never touches outer card edges; aligns cleanly with text start).
+ */
+@Composable
+internal fun IosInsetDivider(
+    startIndent: Dp = 16.dp,
+    endIndent: Dp = 16.dp,
+) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = startIndent, end = endIndent)
+            .height(0.55.dp)
+            .background(if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)),
+    )
+}
+
+/**
+ * iOS 27 Rounded-Square Tinted Leading Icon Badge (30.dp squircle).
+ */
+@Composable
+internal fun IosIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    Box(
+        modifier = modifier
+            .size(32.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(tint.copy(alpha = if (dark) 0.18f else 0.13f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(17.dp),
+        )
+    }
+}
+
+/**
+ * MIUIX Compose × iOS 27 Grouped Switch Row featuring IosLiquidGlassSwitch.
+ */
+@Composable
+internal fun IosSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            )
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.92f else 0.45f),
+                )
+            }
+        }
+        IosLiquidGlassSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+    }
+}
+
+/**
+ * Apple iOS 27 Checkmark Selection Row (matches Clear ✓ / Tinted Liquid Glass settings).
+ */
+@Composable
+internal fun IosCheckmarkRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+        if (selected) {
+            Icon(
+                imageVector = MiuixIcons.Ok,
+                contentDescription = "Selected",
+                tint = Color(0xFF0A84FF),
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Apple iOS 27 Grouped Navigation / Disclosure Row with optional trailing value and chevron.
+ */
+@Composable
+internal fun IosDisclosureRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    valueText: String? = null,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon()
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+            )
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.5.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.92f else 0.45f),
+                )
+            }
+        }
+        if (!valueText.isNullOrBlank()) {
+            Text(
+                text = valueText,
+                fontSize = 13.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = "›",
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Medium,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+        )
     }
 }
 

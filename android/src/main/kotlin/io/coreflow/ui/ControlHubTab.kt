@@ -7,7 +7,6 @@ import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,11 +48,8 @@ import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowOverlayService
 import io.coreflow.CoreFlowTileService
 import io.coreflow.R
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -65,11 +60,8 @@ import top.yukonga.miuix.kmp.icon.extended.Ok
 import top.yukonga.miuix.kmp.icon.extended.Stopwatch
 import top.yukonga.miuix.kmp.icon.extended.Timer
 import top.yukonga.miuix.kmp.icon.extended.Tune
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.Locale
@@ -131,10 +123,10 @@ fun ControlHubTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 26.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -147,20 +139,16 @@ fun ControlHubTab(
                     features.batteryStepCharging,
                 ).count { it }
                 val summaryAccent = when {
-                    activeCount >= 4 -> Color(0xFF22C55E)
-                    activeCount >= 2 -> Color(0xFF3482FF)
-                    else -> Color(0xFFF59E0B)
+                    activeCount >= 4 -> Color(0xFF30D158)
+                    activeCount >= 2 -> Color(0xFF0A84FF)
+                    else -> Color(0xFFFF9F0A)
                 }
-                val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
 
-                // Compact Active Controls Status Strip
+                // Compact iOS 27 Active Controls Status Pill Card
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.8.dp, subtleBorder, RoundedCornerShape(18.dp)),
+                    IosGroupedCard(
+                        cornerRadius = 22.dp,
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
-                        pressFeedbackType = PressFeedbackType.None,
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -170,7 +158,7 @@ fun ControlHubTab(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(summaryAccent.copy(alpha = if (dark) 0.16f else 0.11f))
+                                    .background(summaryAccent.copy(alpha = if (dark) 0.18f else 0.12f))
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -203,7 +191,7 @@ fun ControlHubTab(
                                         "Customized to your preferences"
                                     }
                                 },
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -215,51 +203,50 @@ fun ControlHubTab(
 
                 // Group 1: Performance & Fluidity
                 item {
-                    SmallTitle(
-                        text = if (strings.isIndonesian) "Performa & Kelancaran" else "Performance & Fluidity",
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "Performa & Kelancaran" else "Performance & Fluidity",
                     )
                 }
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        pressFeedbackType = PressFeedbackType.None,
-                    ) {
-                        SwitchPreference(
+                    IosGroupedCard {
+                        IosSwitchRow(
                             title = if (strings.isIndonesian) "Jaga Layar Tetap Mulus" else "Keep Display Smooth",
                             summary = if (strings.isIndonesian) {
                                 "Mengurangi patah-patah saat scroll dan bermain game"
                             } else {
                                 "Reduces stutter during scrolling and gaming"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Tune, Color(0xFF3482FF)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, Color(0xFF0A84FF)) },
                             checked = features.frameSmoothness,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_frame_smoothness", "Smooth Display", enabled)
                             },
                         )
-                        SwitchPreference(
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosSwitchRow(
                             title = if (strings.isIndonesian) "Percepat Buka Aplikasi" else "Faster App Launches",
                             summary = if (strings.isIndonesian) {
                                 "Menyiapkan aplikasi favoritmu agar terbuka lebih sigap"
                             } else {
                                 "Prepares your favorite apps so they open faster"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Stopwatch, Color(0xFF8B5CF6)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Stopwatch, Color(0xFFAF52DE)) },
                             checked = features.storageBurst,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_storage_burst", "Fast Launch", enabled)
                             },
                         )
-                        SwitchPreference(
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosSwitchRow(
                             title = if (strings.isIndonesian) "Boost Kamera" else "Camera Boost",
                             summary = if (strings.isIndonesian) {
                                 "Membuka kamera dan mengambil foto lebih responsif"
                             } else {
                                 "Makes camera launch and capture feel snappier"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Layers, Color(0xFF0EA5E9)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Layers, Color(0xFF32ADE6)) },
                             checked = features.cameraBoost,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -271,37 +258,35 @@ fun ControlHubTab(
 
                 // Group 2: Thermal & Battery Care
                 item {
-                    SmallTitle(
-                        text = if (strings.isIndonesian) "Suhu & Baterai" else "Thermal & Battery",
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "Suhu & Baterai" else "Thermal & Battery",
                     )
                 }
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        pressFeedbackType = PressFeedbackType.None,
-                    ) {
-                        SwitchPreference(
+                    IosGroupedCard {
+                        IosSwitchRow(
                             title = if (strings.isIndonesian) "Jaga Suhu Tetap Adem" else "Keep Device Cool",
                             summary = if (strings.isIndonesian) {
                                 "Menahan panas berlebih secara halus sebelum HP terasa panas"
                             } else {
                                 "Gently paces heat before the device gets uncomfortable"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Timer, Color(0xFF10B981)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Timer, Color(0xFF30D158)) },
                             checked = features.thermalPacing,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_thermal_pacing", "Thermal Care", enabled)
                             },
                         )
-                        SwitchPreference(
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosSwitchRow(
                             title = if (strings.isIndonesian) "Jaga Kesehatan Baterai" else "Battery Care",
                             summary = if (strings.isIndonesian) {
                                 "Menjaga suhu saat mengisi daya agar baterai lebih awet"
                             } else {
                                 "Protects battery temperature during charging"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Ok, Color(0xFF22C55E)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Ok, Color(0xFF34C759)) },
                             checked = features.batteryStepCharging,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -309,14 +294,15 @@ fun ControlHubTab(
                             },
                         )
                         if (batt.bypassSupported) {
-                            SwitchPreference(
+                            IosInsetDivider(startIndent = 60.dp)
+                            IosSwitchRow(
                                 title = if (strings.isIndonesian) "Bypass Charging saat Gaming" else "Bypass Charging in Games",
                                 summary = if (strings.isIndonesian) {
                                     "Alirkan daya langsung dari charger saat bermain agar HP tetap dingin"
                                 } else {
                                     "Route charger power directly during games to keep battery cool"
                                 },
-                                startAction = { ControlLeadingIcon(MiuixIcons.HorizontalSplit, Color(0xFFF59E0B)) },
+                                leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, Color(0xFFFF9F0A)) },
                                 checked = powerCfg.bypassOnGaming,
                                 enabled = !busy,
                                 onCheckedChange = { enabled ->
@@ -331,39 +317,40 @@ fun ControlHubTab(
                     }
                 }
 
-                // Group 3: Clean Xiaomi ArrowPreference Links (Studio + Pro Mode)
+                // Group 3: Guide & Advanced (iOS 27 Grouped Disclosure Rows)
                 item {
-                    SmallTitle(
-                        text = if (strings.isIndonesian) "Panduan & Lanjutan" else "Guide & Advanced",
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "Panduan & Lanjutan" else "Guide & Advanced",
                     )
                 }
                 item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
+                    IosGroupedCard {
+                        IosDisclosureRow(
                             title = "CoreFlow Studio",
                             summary = if (strings.isIndonesian) {
                                 "Pelajari cara kerja setiap kontrol dalam 1 menit"
                             } else {
                                 "Learn what each control does in 1 minute"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Info, MiuixTheme.colorScheme.primary) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Info, Color(0xFF0A84FF)) },
                             onClick = onOpenStudio,
                         )
-                        ArrowPreference(
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosDisclosureRow(
                             title = if (strings.isIndonesian) "Buka Mode Pro" else "Switch to Pro Mode",
                             summary = if (strings.isIndonesian) {
                                 "Akses klaster CPU, Thermal Zone, dan kontrol hardware lengkap"
                             } else {
                                 "Access CPU clusters, Thermal Zones, and full hardware controls"
                             },
-                            startAction = { ControlLeadingIcon(MiuixIcons.Tune, Color(0xFF6366F1)) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, Color(0xFF5E5CE6)) },
                             onClick = { onToggleProMode(true) },
                         )
                     }
                 }
             } else {
             // 0. Autonomous Co-Pilot Dynamic Subsystem Knobs
-            item { SmallTitle(text = strings.sectionCopilot) }
+            item { IosSectionHeader(title = strings.sectionCopilot) }
             item {
                 val discovered = status?.semanticKnobsDiscovered ?: 0
                 val active = status?.semanticKnobsActive ?: 0
@@ -375,9 +362,8 @@ fun ControlHubTab(
                 val rampPct = (((status?.bootRampProgress ?: 1f) * 100f).toInt()).coerceIn(0, 100)
                 val isSoftRamp = !isBootSettle && status?.isRunning == true && rampPct < 100
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(14.dp),
+                IosGroupedCard(
+                    insideMargin = PaddingValues(16.dp),
                 ) {
                     if (isBootSettle || isSoftRamp) {
                         val badgeColor = Color(0xFF38BDF8)
@@ -530,13 +516,13 @@ fun ControlHubTab(
             }
 
             // 1. CPU & EAS Scheduler Domain
-            item { SmallTitle(text = strings.sectionCpu) }
+            item { IosSectionHeader(title = strings.sectionCpu) }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                IosGroupedCard {
                     if (clusters.isNotEmpty()) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
                             for (c in clusters) {
                                 val curMhz = if (c.curKhz > 0L) "${c.curKhz / 1000L} MHz" else "--"
@@ -567,8 +553,9 @@ fun ControlHubTab(
                                 }
                             }
                         }
+                        IosInsetDivider()
                     }
-                    SwitchPreference(
+                    IosSwitchRow(
                         checked = features.frameSmoothness,
                         onCheckedChange = { onToggleFeature("enable_frame_smoothness", "Frame Smoothness", it) },
                         title = "Per-TID Frame Smoothness",
@@ -579,11 +566,11 @@ fun ControlHubTab(
             }
 
             // 2. GPU, Display & Thermal Zones Domain
-            item { SmallTitle(text = strings.sectionGpuThermal) }
+            item { IosSectionHeader(title = strings.sectionGpuThermal) }
             item {
-                Card(modifier = Modifier.fillMaxWidth()) {
+                IosGroupedCard {
                     Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Row(
@@ -617,399 +604,413 @@ fun ControlHubTab(
                                     .fillMaxHeight(),
                             )
                         }
-                    if (zones.isNotEmpty()) {
-                        val zonePairs = zones.take(6).chunked(2)
-                        for (pair in zonePairs) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                for (z in pair) {
-                                    val zColor = when {
-                                        z.celsius >= 55f -> Color(0xFFEF4444)
-                                        z.celsius >= 45f -> Color(0xFFF59E0B)
-                                        else -> Color(0xFF22C55E)
+                        if (zones.isNotEmpty()) {
+                            val zonePairs = zones.take(6).chunked(2)
+                            for (pair in zonePairs) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    for (z in pair) {
+                                        val zColor = when {
+                                            z.celsius >= 55f -> Color(0xFFEF4444)
+                                            z.celsius >= 45f -> Color(0xFFF59E0B)
+                                            else -> Color(0xFF22C55E)
+                                        }
+                                        MetricPill(
+                                            label = z.type,
+                                            value = String.format(Locale.US, "%.1f°C", z.celsius),
+                                            accent = zColor,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight(),
+                                        )
                                     }
-                                    MetricPill(
-                                        label = z.type,
-                                        value = String.format(Locale.US, "%.1f°C", z.celsius),
-                                        accent = zColor,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight(),
-                                    )
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                                 }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     }
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = features.thermalPacing,
+                        onCheckedChange = { onToggleFeature("enable_thermal_pacing", "Thermal Pacing", it) },
+                        title = "Rust PID + RLS Thermal Pacing",
+                        summary = "Source: ${status?.thermalSource ?: "oem_policy"} · Managed: ${status?.managedEnvelopeNodes ?: 0} nodes",
+                        enabled = !busy,
+                    )
                 }
-                SwitchPreference(
-                    checked = features.thermalPacing,
-                    onCheckedChange = { onToggleFeature("enable_thermal_pacing", "Thermal Pacing", it) },
-                    title = "Rust PID + RLS Thermal Pacing",
-                    summary = "Source: ${status?.thermalSource ?: "oem_policy"} · Managed: ${status?.managedEnvelopeNodes ?: 0} nodes",
-                    enabled = !busy,
-                )
             }
-        }
 
-        // 3. Power & CFJ4 Bypass Charging Domain
-        item { SmallTitle(text = strings.sectionPower) }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                if (batt.available) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MetricPill(
-                            label = "Battery",
-                            value = batt.capacityPct?.let { "$it%" } ?: batt.status,
-                            accent = if (batt.bypassActive) Color(0xFF10B981) else Color(0xFF22C55E),
+            // 3. Power & CFJ4 Bypass Charging Domain
+            item { IosSectionHeader(title = strings.sectionPower) }
+            item {
+                IosGroupedCard {
+                    if (batt.available) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                        MetricPill(
-                            label = "Power",
-                            value = if (batt.powerMw > 0f) String.format(Locale.US, "%.1f W", batt.powerMw / 1000f) else "--",
-                            accent = Color(0xFF38BDF8),
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                        MetricPill(
-                            label = "Batt Temp",
-                            value = batt.temperatureCelsius?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--",
-                            accent = Color(0xFFF59E0B),
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
-                }
-
-                // Capability-driven ("Absent, Not Disabled"): show Bypass controls ONLY if kernel supports it
-                if (batt.bypassSupported) {
-                    SwitchPreference(
-                        checked = powerCfg.bypassCharging,
-                        onCheckedChange = {
-                            onSetPowerControl(
-                                "bypass_charging",
-                                if (it) "true" else "false",
-                                if (it) "Bypass Charging enabled (CFJ4 protected)" else "Bypass Charging disabled",
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricPill(
+                                label = "Battery",
+                                value = batt.capacityPct?.let { "$it%" } ?: batt.status,
+                                accent = if (batt.bypassActive) Color(0xFF10B981) else Color(0xFF22C55E),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
-                        },
-                        title = "Bypass Charging",
-                        summary = if (batt.bypassActive) {
-                            "Active (${batt.bypassReason}) — powering phone directly without heating battery"
-                        } else {
-                            "Suspend battery charging while plugged in (zero-trace CFJ4 rollback)"
-                        },
-                        enabled = !busy,
-                    )
-                    SwitchPreference(
-                        checked = powerCfg.bypassOnGaming,
-                        onCheckedChange = {
-                            onSetPowerControl(
-                                "bypass_on_gaming",
-                                if (it) "true" else "false",
-                                if (it) "Auto Bypass in Games enabled" else "Auto Bypass in Games disabled",
+                            MetricPill(
+                                label = "Power",
+                                value = if (batt.powerMw > 0f) String.format(Locale.US, "%.1f W", batt.powerMw / 1000f) else "--",
+                                accent = Color(0xFF38BDF8),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
-                        },
-                        title = "Auto Bypass in Gaming Mode",
-                        summary = "Automatically engage bypass charging whenever a game is active",
-                        enabled = !busy,
-                    )
-                    OverlayDropdownPreference(
-                        items = chargeLimitOptions,
-                        selectedIndex = chargeLimitIdx,
-                        title = "Battery Charge Ceiling",
-                        summary = "Pause charging at target % with 3% hysteresis to extend battery lifespan",
-                        enabled = !busy,
-                        onSelectedIndexChange = { idx ->
-                            val target = chargeLimitValues[idx]
-                            onSetPowerControl(
-                                "charge_limit_pct",
-                                target.toString(),
-                                if (target == 0) "Charge Ceiling disabled" else "Charge Ceiling set to $target%",
-                            )
-                        },
-                    )
-                }
-
-                SwitchPreference(
-                    checked = features.batteryStepCharging,
-                    onCheckedChange = { onToggleFeature("enable_battery_step_charging", "Thermal Step Charging", it) },
-                    title = "Thermal Step Charging Guard",
-                    summary = if (batt.thermalStepActive) "Stepped down due to battery heat" else "Protects battery longevity during hot fast-charging",
-                    enabled = !busy,
-                )
-            }
-        }
-
-        // 4. Memory & Storage Domain
-        item { SmallTitle(text = strings.sectionMemStorage) }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (mem.totalBytes > 0L) {
-                        val usedGb = (mem.totalBytes - mem.availableBytes).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
-                        val totGb = mem.totalBytes / (1024.0 * 1024.0 * 1024.0)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("RAM Usage", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
-                            Text(
-                                String.format(Locale.US, "%.1f / %.1f GB", usedGb, totGb),
-                                fontSize = 11.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            MetricPill(
+                                label = "Batt Temp",
+                                value = batt.temperatureCelsius?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--",
+                                accent = Color(0xFFF59E0B),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                             )
                         }
-                        UsageBar(fraction = mem.ramUsedFraction, color = Color(0xFF38BDF8))
+                        IosInsetDivider()
                     }
-                    if (mem.swapTotalBytes > 0L) {
-                        val usedZ = (mem.swapTotalBytes - mem.swapFreeBytes).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
-                        val totZ = mem.swapTotalBytes / (1024.0 * 1024.0 * 1024.0)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("ZRAM / Swap", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
-                            Text(
-                                String.format(Locale.US, "%.1f / %.1f GB", usedZ, totZ),
-                                fontSize = 11.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        UsageBar(fraction = mem.zramUsedFraction, color = Color(0xFFA78BFA))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MetricPill(
-                            label = "CPU PSI",
-                            value = status?.cpuPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        MetricPill(
-                            label = "Mem PSI",
-                            value = status?.memPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        MetricPill(
-                            label = "I/O PSI",
-                            value = status?.ioPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                }
-                val hf = status?.hyperFluid ?: CoreFlowManager.HyperFluidStats()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MetricPill(
-                        label = if (strings.isIndonesian) "Mem Health" else "Mem Health",
-                        value = "${hf.memoryHealthPct}%",
-                        accent = if (hf.memoryHealthPct >= 75) Color(0xFF22C55E) else Color(0xFFF59E0B),
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                    MetricPill(
-                        label = "Compactions",
-                        value = "${hf.idleCompactions}",
-                        accent = Color(0xFF38BDF8),
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                    MetricPill(
-                        label = "Preloads",
-                        value = "${hf.predictivePreloads}",
-                        accent = Color(0xFFA78BFA),
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
-                SwitchPreference(
-                    checked = features.storageBurst,
-                    onCheckedChange = { onToggleFeature("enable_storage_burst", "Storage Burst", it) },
-                    title = "Dynamic ${status?.hardware?.storageType ?: "UFS"} Launch Burst",
-                    summary = "Active read-ahead: ${status?.readAheadKb ?: 0} KB · Background I/O isolation",
-                    enabled = !busy,
-                )
-                SwitchPreference(
-                    checked = features.memoryGuard,
-                    onCheckedChange = { onToggleFeature("enable_memory_guard", "Memory Guard", it) },
-                    title = "MGLRU & Smart Pre-Read",
-                    summary = if (status?.hardware?.mglruAvailable == true) {
-                        "Linux MGLRU active · Working-set anti-stutter guard"
-                    } else {
-                        "Working-set anti-stutter & posix_fadvise pre-warm"
-                    },
-                    enabled = !busy,
-                )
-                SwitchPreference(
-                    checked = features.idleCompaction,
-                    onCheckedChange = { onToggleFeature("enable_idle_compaction", "Idle Compaction", it) },
-                    title = if (strings.isIndonesian) "Anti-Aging Memory Compaction" else "9-Hour Anti-Aging Compaction",
-                    summary = if (strings.isIndonesian) {
-                        "Defragmentasi RAM otomatis saat layar mati & dingin (< 42°C)"
-                    } else {
-                        "Proactive RAM defragmentation during cool ScreenOff idle (< 42°C)"
-                    },
-                    enabled = !busy,
-                )
-                SwitchPreference(
-                    checked = features.predictivePreload,
-                    onCheckedChange = { onToggleFeature("enable_predictive_preload", "Predictive Preloader", it) },
-                    title = if (strings.isIndonesian) "Rust Predictive App Preloader" else "Rust Predictive App Preloader",
-                    summary = if (hf.lastPredictedPackage.isNotBlank()) {
-                        "Last pre-warmed: ${hf.lastPredictedPackage}"
-                    } else if (strings.isIndonesian) {
-                        "Prediksi Markov (<1 KB RAM) menghangatkan APK/SO sebelum dibuka"
-                    } else {
-                        "Markov predictor (<1 KB RAM) pre-warms APK/SO pages before launch"
-                    },
-                    enabled = !busy,
-                )
-                SwitchPreference(
-                    checked = features.cameraBoost,
-                    onCheckedChange = { onToggleFeature("enable_camera_boost", "Camera Full-Chain", it) },
-                    title = if (strings.isIndonesian) "Fast-Launch Kamera & Video Chain" else "Fast-Launch Camera & Video Chain",
-                    summary = if (strings.isIndonesian) {
-                        "Boost Per-TID UClamp untuk cameraserver, Camera HAL & MediaCodec"
-                    } else {
-                        "Per-TID UClamp full-chain boost for cameraserver, Camera HAL & MediaCodec"
-                    },
-                    enabled = !busy,
-                )
-            }
-        }
 
-        // 5. Floating Game HUD & Quick Settings Tiles
-        item { SmallTitle(text = strings.sectionHudTiles) }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                SwitchPreference(
-                    checked = overlayRunning,
-                    onCheckedChange = { enable ->
-                        if (enable) {
-                            if (!Settings.canDrawOverlays(context)) {
-                                val intent = Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}"),
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
-                                onMessage("Enable 'Display over other apps' then toggle HUD on")
+                    // Capability-driven ("Absent, Not Disabled"): show Bypass controls ONLY if kernel supports it
+                    if (batt.bypassSupported) {
+                        IosSwitchRow(
+                            checked = powerCfg.bypassCharging,
+                            onCheckedChange = {
+                                onSetPowerControl(
+                                    "bypass_charging",
+                                    if (it) "true" else "false",
+                                    if (it) "Bypass Charging enabled (CFJ4 protected)" else "Bypass Charging disabled",
+                                )
+                            },
+                            title = "Bypass Charging",
+                            summary = if (batt.bypassActive) {
+                                "Active (${batt.bypassReason}) — powering phone directly without heating battery"
                             } else {
-                                CoreFlowOverlayService.start(context, hudIntervalValues[hudIntervalIdx])
-                                onMessage("Real FPS Game HUD started — tap HUD pill to expand Game Panel")
+                                "Suspend battery charging while plugged in (zero-trace CFJ4 rollback)"
+                            },
+                            enabled = !busy,
+                        )
+                        IosInsetDivider()
+                        IosSwitchRow(
+                            checked = powerCfg.bypassOnGaming,
+                            onCheckedChange = {
+                                onSetPowerControl(
+                                    "bypass_on_gaming",
+                                    if (it) "true" else "false",
+                                    if (it) "Auto Bypass in Games enabled" else "Auto Bypass in Games disabled",
+                                )
+                            },
+                            title = "Auto Bypass in Gaming Mode",
+                            summary = "Automatically engage bypass charging whenever a game is active",
+                            enabled = !busy,
+                        )
+                        IosInsetDivider()
+                        OverlayDropdownPreference(
+                            items = chargeLimitOptions,
+                            selectedIndex = chargeLimitIdx,
+                            title = "Battery Charge Ceiling",
+                            summary = "Pause charging at target % with 3% hysteresis to extend battery lifespan",
+                            enabled = !busy,
+                            onSelectedIndexChange = { idx ->
+                                val target = chargeLimitValues[idx]
+                                onSetPowerControl(
+                                    "charge_limit_pct",
+                                    target.toString(),
+                                    if (target == 0) "Charge Ceiling disabled" else "Charge Ceiling set to $target%",
+                                )
+                            },
+                        )
+                        IosInsetDivider()
+                    }
+
+                    IosSwitchRow(
+                        checked = features.batteryStepCharging,
+                        onCheckedChange = { onToggleFeature("enable_battery_step_charging", "Thermal Step Charging", it) },
+                        title = "Thermal Step Charging Guard",
+                        summary = if (batt.thermalStepActive) "Stepped down due to battery heat" else "Protects battery longevity during hot fast-charging",
+                        enabled = !busy,
+                    )
+                }
+            }
+
+            // 4. Memory & Storage Domain
+            item { IosSectionHeader(title = strings.sectionMemStorage) }
+            item {
+                IosGroupedCard {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (mem.totalBytes > 0L) {
+                            val usedGb = (mem.totalBytes - mem.availableBytes).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
+                            val totGb = mem.totalBytes / (1024.0 * 1024.0 * 1024.0)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("RAM Usage", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                                Text(
+                                    String.format(Locale.US, "%.1f / %.1f GB", usedGb, totGb),
+                                    fontSize = 11.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
                             }
-                        } else {
-                            CoreFlowOverlayService.stop(context)
-                            onMessage("Floating Game HUD stopped")
+                            UsageBar(fraction = mem.ramUsedFraction, color = Color(0xFF38BDF8))
                         }
-                    },
-                    title = "Floating Real FPS Game HUD",
-                    summary = "Draggable HUD with live FPS, Temp, Render % & tap-to-expand Game Panel",
-                )
-                OverlayDropdownPreference(
-                    items = hudIntervalLabels,
-                    selectedIndex = hudIntervalIdx,
-                    title = "HUD Polling Rate",
-                    onSelectedIndexChange = { newIdx ->
-                        hudIntervalIdx = newIdx
-                        if (overlayRunning) CoreFlowOverlayService.start(context, hudIntervalValues[newIdx])
-                    },
-                )
-                ArrowPreference(
-                    title = "Pin Quick Settings Tile (Autonomous / Pause)",
-                    summary = "1-tap Autonomous ↔ Paused (Stock OEM A/B) toggle with live SoC temp & headroom",
-                    onClick = {
-                        val sbm = context.getSystemService(StatusBarManager::class.java) ?: return@ArrowPreference
-                        sbm.requestAddTileService(
-                            ComponentName(context, CoreFlowTileService::class.java),
-                            context.getString(R.string.qs_tile_label),
-                            AndroidIcon.createWithResource(context, R.drawable.ic_coreflow_tile),
-                            context.mainExecutor,
-                        ) { res ->
-                            onMessage(
-                                if (res == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
-                                    "Autonomous Tile added to Control Center"
-                                } else {
-                                    "Autonomous Tile already added or cancelled"
-                                },
+                        if (mem.swapTotalBytes > 0L) {
+                            val usedZ = (mem.swapTotalBytes - mem.swapFreeBytes).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
+                            val totZ = mem.swapTotalBytes / (1024.0 * 1024.0 * 1024.0)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("ZRAM / Swap", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                                Text(
+                                    String.format(Locale.US, "%.1f / %.1f GB", usedZ, totZ),
+                                    fontSize = 11.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            UsageBar(fraction = mem.zramUsedFraction, color = Color(0xFFA78BFA))
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricPill(
+                                label = "CPU PSI",
+                                value = status?.cpuPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            MetricPill(
+                                label = "Mem PSI",
+                                value = status?.memPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            MetricPill(
+                                label = "I/O PSI",
+                                value = status?.ioPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
-                    },
-                )
-                if (batt.bypassSupported) {
-                    ArrowPreference(
-                        title = "Pin Quick Settings Tile (Bypass Charging)",
-                        summary = "1-tap Bypass Charging ON/OFF right from Control Center",
+                        val hf = status?.hyperFluid ?: CoreFlowManager.HyperFluidStats()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MetricPill(
+                                label = "Mem Health",
+                                value = "${hf.memoryHealthPct}%",
+                                accent = if (hf.memoryHealthPct >= 75) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            MetricPill(
+                                label = "Compactions",
+                                value = "${hf.idleCompactions}",
+                                accent = Color(0xFF38BDF8),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                            MetricPill(
+                                label = "Preloads",
+                                value = "${hf.predictivePreloads}",
+                                accent = Color(0xFFA78BFA),
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                            )
+                        }
+                    }
+                    val hf = status?.hyperFluid ?: CoreFlowManager.HyperFluidStats()
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = features.storageBurst,
+                        onCheckedChange = { onToggleFeature("enable_storage_burst", "Storage Burst", it) },
+                        title = "Dynamic ${status?.hardware?.storageType ?: "UFS"} Launch Burst",
+                        summary = "Active read-ahead: ${status?.readAheadKb ?: 0} KB · Background I/O isolation",
+                        enabled = !busy,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = features.memoryGuard,
+                        onCheckedChange = { onToggleFeature("enable_memory_guard", "Memory Guard", it) },
+                        title = "MGLRU & Smart Pre-Read",
+                        summary = if (status?.hardware?.mglruAvailable == true) {
+                            "Linux MGLRU active · Working-set anti-stutter guard"
+                        } else {
+                            "Working-set anti-stutter & posix_fadvise pre-warm"
+                        },
+                        enabled = !busy,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = features.idleCompaction,
+                        onCheckedChange = { onToggleFeature("enable_idle_compaction", "Idle Compaction", it) },
+                        title = if (strings.isIndonesian) "Anti-Aging Memory Compaction" else "9-Hour Anti-Aging Compaction",
+                        summary = if (strings.isIndonesian) {
+                            "Defragmentasi RAM otomatis saat layar mati & dingin (< 42°C)"
+                        } else {
+                            "Proactive RAM defragmentation during cool ScreenOff idle (< 42°C)"
+                        },
+                        enabled = !busy,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = features.predictivePreload,
+                        onCheckedChange = { onToggleFeature("enable_predictive_preload", "Predictive Preloader", it) },
+                        title = "Rust Predictive App Preloader",
+                        summary = if (hf.lastPredictedPackage.isNotBlank()) {
+                            "Last pre-warmed: ${hf.lastPredictedPackage}"
+                        } else if (strings.isIndonesian) {
+                            "Prediksi Markov (<1 KB RAM) menghangatkan APK/SO sebelum dibuka"
+                        } else {
+                            "Markov predictor (<1 KB RAM) pre-warms APK/SO pages before launch"
+                        },
+                        enabled = !busy,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = features.cameraBoost,
+                        onCheckedChange = { onToggleFeature("enable_camera_boost", "Camera Full-Chain", it) },
+                        title = if (strings.isIndonesian) "Fast-Launch Kamera & Video Chain" else "Fast-Launch Camera & Video Chain",
+                        summary = if (strings.isIndonesian) {
+                            "Boost Per-TID UClamp untuk cameraserver, Camera HAL & MediaCodec"
+                        } else {
+                            "Per-TID UClamp full-chain boost for cameraserver, Camera HAL & MediaCodec"
+                        },
+                        enabled = !busy,
+                    )
+                }
+            }
+
+            // 5. Floating Game HUD & Quick Settings Tiles
+            item { IosSectionHeader(title = strings.sectionHudTiles) }
+            item {
+                IosGroupedCard {
+                    IosSwitchRow(
+                        checked = overlayRunning,
+                        onCheckedChange = { enable ->
+                            if (enable) {
+                                if (!Settings.canDrawOverlays(context)) {
+                                    val intent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}"),
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                    onMessage("Enable 'Display over other apps' then toggle HUD on")
+                                } else {
+                                    CoreFlowOverlayService.start(context, hudIntervalValues[hudIntervalIdx])
+                                    onMessage("Real FPS Game HUD started — tap HUD pill to expand Game Panel")
+                                }
+                            } else {
+                                CoreFlowOverlayService.stop(context)
+                                onMessage("Floating Game HUD stopped")
+                            }
+                        },
+                        title = "Floating Real FPS Game HUD",
+                        summary = "Draggable HUD with live FPS, Temp, Render % & tap-to-expand Game Panel",
+                    )
+                    IosInsetDivider()
+                    OverlayDropdownPreference(
+                        items = hudIntervalLabels,
+                        selectedIndex = hudIntervalIdx,
+                        title = "HUD Polling Rate",
+                        onSelectedIndexChange = { newIdx ->
+                            hudIntervalIdx = newIdx
+                            if (overlayRunning) CoreFlowOverlayService.start(context, hudIntervalValues[newIdx])
+                        },
+                    )
+                    IosInsetDivider()
+                    IosDisclosureRow(
+                        title = "Pin Quick Settings Tile (Autonomous / Pause)",
+                        summary = "1-tap Autonomous ↔ Paused (Stock OEM A/B) toggle with live SoC temp & headroom",
                         onClick = {
-                            val sbm = context.getSystemService(StatusBarManager::class.java) ?: return@ArrowPreference
+                            val sbm = context.getSystemService(StatusBarManager::class.java) ?: return@IosDisclosureRow
                             sbm.requestAddTileService(
-                                ComponentName(context, CoreFlowBypassTileService::class.java),
-                                context.getString(R.string.qs_bypass_tile_label),
-                                AndroidIcon.createWithResource(context, R.drawable.ic_bypass_tile),
+                                ComponentName(context, CoreFlowTileService::class.java),
+                                context.getString(R.string.qs_tile_label),
+                                AndroidIcon.createWithResource(context, R.drawable.ic_coreflow_tile),
                                 context.mainExecutor,
                             ) { res ->
                                 onMessage(
                                     if (res == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
-                                        "Bypass Tile added to Control Center"
+                                        "Autonomous Tile added to Control Center"
                                     } else {
-                                        "Bypass Tile already added or cancelled"
+                                        "Autonomous Tile already added or cancelled"
                                     },
                                 )
                             }
                         },
                     )
+                    if (batt.bypassSupported) {
+                        IosInsetDivider()
+                        IosDisclosureRow(
+                            title = "Pin Quick Settings Tile (Bypass Charging)",
+                            summary = "1-tap Bypass Charging ON/OFF right from Control Center",
+                            onClick = {
+                                val sbm = context.getSystemService(StatusBarManager::class.java) ?: return@IosDisclosureRow
+                                sbm.requestAddTileService(
+                                    ComponentName(context, CoreFlowBypassTileService::class.java),
+                                    context.getString(R.string.qs_bypass_tile_label),
+                                    AndroidIcon.createWithResource(context, R.drawable.ic_bypass_tile),
+                                    context.mainExecutor,
+                                ) { res ->
+                                    onMessage(
+                                        if (res == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED) {
+                                            "Bypass Tile added to Control Center"
+                                        } else {
+                                            "Bypass Tile already added or cancelled"
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
-        }
 
-        item {
-            SmallTitle(
-                text = if (strings.isIndonesian) "Panduan & Mode" else "Guide & Mode",
-            )
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                ArrowPreference(
-                    title = "CoreFlow Studio",
-                    summary = if (strings.isIndonesian) {
-                        "Panduan bahasa santai untuk setiap fitur & sensor CoreFlow"
-                    } else {
-                        "Plain-language guide for every CoreFlow subsystem"
-                    },
-                    startAction = { ControlLeadingIcon(MiuixIcons.Info, MiuixTheme.colorScheme.primary) },
-                    onClick = onOpenStudio,
-                )
-                ArrowPreference(
-                    title = if (strings.isIndonesian) "Kembali ke Mode Lite" else "Switch to Lite Mode",
-                    summary = if (strings.isIndonesian) {
-                        "Tampilan ringkas 4 tab tanpa metrik kernel teknis"
-                    } else {
-                        "Clean 4-tab view without technical kernel telemetry"
-                    },
-                    startAction = { ControlLeadingIcon(MiuixIcons.Tune, Color(0xFF10B981)) },
-                    onClick = { onToggleProMode(false) },
+            item {
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Panduan & Mode" else "Guide & Mode",
                 )
             }
-        }
+            item {
+                IosGroupedCard {
+                    IosDisclosureRow(
+                        title = "CoreFlow Studio",
+                        summary = if (strings.isIndonesian) {
+                            "Panduan bahasa santai untuk setiap fitur & sensor CoreFlow"
+                        } else {
+                            "Plain-language guide for every CoreFlow subsystem"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info, Color(0xFF0A84FF)) },
+                        onClick = onOpenStudio,
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosDisclosureRow(
+                        title = if (strings.isIndonesian) "Kembali ke Mode Lite" else "Switch to Lite Mode",
+                        summary = if (strings.isIndonesian) {
+                            "Tampilan ringkas 4 tab tanpa metrik kernel teknis"
+                        } else {
+                            "Clean 4-tab view without technical kernel telemetry"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Tune, Color(0xFF30D158)) },
+                        onClick = { onToggleProMode(false) },
+                    )
+                }
+            }
 
-        }
+            }
 
-        item { Spacer(Modifier.height(12.dp)) }
+            item { Spacer(Modifier.height(12.dp)) }
         }
     }
 }
@@ -1033,28 +1034,6 @@ private fun UsageBar(fraction: Float, color: Color) {
                     .background(color),
             )
         }
-    }
-}
-
-@Composable
-private fun ControlLeadingIcon(
-    icon: ImageVector,
-    tint: Color,
-) {
-    Box(
-        modifier = Modifier
-            .padding(end = 12.dp)
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = 0.13f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(18.dp),
-        )
     }
 }
 

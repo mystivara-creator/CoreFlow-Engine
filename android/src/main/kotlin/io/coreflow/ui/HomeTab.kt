@@ -70,7 +70,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -124,19 +123,17 @@ fun HomeTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (hasRoot == false || lastError != null) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(16.dp),
-                        pressFeedbackType = PressFeedbackType.Sink,
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(18.dp),
                         onClick = onRefresh,
                     ) {
                         Text(
@@ -178,10 +175,8 @@ fun HomeTab(
                             },
                         )
                     }
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(14.dp),
-                        pressFeedbackType = PressFeedbackType.Sink,
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
                         onClick = onOpenUpdateCenter,
                     ) {
                         Row(
@@ -306,7 +301,7 @@ fun HomeTab(
                     val powerProgress = ((pwrW ?: 1.5f) / 6.0f).coerceIn(0.10f, 1f)
                     val powerColor = Color(0xFF38BDF8)
 
-                    val cardShape = RoundedCornerShape(22.dp)
+                    val cardShape = RoundedCornerShape(26.dp)
                     val glassRim = if (dark) {
                         Brush.verticalGradient(
                             colors = listOf(
@@ -322,13 +317,14 @@ fun HomeTab(
                             ),
                         )
                     }
-                    val cardBase = if (dark) Color(0xFF181A1F) else Color(0xFFFFFFFF)
+                    val cardBase = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
-                            .border(0.9.dp, glassRim, cardShape),
+                            .border(0.8.dp, glassRim, cardShape),
+                        cornerRadius = 26.dp,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -342,7 +338,7 @@ fun HomeTab(
                                     isActive = isRunning && !isPaused,
                                     dark = dark,
                                 )
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                                .padding(horizontal = 20.dp, vertical = 20.dp),
                         ) {
                             // Top status pill + autonomous regime tag
                             Row(
@@ -404,18 +400,18 @@ fun HomeTab(
 
                             Spacer(Modifier.height(16.dp))
 
-                            // Integrated Neutral Soft-Glass 3-Column Vitals Bar with Precision Gauges
+                            // Integrated Neutral Soft-Glass 3-Column Vitals Bar with Concentric Corners
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(
                                         if (dark) Color.Black.copy(alpha = 0.28f) else Color(0xFFF3F6FA),
                                     )
                                     .border(
                                         0.6.dp,
                                         if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
-                                        RoundedCornerShape(16.dp),
+                                        RoundedCornerShape(18.dp),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -496,15 +492,8 @@ fun HomeTab(
                     val isThermalNow = isActive && status?.thermalGuardActive == true
                     val isBypassNow = status?.batteryPower?.bypassActive == true
 
-                    val cardShape = RoundedCornerShape(20.dp)
-                    val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.8.dp, subtleBorder, cardShape),
-                        insideMargin = PaddingValues(16.dp),
-                        pressFeedbackType = PressFeedbackType.None,
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(18.dp),
                     ) {
                         Text(
                             text = if (strings.isIndonesian) {
@@ -512,11 +501,11 @@ fun HomeTab(
                             } else {
                                 "Active Protections Right Now"
                             },
-                            fontSize = 13.5.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(14.dp))
 
                         LiteProtectionRow(
                             title = if (strings.isIndonesian) "Penjaga Suhu Adaptif" else "Adaptive Thermal Guard",
@@ -531,14 +520,9 @@ fun HomeTab(
                             accent = if (isThermalNow) Color(0xFFF97316) else Color(0xFF22C55E),
                         )
 
-                        Spacer(Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(subtleBorder),
-                        )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(11.dp))
+                        IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        Spacer(Modifier.height(11.dp))
 
                         LiteProtectionRow(
                             title = if (strings.isIndonesian) "Kelancaran Layar & Sentuhan" else "Display & Touch Fluidity",
@@ -548,17 +532,12 @@ fun HomeTab(
                                 else -> if (strings.isIndonesian) "$refreshHz Hz · Menjaga guliran tetap halus" else "$refreshHz Hz · Keeping scrolling fluid"
                             },
                             active = isActive,
-                            accent = Color(0xFF3482FF),
+                            accent = Color(0xFF0A84FF),
                         )
 
-                        Spacer(Modifier.height(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(subtleBorder),
-                        )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(11.dp))
+                        IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                        Spacer(Modifier.height(11.dp))
 
                         LiteProtectionRow(
                             title = if (strings.isIndonesian) "Efisiensi Daya & Baterai" else "Battery & Power Efficiency",
@@ -576,10 +555,8 @@ fun HomeTab(
 
                 // Subtle single-line footer to switch to Pro Mode
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        pressFeedbackType = PressFeedbackType.Sink,
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                         onClick = { onToggleProMode(true) },
                     ) {
                         Row(
@@ -593,7 +570,7 @@ fun HomeTab(
                                 } else {
                                     "Want full kernel telemetry?"
                                 },
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -601,10 +578,10 @@ fun HomeTab(
                             )
                             Spacer(Modifier.size(8.dp))
                             Text(
-                                text = if (strings.isIndonesian) "Mode Pro →" else "Pro Mode →",
-                                fontSize = 12.5.sp,
+                                text = if (strings.isIndonesian) "Mode Pro ›" else "Pro Mode ›",
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.primary,
+                                color = Color(0xFF0A84FF),
                                 maxLines = 1,
                             )
                         }
@@ -650,18 +627,18 @@ fun HomeTab(
                     else -> status.autonomousRegimeLabel(strings.isIndonesian)
                 }
 
-                val proHeroShape = RoundedCornerShape(22.dp)
+                val proHeroShape = RoundedCornerShape(26.dp)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(proHeroShape)
                         .border(0.9.dp, dotColor.copy(alpha = if (dark) 0.24f else 0.16f), proHeroShape),
                     colors = CardDefaults.defaultColors(color = heroBgColor),
-                    cornerRadius = 22.dp,
-                    insideMargin = PaddingValues(16.dp),
+                    cornerRadius = 26.dp,
+                    insideMargin = PaddingValues(18.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        // Subtle HyperOS Watermark Emblem (KernelSU style)
+                        // Subtle Watermark Emblem
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -875,13 +852,8 @@ fun HomeTab(
                     tamperCount > 0L -> Color(0xFFF59E0B)
                     else -> Color(0xFF38BDF8)
                 }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.defaultColors(
-                        color = if (dark) Color(0xFF101722) else MiuixTheme.colorScheme.surfaceContainer,
-                    ),
-                    insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.Sink,
+                IosGroupedCard(
+                    insideMargin = PaddingValues(16.dp),
                     onClick = { onOpenDialogue(null) },
                 ) {
                     Row(
@@ -919,7 +891,7 @@ fun HomeTab(
             val history = status?.history.orEmpty()
             if (history.size >= 2) {
                 item {
-                    SmallTitle(text = strings.sectionSparkline)
+                    IosSectionHeader(title = strings.sectionSparkline)
                 }
                 item {
                     LiveSparklineCard(
@@ -931,7 +903,7 @@ fun HomeTab(
 
             // Live Zero-Profile Autonomous Engine Card (Replaces Legacy 4-Profile Grid)
             item {
-                SmallTitle(text = strings.sectionProfile)
+                IosSectionHeader(title = strings.sectionProfile)
             }
 
             item {
@@ -992,15 +964,12 @@ fun HomeTab(
                     }
                 }
 
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            BorderStroke(1.dp, regimeColor.copy(alpha = 0.35f)),
-                            RoundedCornerShape(16.dp),
-                        ),
-                    insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.Sink,
+                IosGroupedCard(
+                    modifier = Modifier.border(
+                        BorderStroke(0.9.dp, regimeColor.copy(alpha = 0.30f)),
+                        RoundedCornerShape(26.dp),
+                    ),
+                    insideMargin = PaddingValues(16.dp),
                     onClick = {
                         onOpenDialogue(
                             if (strings.isIndonesian) "Status suhu & beban sekarang?" else "Current thermal & load status?",
@@ -1168,16 +1137,15 @@ fun HomeTab(
 
             // Session Impact Card
             item {
-                SmallTitle(text = strings.sectionSession)
+                IosSectionHeader(title = strings.sectionSession)
             }
 
             item {
                 val session = status?.session
                 val prereadMb = (status?.prereadBytes ?: 0L) / (1024.0 * 1024.0)
                 val cfjNodes = status?.baselineNodesSnapshotted ?: 0
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(14.dp),
+                IosGroupedCard(
+                    insideMargin = PaddingValues(16.dp),
                 ) {
                     Row(
                         modifier = Modifier
@@ -1252,13 +1220,8 @@ fun HomeTab(
 
             // Clean Pro Mode quick navigation footer (CoreFlow Studio & Lite Mode)
             item {
-                val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(0.8.dp, subtleBorder, RoundedCornerShape(18.dp)),
-                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    pressFeedbackType = PressFeedbackType.None,
+                IosGroupedCard(
+                    insideMargin = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1267,17 +1230,17 @@ fun HomeTab(
                     ) {
                         Text(
                             text = "CoreFlow Studio",
-                            fontSize = 12.5.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.primary,
+                            color = Color(0xFF0A84FF),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onOpenStudio)
                                 .padding(vertical = 2.dp),
                         )
                         Text(
-                            text = if (strings.isIndonesian) "Ganti ke Mode Lite →" else "Switch to Lite Mode →",
-                            fontSize = 12.5.sp,
+                            text = if (strings.isIndonesian) "Ganti ke Mode Lite ›" else "Switch to Lite Mode ›",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier
@@ -1329,9 +1292,8 @@ private fun LiveSparklineCard(
     val latestTemp = temps.lastOrNull()
     val latestScale = scales.lastOrNull() ?: 1f
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
+    IosGroupedCard(
+        insideMargin = PaddingValues(16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1450,9 +1412,9 @@ internal fun MetricPill(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(15.dp))
             .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
-            .padding(horizontal = 9.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(

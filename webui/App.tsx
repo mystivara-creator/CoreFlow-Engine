@@ -218,7 +218,7 @@ const DualSparkline: React.FC<{
 };
 
 type NavTab = 'home' | 'control' | 'live' | 'apps' | 'system';
-type GlassStyle = 'soft' | 'frosted';
+type GlassStyle = 'clear' | 'tinted';
 
 const CREATOR_CHANNELS = [
   {
@@ -312,9 +312,10 @@ export const App: React.FC = () => {
   });
   const [glassStyle, setGlassStyle] = useState<GlassStyle>(() => {
     try {
-      return window.localStorage.getItem(GLASS_STYLE_KEY) === 'frosted' ? 'frosted' : 'soft';
+      const saved = window.localStorage.getItem(GLASS_STYLE_KEY);
+      return saved === 'tinted' || saved === 'frosted' ? 'tinted' : 'clear';
     } catch {
-      return 'soft';
+      return 'clear';
     }
   });
   const [showStudio, setShowStudio] = useState(false);
@@ -2190,27 +2191,35 @@ export const App: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold">{isId ? 'Gaya Kaca Dock' : 'Dock Glass Style'}</span>
+                    <span className="font-semibold">Liquid Glass</span>
                     <span className="text-[11px] font-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
-                      {glassStyle === 'frosted' ? 'Frosted glass' : 'Soft glass'}
+                      {glassStyle === 'tinted' ? 'Tinted' : 'Clear'}
                     </span>
                   </div>
                   <div className="cf-seg-bar grid-cols-2">
                     <button
                       type="button"
-                      onClick={() => updateGlassStyle('soft')}
-                      className={`cf-seg-btn ${glassStyle === 'soft' ? 'is-active' : ''}`}
+                      onClick={() => updateGlassStyle('clear')}
+                      className={`cf-seg-btn ${glassStyle === 'clear' ? 'is-active' : ''}`}
                     >
-                      Soft glass
+                      Clear
                     </button>
                     <button
                       type="button"
-                      onClick={() => updateGlassStyle('frosted')}
-                      className={`cf-seg-btn ${glassStyle === 'frosted' ? 'is-active' : ''}`}
+                      onClick={() => updateGlassStyle('tinted')}
+                      className={`cf-seg-btn ${glassStyle === 'tinted' ? 'is-active' : ''}`}
                     >
-                      Frosted glass
+                      Tinted
                     </button>
                   </div>
+                  <p
+                    className="text-[11px] leading-snug"
+                    style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  >
+                    {isId
+                      ? 'Clear lebih transparan menampakkan konten di bawahnya. Tinted menambah opasitas dan kontras.'
+                      : 'Clear is more transparent, revealing the content beneath. Tinted increases opacity and adds more contrast.'}
+                  </p>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
@@ -2942,11 +2951,12 @@ const FeatureRow: React.FC<{
       type="button"
       role="switch"
       aria-checked={enabled}
+      aria-label={title}
       disabled={disabled}
       onClick={onToggle}
-      className={`${enabled ? 'md3-btn-filled' : 'md3-btn-tonal'} shrink-0 min-w-[3.2rem]`}
+      className="cf-ios-switch"
     >
-      {enabled ? 'ON' : 'OFF'}
+      <span className="cf-ios-switch-thumb" />
     </button>
   </div>
 );

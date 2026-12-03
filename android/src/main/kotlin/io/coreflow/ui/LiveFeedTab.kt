@@ -60,7 +60,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
@@ -203,15 +202,15 @@ fun LiveFeedTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Pillar 4: Minimalist Dark CFAE Telemetry-Driven Sovereign Dialogue Console
-            item { SmallTitle(text = strings.sectionDialogueConsole) }
+            item { IosSectionHeader(title = strings.sectionDialogueConsole) }
 
             item {
                 val consoleBg = Color(0xFF0E131B)
@@ -226,9 +225,10 @@ fun LiveFeedTab(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(BorderStroke(1.dp, consoleBorder), RoundedCornerShape(20.dp)),
+                        .border(BorderStroke(1.dp, consoleBorder), RoundedCornerShape(26.dp)),
                     colors = CardDefaults.defaultColors(color = consoleBg),
-                    insideMargin = PaddingValues(14.dp),
+                    cornerRadius = 26.dp,
+                    insideMargin = PaddingValues(16.dp),
                 ) {
                     // Active live telemetry indicator bar
                     Row(
@@ -417,7 +417,7 @@ fun LiveFeedTab(
                 }
             }
 
-            item { SmallTitle(text = strings.sectionAiBrain) }
+            item { IosSectionHeader(title = strings.sectionAiBrain) }
 
             item {
                 val settledYields = status?.oemYieldedPaths.orEmpty().toSet()
@@ -456,9 +456,8 @@ fun LiveFeedTab(
                     else -> sourceColor
                 }
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(15.dp),
+                IosGroupedCard(
+                    insideMargin = PaddingValues(16.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -581,9 +580,9 @@ fun LiveFeedTab(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(anomColor.copy(alpha = 0.10f))
-                                .border(BorderStroke(0.75.dp, anomColor.copy(alpha = 0.35f)), RoundedCornerShape(12.dp))
+                                .border(BorderStroke(0.75.dp, anomColor.copy(alpha = 0.35f)), RoundedCornerShape(14.dp))
                                 .padding(12.dp),
                         ) {
                             Row(
@@ -620,11 +619,11 @@ fun LiveFeedTab(
             // Phase 1-3 Physics & Silicon Intelligence Card (RC Thermal Model, Silicon EDP, p99, Causal Verification)
             if (status != null) {
                 item {
-                    SmallTitle(
-                        text = if (strings.isIndonesian) {
-                            "FISIKA TERMAL, EDP SILIKON & VERIFIKASI KAUSAL"
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) {
+                            "Fisika Termal, EDP Silikon & Kausal"
                         } else {
-                            "THERMAL PHYSICS, SILICON EDP & CAUSAL VERIFICATION"
+                            "Thermal Physics, Silicon EDP & Causal"
                         },
                     )
                 }
@@ -652,9 +651,8 @@ fun LiveFeedTab(
                         ?: String.format(Locale.US, "%.1fms", hf.frameBudgetMs)
                     val rqStr = if (hf.schedstatSupported) String.format(Locale.US, "%.2fms", hf.runqueueDelayMs) else "--"
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(15.dp),
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -798,12 +796,11 @@ fun LiveFeedTab(
                 BenchmarkCard(strings = strings, status = status)
             }
 
-            item { SmallTitle(text = "${strings.sectionEpisodes} (${episodes.size})") }
+            item { IosSectionHeader(title = "${strings.sectionEpisodes} (${episodes.size})") }
 
             if (episodes.isEmpty()) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    IosGroupedCard(
                         insideMargin = PaddingValues(18.dp),
                     ) {
                         Text(
@@ -835,9 +832,9 @@ fun LiveFeedTab(
                     val outcomeText = strings.humanizeOutcome(ep.outcome)
                     val tsLabel = if (ep.tsMs > 0L) timeFmt.format(Date(ep.tsMs)) else "--:--:--"
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(13.dp),
+                    IosGroupedCard(
+                        cornerRadius = 22.dp,
+                        insideMargin = PaddingValues(14.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),

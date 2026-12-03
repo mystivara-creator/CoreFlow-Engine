@@ -42,20 +42,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.coreflow.CoreFlowManager
 import io.coreflow.InstalledAppEntry
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.Locale
@@ -79,7 +75,7 @@ fun AppsTab(
 ) {
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+    val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
 
     var query by rememberSaveable { mutableStateOf("") }
     var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Games (Auto), 2 = Stock OEM (Excluded)
@@ -125,21 +121,18 @@ fun AppsTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // Structured Zero-Profile Summary Strip (Calm in Lite Mode, Technical in Pro Mode)
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(0.8.dp, subtleBorder, RoundedCornerShape(18.dp)),
-                    insideMargin = PaddingValues(14.dp),
-                    pressFeedbackType = PressFeedbackType.None,
+                IosGroupedCard(
+                    cornerRadius = 24.dp,
+                    insideMargin = PaddingValues(16.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -233,16 +226,18 @@ fun AppsTab(
                 )
             }
 
-            // HyperOS 4 Segmented Filter Bar
+            // iOS 27 Concentric Pill Segmented Control
             item {
+                val segBg = if (dark) Color(0xFF1C1C1E) else Color(0xFFE9E9EE)
+                val segSelectedBg = if (dark) Color(0xFF3A3A3C) else Color(0xFFFFFFFF)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MiuixTheme.colorScheme.surfaceContainer)
-                        .border(0.8.dp, subtleBorder, RoundedCornerShape(14.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(segBg)
+                        .border(0.65.dp, subtleBorder, RoundedCornerShape(999.dp))
+                        .padding(3.5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     val tabs = listOf(
                         "${strings.filterAll} (${apps.size})",
@@ -254,11 +249,9 @@ fun AppsTab(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MiuixTheme.colorScheme.primary else Color.Transparent,
-                                )
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (selected) segSelectedBg else Color.Transparent)
                                 .clickable {
                                     if (!selected) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -273,7 +266,7 @@ fun AppsTab(
                                 fontSize = 12.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 color = if (selected) {
-                                    MiuixTheme.colorScheme.onPrimary
+                                    MiuixTheme.colorScheme.onSurface
                                 } else {
                                     MiuixTheme.colorScheme.onSurfaceVariantSummary
                                 },
@@ -288,7 +281,7 @@ fun AppsTab(
 
             if (loading) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                    IosGroupedCard(cornerRadius = 24.dp, insideMargin = PaddingValues(18.dp)) {
                         Text(
                             text = strings.loadingApps,
                             style = MiuixTheme.textStyles.body2,
@@ -298,7 +291,7 @@ fun AppsTab(
                 }
             } else if (filtered.isEmpty()) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                    IosGroupedCard(cornerRadius = 24.dp, insideMargin = PaddingValues(18.dp)) {
                         Text(text = strings.noMatchingApps, style = MiuixTheme.textStyles.body1)
                         Spacer(Modifier.height(10.dp))
                         TextButton(text = strings.reloadApps, onClick = onReloadApps)
@@ -306,7 +299,7 @@ fun AppsTab(
                 }
             } else {
                 item {
-                    SmallTitle(text = "${strings.installedAppsHeader} (${filtered.size})")
+                    IosSectionHeader(title = "${strings.installedAppsHeader} (${filtered.size})")
                 }
 
                 items(items = filtered, key = { it.packageName }) { app ->
@@ -326,18 +319,17 @@ fun AppsTab(
                         else -> if (strings.isIndonesian) "Otomatis" else "Auto"
                     }
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                BorderStroke(
-                                    width = if (isExcluded) 1.dp else 0.7.dp,
-                                    color = if (isExcluded) Color(0xFFF59E0B).copy(alpha = 0.45f) else subtleBorder,
-                                ),
-                                RoundedCornerShape(16.dp),
-                            ),
-                        insideMargin = PaddingValues(13.dp),
-                        pressFeedbackType = PressFeedbackType.Sink,
+                    IosGroupedCard(
+                        modifier = if (isExcluded) {
+                            Modifier.border(
+                                BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
+                                RoundedCornerShape(24.dp),
+                            )
+                        } else {
+                            Modifier
+                        },
+                        cornerRadius = 24.dp,
+                        insideMargin = PaddingValues(14.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             expandedPackage = if (isExpanded) null else app.packageName
@@ -346,21 +338,21 @@ fun AppsTab(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (app.icon != null) {
                                 Image(
                                     bitmap = app.icon,
                                     contentDescription = app.label,
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp)),
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp)),
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
                                         .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -413,13 +405,13 @@ fun AppsTab(
 
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(999.dp))
                                     .background(badgeColor.copy(alpha = 0.15f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = badgeText,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = badgeColor,
                                     maxLines = 1,
@@ -429,12 +421,7 @@ fun AppsTab(
 
                         AnimatedVisibility(visible = isExpanded) {
                             Column(modifier = Modifier.padding(top = 12.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(0.6.dp)
-                                        .background(subtleBorder),
-                                )
+                                IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
                                 Spacer(Modifier.height(10.dp))
                                 if (proMode) {
                                     if (dna != null) {
@@ -512,10 +499,12 @@ fun AppsTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)),
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(
+                                            if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFFF3F4F6),
+                                        ),
                                 ) {
-                                    SwitchPreference(
+                                    IosSwitchRow(
                                         checked = isExcluded,
                                         onCheckedChange = { checked ->
                                             onToggleExcluded(app.packageName, checked)
@@ -564,10 +553,10 @@ fun AppsTab(
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clip(RoundedCornerShape(11.dp))
                                                     .background(
                                                         when {
-                                                            selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                            selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.20f)
                                                             !supported -> MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
                                                             else -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
                                                         },
@@ -575,7 +564,7 @@ fun AppsTab(
                                                     .border(
                                                         0.8.dp,
                                                         if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.45f) else Color.Transparent,
-                                                        RoundedCornerShape(10.dp),
+                                                        RoundedCornerShape(11.dp),
                                                     )
                                                     .clickable(enabled = supported) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

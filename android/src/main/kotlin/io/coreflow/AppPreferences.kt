@@ -108,8 +108,8 @@ object AppPreferences {
     private const val KEY_ADVANCED_TEXTURES = "hyperos_advanced_textures"
 
     val glassStyleLabels: List<String> = listOf(
-        "Soft glass",
-        "Frosted glass",
+        "Clear",
+        "Tinted",
     )
 
     fun isProMode(context: Context): Boolean =
