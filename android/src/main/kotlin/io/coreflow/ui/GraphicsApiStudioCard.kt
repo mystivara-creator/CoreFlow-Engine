@@ -48,12 +48,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.coreflow.CoreFlowManager
 import io.coreflow.GraphicsApiController
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import kotlin.math.PI
 
 /**
@@ -209,16 +207,15 @@ fun GraphicsApiStudioCard(
 
     val agslLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "AGSL Active" else "GPU Fallback"
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        pressFeedbackType = PressFeedbackType.None,
+    IosGroupedCard(
+        cornerRadius = 26.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // AGSL RuntimeShader GPU Aurora Hero Header (LTPO & Power-Save aware)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .coreFlowGpuAuroraBackground(
                         baseColor = MiuixTheme.colorScheme.surfaceContainer,
                         primaryGlow = if (vkBoost) Color(0xFF6366F1) else accentPrimary,
@@ -337,13 +334,7 @@ fun GraphicsApiStudioCard(
                 onCheckedChange = onToggleGlobalAngle,
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .height(0.5.dp)
-                    .background(MiuixTheme.colorScheme.outline.copy(alpha = 0.25f)),
-            )
+            IosInsetDivider(startIndent = 16.dp)
 
             // Custom GPU / Updatable Driver Inspector + Balanced 2-Button Action Row
             Column(

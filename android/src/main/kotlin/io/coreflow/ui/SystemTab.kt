@@ -1,20 +1,26 @@
 package io.coreflow.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,31 +28,40 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
@@ -1120,10 +1135,21 @@ private fun XiaomiHyperOsGlassStyleCard(
     val pillShape = RoundedCornerShape(999.dp)
     val density = LocalDensity.current
 
+    val bannerBackdropLayer = rememberGraphicsLayer()
+    var bannerPosInRoot by remember { mutableStateOf(Offset.Zero) }
+    var pillPosInRoot by remember { mutableStateOf(Offset.Zero) }
     var previewPillSize by remember { mutableStateOf(IntSize.Zero) }
-    val previewBlurPx = with(density) { (if (isTinted) 24.dp else 4.dp).toPx() }
-    val previewRefractPx = with(density) { (if (isTinted) 4.dp else 15.dp).toPx() }
-    val previewChromaPx = with(density) { (if (isTinted) 0.dp else 2.4.dp).toPx() }
+    var previewActiveSlot by remember { mutableIntStateOf(0) }
+
+    val previewAnimatedSlot by animateFloatAsState(
+        targetValue = previewActiveSlot.toFloat(),
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
+        label = "previewGlassSlot",
+    )
+
+    val previewBlurPx = with(density) { (if (isTinted) 24.dp else 6.dp).toPx() }
+    val previewRefractPx = with(density) { (if (isTinted) 4.5.dp else 15.dp).toPx() }
+    val previewChromaPx = with(density) { (if (isTinted) 0.4.dp else 2.2.dp).toPx() }
     val previewGlassEffect = remember(previewPillSize, previewBlurPx, previewRefractPx, previewChromaPx, isTinted, dark) {
         buildHyperOsGlassRenderEffect(
             sizePx = previewPillSize,
@@ -1139,7 +1165,7 @@ private fun XiaomiHyperOsGlassStyleCard(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Live Apple Liquid Glass Preview Banner
+        // Live Pixel-Exact Apple Liquid Glass Preview Banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1150,20 +1176,43 @@ private fun XiaomiHyperOsGlassStyleCard(
                     if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f),
                     bannerShape,
                 )
-                .graphicsLayer { alpha = if (advancedTextures) 1f else 0.55f },
+                .graphicsLayer { alpha = if (advancedTextures) 1f else 0.58f }
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    if ((pos - bannerPosInRoot).getDistanceSquared() > 0.25f) {
+                        bannerPosInRoot = pos
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
             AppleLiquidGlassBannerArtwork(
                 dark = dark,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (advancedTextures && size.width >= 1f && size.height >= 1f) {
+                            bannerBackdropLayer.record {
+                                this@drawWithContent.drawContent()
+                            }
+                            drawLayer(bannerBackdropLayer)
+                        } else {
+                            drawContent()
+                        }
+                    },
             )
 
-            // Floating Live AGSL Liquid Glass Capsule Preview (3 crisp monochrome icons)
+            // Floating Live AGSL Liquid Glass Capsule Preview (interactive 3-icon dock)
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.74f)
+                    .fillMaxWidth(0.76f)
                     .height(56.dp)
-                    .clip(pillShape),
+                    .clip(pillShape)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        if ((pos - pillPosInRoot).getDistanceSquared() > 0.25f) {
+                            pillPosInRoot = pos
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 if (advancedTextures) {
@@ -1174,21 +1223,21 @@ private fun XiaomiHyperOsGlassStyleCard(
                             .graphicsLayer {
                                 clip = true
                                 renderEffect = previewGlassEffect
+                            }
+                            .drawWithContent {
+                                if (bannerBackdropLayer.size.width > 0 && bannerBackdropLayer.size.height > 0) {
+                                    translate(
+                                        left = bannerPosInRoot.x - pillPosInRoot.x,
+                                        top = bannerPosInRoot.y - pillPosInRoot.y,
+                                    ) {
+                                        drawLayer(bannerBackdropLayer)
+                                    }
+                                }
                             },
-                    ) {
-                        AppleLiquidGlassBannerArtwork(
-                            dark = dark,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = if (isTinted) 1.38f else 1.44f
-                                    scaleY = if (isTinted) 2.75f else 2.95f
-                                },
-                        )
-                    }
+                    )
                 }
 
-                // Optical material veil + directional Fresnel specular rim
+                // Optical material veil + diagonal dual-corner Fresnel specular rim
                 val veilBrush = when {
                     !advancedTextures -> Brush.verticalGradient(
                         listOf(
@@ -1197,101 +1246,109 @@ private fun XiaomiHyperOsGlassStyleCard(
                         ),
                     )
                     isTinted && dark -> Brush.verticalGradient(
-                        listOf(Color(0xFF1A1D24).copy(alpha = 0.62f), Color(0xFF12141A).copy(alpha = 0.56f)),
+                        listOf(Color(0xFF1C2028).copy(alpha = 0.66f), Color(0xFF12151C).copy(alpha = 0.62f)),
                     )
                     isTinted -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.52f), Color(0xFFEDF3FA).copy(alpha = 0.44f)),
+                        listOf(Color.White.copy(alpha = 0.64f), Color(0xFFEDF3FA).copy(alpha = 0.56f)),
                     )
                     dark -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.22f), Color(0xFF0E1622).copy(alpha = 0.16f)),
+                        listOf(Color.White.copy(alpha = 0.18f), Color(0xFF0E1622).copy(alpha = 0.22f)),
                     )
                     else -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.12f)),
+                        listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.10f)),
                     )
                 }
-                val rimBrush = Brush.verticalGradient(
-                    colors = if (isTinted) {
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.30f else 0.80f),
-                            Color.White.copy(alpha = if (dark) 0.08f else 0.28f),
-                        )
-                    } else {
-                        listOf(
-                            Color.White.copy(alpha = if (dark) 0.54f else 0.96f),
-                            Color.White.copy(alpha = if (dark) 0.16f else 0.44f),
-                        )
-                    },
+                val rimBrush = Brush.linearGradient(
+                    0.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.32f else 0.56f) else 0.96f),
+                    0.42f to Color.White.copy(alpha = if (dark) 0.08f else (if (isTinted) 0.34f else 0.44f)),
+                    0.66f to Color.White.copy(alpha = if (dark) 0.06f else 0.24f),
+                    1.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.20f else 0.36f) else 0.80f),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(veilBrush)
-                        .border(if (isTinted) 0.9.dp else 1.25.dp, rimBrush, pillShape),
+                        .border(if (isTinted) 0.9.dp else 1.15.dp, rimBrush, pillShape),
                 )
 
-                // 3 crisp icons inside the floating Liquid Glass capsule with 3D specular droplet around active icon
+                // Interactive 3-icon strip with spring-animated Liquid Glass active droplet
                 val iconTint = if (dark) Color.White else Color(0xFF0A0C12)
-                val mutedTint = if (dark) Color.White.copy(alpha = 0.72f) else Color(0xFF11141B).copy(alpha = 0.68f)
-                Row(
+                val mutedTint = if (dark) Color.White.copy(alpha = 0.70f) else Color(0xFF11141B).copy(alpha = 0.65f)
+                val previewIcons = remember { listOf(MiuixIcons.Home, MiuixIcons.Tune, MiuixIcons.Settings) }
+
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 5.dp, vertical = 5.dp),
                 ) {
+                    val slotW = maxWidth / previewIcons.size
+                    val slotWPx = (constraints.maxWidth.toFloat() / previewIcons.size).coerceAtLeast(1f)
+
                     Box(
                         modifier = Modifier
-                            .size(width = 68.dp, height = 46.dp)
+                            .align(Alignment.CenterStart)
+                            .offset { IntOffset(x = (previewAnimatedSlot * slotWPx).roundToInt(), y = 0) }
+                            .size(width = slotW, height = 46.dp)
                             .clip(pillShape)
                             .background(
                                 Brush.verticalGradient(
                                     colors = if (dark) {
                                         listOf(
-                                            Color.White.copy(alpha = 0.30f),
-                                            Color.White.copy(alpha = 0.10f),
-                                            Color.White.copy(alpha = 0.22f),
+                                            Color.White.copy(alpha = if (isTinted) 0.22f else 0.28f),
+                                            Color.White.copy(alpha = 0.08f),
+                                            Color.White.copy(alpha = 0.18f),
                                         )
                                     } else {
                                         listOf(
-                                            Color.White.copy(alpha = 0.84f),
-                                            Color.White.copy(alpha = 0.32f),
-                                            Color.White.copy(alpha = 0.68f),
+                                            Color.White.copy(alpha = if (isTinted) 0.78f else 0.56f),
+                                            Color.White.copy(alpha = if (isTinted) 0.42f else 0.22f),
+                                            Color.White.copy(alpha = if (isTinted) 0.64f else 0.44f),
                                         )
                                     },
                                 ),
                             )
                             .border(
-                                width = 1.25.dp,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = if (dark) 0.62f else 0.98f),
-                                        Color.White.copy(alpha = if (dark) 0.16f else 0.38f),
-                                        Color.White.copy(alpha = if (dark) 0.36f else 0.78f),
-                                    ),
+                                width = 1.1.dp,
+                                brush = Brush.linearGradient(
+                                    0.00f to Color.White.copy(alpha = if (dark) 0.60f else 0.98f),
+                                    0.44f to Color.White.copy(alpha = if (dark) 0.14f else 0.34f),
+                                    1.00f to Color.White.copy(alpha = if (dark) 0.34f else 0.80f),
                                 ),
                                 shape = pillShape,
                             ),
-                        contentAlignment = Alignment.Center,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            imageVector = MiuixIcons.Home,
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        previewIcons.forEachIndexed { idx, iconVec ->
+                            val isSelected = previewActiveSlot == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(pillShape)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) {
+                                        if (!isSelected) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            previewActiveSlot = idx
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = iconVec,
+                                    contentDescription = null,
+                                    tint = if (isSelected) iconTint else mutedTint,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
                     }
-                    Icon(
-                        imageVector = MiuixIcons.Tune,
-                        contentDescription = null,
-                        tint = mutedTint,
-                        modifier = Modifier.size(21.dp),
-                    )
-                    Icon(
-                        imageVector = MiuixIcons.Settings,
-                        contentDescription = null,
-                        tint = mutedTint,
-                        modifier = Modifier.size(21.dp),
-                    )
                 }
             }
         }
@@ -1301,7 +1358,8 @@ private fun XiaomiHyperOsGlassStyleCard(
             IosCheckmarkRow(
                 title = "Clear",
                 selected = glassStyleIndex == 0,
-                enabled = advancedTextures,
+                enabled = true,
+                dimmed = !advancedTextures,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (!advancedTextures) onAdvancedTexturesChange(true)
@@ -1312,7 +1370,8 @@ private fun XiaomiHyperOsGlassStyleCard(
             IosCheckmarkRow(
                 title = "Tinted",
                 selected = glassStyleIndex == 1,
-                enabled = advancedTextures,
+                enabled = true,
+                dimmed = !advancedTextures,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (!advancedTextures) onAdvancedTexturesChange(true)

@@ -75,9 +75,7 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -262,16 +260,12 @@ private fun AboutOverviewPage(
                     title = "",
                     color = Color.Transparent,
                     navigationIcon = {
-                        IconButton(
+                        IosLiquidGlassCircleButton(
+                            icon = MiuixIcons.Back,
+                            contentDescription = "Back",
                             onClick = onBack,
-                            modifier = Modifier.padding(start = 8.dp),
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Back,
-                                contentDescription = "Back",
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
                     },
                 )
             },
@@ -379,14 +373,14 @@ private fun AboutOverviewPage(
 
                 // 2. Xiaomi HyperOS Specs Card (Engine / Version / Architecture)
                 item {
-                    val cardShape = RoundedCornerShape(22.dp)
+                    val cardShape = RoundedCornerShape(26.dp)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
                             .border(0.8.dp, cardRim, cardShape),
                         colors = cardColors,
-                        cornerRadius = 22.dp,
+                        cornerRadius = 26.dp,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -423,14 +417,14 @@ private fun AboutOverviewPage(
 
                 // 3. Creator Profile (Real GitHub Photo) + Support & Official Links
                 item {
-                    val cardShape = RoundedCornerShape(22.dp)
+                    val cardShape = RoundedCornerShape(26.dp)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
                             .border(0.8.dp, cardRim, cardShape),
                         colors = cardColors,
-                        cornerRadius = 22.dp,
+                        cornerRadius = 26.dp,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -636,14 +630,14 @@ private fun AboutOverviewPage(
 
                 // 4. Separate License Card (Opens Dedicated Second Page)
                 item {
-                    val cardShape = RoundedCornerShape(22.dp)
+                    val cardShape = RoundedCornerShape(26.dp)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(cardShape)
                             .border(0.8.dp, cardRim, cardShape),
                         colors = cardColors,
-                        cornerRadius = 22.dp,
+                        cornerRadius = 26.dp,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -736,24 +730,18 @@ private fun AboutLicenseSubPage(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val hairlineColor = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f)
 
     Scaffold(
         topBar = {
             SmallTopAppBar(
                 title = if (strings.isIndonesian) "Lisensi" else "License",
                 navigationIcon = {
-                    IconButton(
+                    IosLiquidGlassCircleButton(
+                        icon = MiuixIcons.Back,
+                        contentDescription = "Back",
                         onClick = onBack,
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = "Back",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
                 },
             )
         },
@@ -772,10 +760,8 @@ private fun AboutLicenseSubPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+                IosGroupedCard(
                     insideMargin = PaddingValues(18.dp),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     Text(
                         text = "CoreFlow Community Source-Available License v1.0",
@@ -790,12 +776,7 @@ private fun AboutLicenseSubPage(
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                     Spacer(Modifier.height(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(0.6.dp)
-                            .background(hairlineColor),
-                    )
+                    IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
                     Spacer(Modifier.height(12.dp))
                     Text(
                         text = if (strings.isIndonesian) {
@@ -811,8 +792,8 @@ private fun AboutLicenseSubPage(
             }
 
             item {
-                SmallTitle(
-                    text = if (strings.isIndonesian) "1. Yang Bebas Kamu Lakukan" else "1. Permitted Use",
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "1. Yang Bebas Kamu Lakukan" else "1. Permitted Use",
                 )
             }
             item {
@@ -836,8 +817,8 @@ private fun AboutLicenseSubPage(
             }
 
             item {
-                SmallTitle(
-                    text = if (strings.isIndonesian) "2. Memerlukan Izin Tertulis Penulis" else "2. Requires Prior Written Permission",
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "2. Memerlukan Izin Tertulis Penulis" else "2. Requires Prior Written Permission",
                 )
             }
             item {
@@ -859,15 +840,13 @@ private fun AboutLicenseSubPage(
             }
 
             item {
-                SmallTitle(
-                    text = if (strings.isIndonesian) "3. Komponen Open-Source Pihak Ketiga" else "3. Third-Party Open-Source Components",
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "3. Komponen Open-Source Pihak Ketiga" else "3. Third-Party Open-Source Components",
                 )
             }
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+                IosGroupedCard(
                     insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     Text(
                         text = if (strings.isIndonesian) {
@@ -883,15 +862,13 @@ private fun AboutLicenseSubPage(
             }
 
             item {
-                SmallTitle(
-                    text = if (strings.isIndonesian) "4. Penafian Garansi" else "4. Disclaimer of Warranty",
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "4. Penafian Garansi" else "4. Disclaimer of Warranty",
                 )
             }
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+                IosGroupedCard(
                     insideMargin = PaddingValues(16.dp),
-                    pressFeedbackType = PressFeedbackType.None,
                 ) {
                     Text(
                         text = "THIS SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS SOFTWARE.",
@@ -903,11 +880,8 @@ private fun AboutLicenseSubPage(
             }
 
             item {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding(),
-                    insideMargin = PaddingValues(0.dp),
+                IosGroupedCard(
+                    modifier = Modifier.navigationBarsPadding(),
                 ) {
                     ArrowPreference(
                         title = if (strings.isIndonesian) "Lihat LICENSE di GitHub" else "View LICENSE on GitHub",
@@ -927,10 +901,8 @@ private fun AboutLicenseSubPage(
 
 @Composable
 private fun LicenseSectionCard(bullets: List<String>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
+    IosGroupedCard(
         insideMargin = PaddingValues(16.dp),
-        pressFeedbackType = PressFeedbackType.None,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             for (line in bullets) {

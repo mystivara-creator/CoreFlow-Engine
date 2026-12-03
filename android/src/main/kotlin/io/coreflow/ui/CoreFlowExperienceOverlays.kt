@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,17 +72,13 @@ import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowUpdateChecker
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
@@ -1022,16 +1017,12 @@ fun CoreFlowStudioScreen(
                 title = "CoreFlow Studio",
                 color = Color.Transparent,
                 navigationIcon = {
-                    IconButton(
+                    IosLiquidGlassCircleButton(
+                        icon = MiuixIcons.Back,
+                        contentDescription = "Back",
                         onClick = onBack,
-                        modifier = Modifier.padding(start = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Back,
-                            contentDescription = "Back",
-                            tint = MiuixTheme.colorScheme.onSurface,
-                        )
-                    }
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
                 },
             )
         },
@@ -1063,8 +1054,8 @@ fun CoreFlowStudioScreen(
                     .overScrollVertical()
                     .scrollEndHaptic(),
                 contentPadding = PaddingValues(
-                    start = 14.dp,
-                    end = 14.dp,
+                    start = 16.dp,
+                    end = 16.dp,
                     top = innerPadding.calculateTopPadding() + 10.dp,
                     bottom = innerPadding.calculateBottomPadding() + 28.dp,
                 ),
@@ -1073,13 +1064,8 @@ fun CoreFlowStudioScreen(
                 // 1. Live Device Snapshot Hero Card
                 item {
                     val primary = MiuixTheme.colorScheme.primary
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.9.dp, subtleBorder, RoundedCornerShape(22.dp)),
-                        cornerRadius = 22.dp,
-                        insideMargin = PaddingValues(0.dp),
-                        pressFeedbackType = PressFeedbackType.None,
+                    IosGroupedCard(
+                        cornerRadius = 26.dp,
                     ) {
                         Column(
                             modifier = Modifier
@@ -1167,8 +1153,8 @@ fun CoreFlowStudioScreen(
 
                 // 2. Section 1: Core Engine & Everyday Comfort
                 item {
-                    SmallTitle(
-                        text = if (isIndonesian) "Mesin Inti & Kenyamanan" else "Core Engine & Comfort",
+                    IosSectionHeader(
+                        title = if (isIndonesian) "Mesin Inti & Kenyamanan" else "Core Engine & Comfort",
                     )
                 }
                 item {
@@ -1191,8 +1177,8 @@ fun CoreFlowStudioScreen(
 
                 // 3. Section 2: Intelligence, Graphics & Safety
                 item {
-                    SmallTitle(
-                        text = if (isIndonesian) "Kecerdasan, Grafis & Keamanan" else "Intelligence, Graphics & Safety",
+                    IosSectionHeader(
+                        title = if (isIndonesian) "Kecerdasan, Grafis & Keamanan" else "Intelligence, Graphics & Safety",
                     )
                 }
                 item {
@@ -1213,19 +1199,16 @@ fun CoreFlowStudioScreen(
                     }
                 }
 
-                // 4. Experience Mode Switcher (Xiaomi Side-by-Side Selectable Cards)
+                // 4. Experience Mode Switcher (Side-by-Side Selectable Cards)
                 item {
-                    SmallTitle(
-                        text = if (isIndonesian) "Mode Tampilan Companion" else "Companion Experience Mode",
+                    IosSectionHeader(
+                        title = if (isIndonesian) "Mode Tampilan Companion" else "Companion Experience Mode",
                     )
                 }
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(0.8.dp, subtleBorder, RoundedCornerShape(20.dp)),
+                    IosGroupedCard(
+                        cornerRadius = 26.dp,
                         insideMargin = PaddingValues(14.dp),
-                        pressFeedbackType = PressFeedbackType.None,
                     ) {
                         Row(
                             modifier = Modifier
@@ -1331,13 +1314,11 @@ private fun StudioTopicAccordionCard(
     isIndonesian: Boolean,
     onToggle: () -> Unit,
 ) {
-    val borderColor = if (expanded) topic.accent.copy(alpha = if (dark) 0.45f else 0.35f) else subtleBorder
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(if (expanded) 1.dp else 0.75.dp, borderColor, RoundedCornerShape(18.dp)),
+    val activeBorder = if (expanded) topic.accent.copy(alpha = if (dark) 0.45f else 0.35f) else null
+    IosGroupedCard(
+        cornerRadius = 22.dp,
         insideMargin = PaddingValues(15.dp),
-        pressFeedbackType = PressFeedbackType.Sink,
+        borderColor = activeBorder,
         onClick = onToggle,
     ) {
         Row(

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.MediaStore
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +38,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -124,9 +122,9 @@ fun BenchmarkCard(
         fgPkg ?: defaultCameraPkg
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(15.dp),
+    IosGroupedCard(
+        cornerRadius = 26.dp,
+        insideMargin = PaddingValues(16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -153,43 +151,16 @@ fun BenchmarkCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Target selector pill bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val targets = listOf(
+        // iOS 26/27 Animated Pill Segmented Target Selector
+        IosSegmentedControl(
+            items = listOf(
                 if (strings.isIndonesian) "Kamera" else "Camera",
                 fgLabel,
-            )
-            targets.forEachIndexed { idx, label ->
-                val sel = targetIdx == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (sel) MiuixTheme.colorScheme.primary else Color.Transparent)
-                        .clickable(enabled = !running) { targetIdx = idx }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                        color = if (sel) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+            ),
+            selectedIndex = targetIdx,
+            enabled = !running,
+            onSelect = { targetIdx = it },
+        )
 
         Spacer(Modifier.height(10.dp))
 

@@ -50,8 +50,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -534,16 +532,12 @@ fun CoreFlowApp(
                     color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(
+                        IosLiquidGlassCircleButton(
+                            icon = MiuixIcons.Refresh,
+                            contentDescription = "Refresh",
                             onClick = { triggerPullRefresh() },
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Refresh,
-                                contentDescription = "Refresh",
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
                     },
                 )
             },
@@ -1090,10 +1084,10 @@ fun CoreFlowApp(
                 }
                 }
 
-                // Layer 1: Assertive HyperOS 4 Top Progressive GPU Blur & Gradient Fade Curtain
+                // Layer 1: Apple iOS 26 Top Progressive GPU Scroll Edge Blur Curtain
                 HyperOsBoundaryBlurCurtain(
                     isTop = true,
-                    height = innerPadding.calculateTopPadding() + 34.dp,
+                    height = innerPadding.calculateTopPadding() + 18.dp,
                     backdropLayer = backdropLayer,
                     contentPosInRoot = contentPosInRoot,
                     surfaceColor = surfaceColor,
@@ -1102,17 +1096,19 @@ fun CoreFlowApp(
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
 
-                // Layer 2: Assertive HyperOS 4 Bottom Progressive GPU Blur & Gradient Fade Curtain
-                HyperOsBoundaryBlurCurtain(
-                    isTop = false,
-                    height = innerPadding.calculateBottomPadding() + 42.dp,
-                    backdropLayer = backdropLayer,
-                    contentPosInRoot = contentPosInRoot,
-                    surfaceColor = surfaceColor,
-                    advancedTextures = advancedTextures,
-                    isFrostedGlass = isFrostedGlass,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+                // Layer 2: Apple iOS 26 Bottom Progressive GPU Scroll Edge Blur Curtain (only when floating glass dock is active)
+                if (floatingNavBar) {
+                    HyperOsBoundaryBlurCurtain(
+                        isTop = false,
+                        height = innerPadding.calculateBottomPadding() + 16.dp,
+                        backdropLayer = backdropLayer,
+                        contentPosInRoot = contentPosInRoot,
+                        surfaceColor = surfaceColor,
+                        advancedTextures = advancedTextures,
+                        isFrostedGlass = isFrostedGlass,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
         }
         }

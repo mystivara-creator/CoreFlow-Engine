@@ -1,7 +1,6 @@
 package io.coreflow.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,7 +75,6 @@ fun AppsTab(
 ) {
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val subtleBorder = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f)
 
     var query by rememberSaveable { mutableStateOf("") }
     var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Games (Auto), 2 = Stock OEM (Excluded)
@@ -226,57 +225,18 @@ fun AppsTab(
                 )
             }
 
-            // iOS 27 Concentric Pill Segmented Control
+            // iOS 26/27 Animated Sliding-Pill Segmented Control
             item {
-                val segBg = if (dark) Color(0xFF1C1C1E) else Color(0xFFE9E9EE)
-                val segSelectedBg = if (dark) Color(0xFF3A3A3C) else Color(0xFFFFFFFF)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(segBg)
-                        .border(0.65.dp, subtleBorder, RoundedCornerShape(999.dp))
-                        .padding(3.5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    val tabs = listOf(
-                        "${strings.filterAll} (${apps.size})",
-                        "${strings.filterGames} ($gamesCount)",
-                        "${if (proMode) strings.filterRules else (if (strings.isIndonesian) "Pabrik" else "Stock")} (${excludedSet.size})",
-                    )
-                    tabs.forEachIndexed { idx, label ->
-                        val selected = filterMode == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) segSelectedBg else Color.Transparent)
-                                .clickable {
-                                    if (!selected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        filterMode = idx
-                                    }
-                                }
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) {
-                                    MiuixTheme.colorScheme.onSurface
-                                } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                },
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
+                val tabs = listOf(
+                    "${strings.filterAll} (${apps.size})",
+                    "${strings.filterGames} ($gamesCount)",
+                    "${if (proMode) strings.filterRules else (if (strings.isIndonesian) "Pabrik" else "Stock")} (${excludedSet.size})",
+                )
+                IosSegmentedControl(
+                    items = tabs,
+                    selectedIndex = filterMode,
+                    onSelect = { filterMode = it },
+                )
             }
 
             if (loading) {
@@ -320,16 +280,9 @@ fun AppsTab(
                     }
 
                     IosGroupedCard(
-                        modifier = if (isExcluded) {
-                            Modifier.border(
-                                BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
-                                RoundedCornerShape(24.dp),
-                            )
-                        } else {
-                            Modifier
-                        },
                         cornerRadius = 24.dp,
                         insideMargin = PaddingValues(14.dp),
+                        borderColor = if (isExcluded) Color(0xFFF59E0B).copy(alpha = 0.45f) else null,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             expandedPackage = if (isExpanded) null else app.packageName
@@ -496,30 +449,31 @@ fun AppsTab(
                                     Spacer(Modifier.height(8.dp))
                                 }
 
+                                val wellBg = if (dark) Color(0xFF28282C) else Color(0xFFF3F4F6)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(
-                                            if (dark) Color.White.copy(alpha = 0.05f) else Color(0xFFF3F4F6),
-                                        ),
+                                        .background(wellBg),
                                 ) {
-                                    IosSwitchRow(
-                                        checked = isExcluded,
-                                        onCheckedChange = { checked ->
-                                            onToggleExcluded(app.packageName, checked)
-                                        },
-                                        title = if (proMode) {
-                                            if (strings.isIndonesian) "Kecualikan (Stock OEM)" else "Exclude (Stock OEM)"
-                                        } else {
-                                            if (strings.isIndonesian) "Gunakan Mode Pabrik" else "Use Stock Factory Mode"
-                                        },
-                                        summary = if (strings.isIndonesian) {
-                                            "Lepas seluruh kendali CoreFlow saat aplikasi ini di latar depan"
-                                        } else {
-                                            "Bypass CoreFlow completely while this app is in foreground"
-                                        },
-                                    )
+                                    CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides wellBg) {
+                                        IosSwitchRow(
+                                            checked = isExcluded,
+                                            onCheckedChange = { checked ->
+                                                onToggleExcluded(app.packageName, checked)
+                                            },
+                                            title = if (proMode) {
+                                                if (strings.isIndonesian) "Kecualikan (Stock OEM)" else "Exclude (Stock OEM)"
+                                            } else {
+                                                if (strings.isIndonesian) "Gunakan Mode Pabrik" else "Use Stock Factory Mode"
+                                            },
+                                            summary = if (strings.isIndonesian) {
+                                                "Lepas seluruh kendali CoreFlow saat aplikasi ini di latar depan"
+                                            } else {
+                                                "Bypass CoreFlow completely while this app is in foreground"
+                                            },
+                                        )
+                                    }
                                 }
 
                                 if (proMode && graphicsStackState != null) {

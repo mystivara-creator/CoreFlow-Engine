@@ -11,7 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,7 +54,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -965,10 +963,7 @@ fun HomeTab(
                 }
 
                 IosGroupedCard(
-                    modifier = Modifier.border(
-                        BorderStroke(0.9.dp, regimeColor.copy(alpha = 0.30f)),
-                        RoundedCornerShape(26.dp),
-                    ),
+                    borderColor = regimeColor.copy(alpha = 0.30f),
                     insideMargin = PaddingValues(16.dp),
                     onClick = {
                         onOpenDialogue(
