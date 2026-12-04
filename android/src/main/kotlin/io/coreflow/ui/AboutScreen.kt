@@ -70,7 +70,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
@@ -208,7 +207,6 @@ private fun AboutOverviewPage(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
     val ver = daemonVersion?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
 
     var githubAvatar by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -426,10 +424,10 @@ private fun AboutOverviewPage(
                                         modifier = Modifier
                                             .size(52.dp)
                                             .clip(CircleShape)
-                                            .background(monoInk.copy(alpha = if (dark) 0.12f else 0.08f))
+                                            .background(IosPalette.blue(dark).copy(alpha = if (dark) 0.14f else 0.10f))
                                             .border(
                                                 1.dp,
-                                                monoInk.copy(alpha = if (dark) 0.24f else 0.16f),
+                                                IosPalette.blue(dark).copy(alpha = if (dark) 0.34f else 0.24f),
                                                 CircleShape,
                                             ),
                                         contentAlignment = Alignment.Center,
@@ -447,7 +445,7 @@ private fun AboutOverviewPage(
                                                 text = "M",
                                                 fontSize = 20.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = monoInk,
+                                                color = IosPalette.blue(dark),
                                             )
                                         }
                                     }
@@ -482,13 +480,13 @@ private fun AboutOverviewPage(
                                         .background(hairlineColor),
                                 )
 
-                                // Official Creator & Community Channels (Unified Monochrome Wells)
+                                // Official Creator & Community Channels (Apple Settings Squircle Icons)
                                 ArrowPreference(
                                     title = if (strings.isIndonesian) "Dukung di SociaBuzz" else "Support on SociaBuzz",
                                     summary = "sociabuzz.com/hylentzzbroo",
                                     startAction = {
-                                        AboutBrandIconBadge {
-                                            SociaBuzzGlyph(color = monoInk, modifier = Modifier.size(16.dp))
+                                        AboutBrandIconBadge(tint = IosPalette.pink(dark)) {
+                                            SociaBuzzGlyph(color = Color.White, modifier = Modifier.size(16.dp))
                                         }
                                     },
                                     onClick = {
@@ -499,7 +497,7 @@ private fun AboutOverviewPage(
                                     title = if (strings.isIndonesian) "Situs Resmi Mystivara" else "Official Website",
                                     summary = "mystivara-creator.github.io",
                                     startAction = {
-                                        AboutIconWell(icon = MiuixIcons.Link)
+                                        AboutIconWell(icon = MiuixIcons.Link, tint = IosPalette.teal(dark))
                                     },
                                     onClick = {
                                         openAboutUrl(context, "https://mystivara-creator.github.io")
@@ -509,8 +507,8 @@ private fun AboutOverviewPage(
                                     title = if (strings.isIndonesian) "Saluran Telegram" else "Telegram Channel",
                                     summary = "t.me/VaraProjects",
                                     startAction = {
-                                        AboutBrandIconBadge {
-                                            TelegramGlyph(color = monoInk, modifier = Modifier.size(16.dp))
+                                        AboutBrandIconBadge(tint = IosPalette.blue(dark)) {
+                                            TelegramGlyph(color = Color.White, modifier = Modifier.size(16.dp))
                                         }
                                     },
                                     onClick = {
@@ -521,7 +519,7 @@ private fun AboutOverviewPage(
                                     title = if (strings.isIndonesian) "Komunitas Telegram" else "Telegram Discussion",
                                     summary = "t.me/VaraProjectsDiscussion",
                                     startAction = {
-                                        AboutIconWell(icon = MiuixIcons.Community)
+                                        AboutIconWell(icon = MiuixIcons.Community, tint = IosPalette.indigo(dark))
                                     },
                                     onClick = {
                                         openAboutUrl(context, "https://t.me/VaraProjectsDiscussion")
@@ -531,9 +529,11 @@ private fun AboutOverviewPage(
                                     title = strings.aboutViewGithub,
                                     summary = "github.com/mystivara-creator/CoreFlow-Engine",
                                     startAction = {
-                                        AboutBrandIconBadge {
+                                        AboutBrandIconBadge(
+                                            tint = if (dark) Color(0xFF3A3A3C) else Color(0xFF1C1C1E),
+                                        ) {
                                             GitHubGlyph(
-                                                color = monoInk,
+                                                color = Color.White,
                                                 modifier = Modifier.size(16.dp),
                                             )
                                         }
@@ -551,7 +551,7 @@ private fun AboutOverviewPage(
                                         .background(hairlineColor),
                                 )
 
-                                // Compact Monochrome Social Media Strip
+                                // Compact iOS Tinted Social Media Strip
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -560,6 +560,13 @@ private fun AboutOverviewPage(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     for (social in CREATOR_SOCIAL_LINKS) {
+                                        val socialTint = when (social.glyph) {
+                                            SocialGlyphKind.INSTAGRAM -> IosPalette.pink(dark)
+                                            SocialGlyphKind.PINTEREST -> IosPalette.red(dark)
+                                            SocialGlyphKind.THREADS -> IosPalette.purple(dark)
+                                            SocialGlyphKind.YOUTUBE -> IosPalette.orange(dark)
+                                            SocialGlyphKind.FACEBOOK -> IosPalette.blue(dark)
+                                        }
                                         Column(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(14.dp))
@@ -575,13 +582,18 @@ private fun AboutOverviewPage(
                                                     .size(38.dp)
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.055f),
+                                                        socialTint.copy(alpha = if (dark) 0.16f else 0.11f),
+                                                    )
+                                                    .border(
+                                                        0.7.dp,
+                                                        socialTint.copy(alpha = if (dark) 0.28f else 0.18f),
+                                                        CircleShape,
                                                     ),
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 SocialBrandGlyph(
                                                     kind = social.glyph,
-                                                    color = monoInk,
+                                                    color = socialTint,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
@@ -617,7 +629,7 @@ private fun AboutOverviewPage(
                                 title = if (strings.isIndonesian) "Lisensi" else "License",
                                 summary = "CoreFlow Community Source-Available v1.0",
                                 startAction = {
-                                    AboutIconWell(icon = MiuixIcons.File)
+                                    AboutIconWell(icon = MiuixIcons.File, tint = IosPalette.purple(dark))
                                 },
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -847,6 +859,7 @@ private fun AboutLicenseSubPage(
                 }
 
                 item {
+                    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
                     IosGroupedCard(
                         modifier = Modifier.navigationBarsPadding(),
                     ) {
@@ -854,7 +867,7 @@ private fun AboutLicenseSubPage(
                             title = if (strings.isIndonesian) "Lihat LICENSE di GitHub" else "View LICENSE on GitHub",
                             summary = "github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE",
                             startAction = {
-                                AboutIconWell(icon = MiuixIcons.Link)
+                                AboutIconWell(icon = MiuixIcons.Link, tint = IosPalette.indigo(dark))
                             },
                             onClick = {
                                 openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE")
@@ -870,7 +883,7 @@ private fun AboutLicenseSubPage(
 @Composable
 private fun LicenseSectionCard(bullets: List<String>) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val dotInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
+    val dotInk = IosPalette.blue(dark)
     IosGroupedCard(
         insideMargin = PaddingValues(16.dp),
     ) {
@@ -930,7 +943,7 @@ private fun XiaomiSpecRow(
 }
 
 /**
- * Pure Monochrome Studio Luminance Mist backdrop for About screen (Apple obsidian/alabaster style).
+ * Apple iOS 26/27 Studio Atmospheric Halo backdrop for About screen (subtle sapphire-indigo-teal mist).
  */
 @Composable
 private fun HyperOsAboutAuroraBackdrop(
@@ -942,25 +955,35 @@ private fun HyperOsAboutAuroraBackdrop(
         val h = size.height
         if (dark) {
             drawRect(color = Color(0xFF000000))
-            // Subtle titanium studio halo behind brand icon
+            // Soft sapphire studio halo behind brand icon
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF2C2C30).copy(alpha = 0.56f), Color.Transparent),
+                    colors = listOf(IosPalette.blue(true).copy(alpha = 0.22f), Color.Transparent),
                     center = Offset(w * 0.50f, h * 0.14f),
                     radius = w * 0.90f,
                 ),
                 center = Offset(w * 0.50f, h * 0.14f),
                 radius = w * 0.90f,
             )
-            // Soft graphite ambient sheen
+            // Delicate indigo ambient depth
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF1C1C1E).copy(alpha = 0.48f), Color.Transparent),
+                    colors = listOf(IosPalette.indigo(true).copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(w * 0.18f, h * 0.42f),
                     radius = w * 0.85f,
                 ),
                 center = Offset(w * 0.18f, h * 0.42f),
                 radius = w * 0.85f,
+            )
+            // Quiet teal lower highlight
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(IosPalette.teal(true).copy(alpha = 0.08f), Color.Transparent),
+                    center = Offset(w * 0.84f, h * 0.56f),
+                    radius = w * 0.72f,
+                ),
+                center = Offset(w * 0.84f, h * 0.56f),
+                radius = w * 0.72f,
             )
         } else {
             drawRect(color = Color(0xFFF2F2F7))
@@ -974,10 +997,20 @@ private fun HyperOsAboutAuroraBackdrop(
                 center = Offset(w * 0.50f, h * 0.12f),
                 radius = w * 0.92f,
             )
-            // Subtle cool silver shadow depth
+            // Subtle iOS sapphire atmospheric wash
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFE2E2EA).copy(alpha = 0.55f), Color.Transparent),
+                    colors = listOf(IosPalette.blue(false).copy(alpha = 0.11f), Color.Transparent),
+                    center = Offset(w * 0.18f, h * 0.22f),
+                    radius = w * 0.80f,
+                ),
+                center = Offset(w * 0.18f, h * 0.22f),
+                radius = w * 0.80f,
+            )
+            // Subtle cool indigo depth
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(IosPalette.indigo(false).copy(alpha = 0.08f), Color.Transparent),
                     center = Offset(w * 0.85f, h * 0.36f),
                     radius = w * 0.80f,
                 ),
@@ -991,42 +1024,59 @@ private fun HyperOsAboutAuroraBackdrop(
 @Composable
 private fun AboutIconWell(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color? = null,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val iconColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.88f else 0.82f)
-    val wellBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
-    Box(
-        modifier = Modifier
-            .padding(end = 12.dp)
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(wellBg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconColor,
-            modifier = Modifier.size(18.dp),
-        )
-    }
+    IosIconBadge(
+        icon = icon,
+        tint = tint ?: IosPalette.blue(dark),
+        modifier = Modifier.padding(end = 12.dp),
+    )
 }
 
 @Composable
 private fun AboutBrandIconBadge(
+    tint: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val wellBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
-    Box(
-        modifier = Modifier
-            .padding(end = 12.dp)
-            .size(32.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(wellBg),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
+    val squircle = RoundedCornerShape(8.dp)
+    if (tint != null) {
+        Box(
+            modifier = Modifier
+                .padding(end = 12.dp)
+                .size(30.dp)
+                .clip(squircle)
+                .background(
+                    Brush.verticalGradient(
+                        0f to tint,
+                        1f to tint.copy(alpha = 0.86f),
+                    ),
+                )
+                .border(
+                    0.5.dp,
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.36f),
+                        1f to Color.Transparent,
+                    ),
+                    squircle,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
+    } else {
+        val wellBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+        Box(
+            modifier = Modifier
+                .padding(end = 12.dp)
+                .size(30.dp)
+                .clip(squircle)
+                .background(wellBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 

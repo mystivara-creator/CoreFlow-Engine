@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -247,9 +248,9 @@ internal fun IosPrimaryButton(
         label = "iosPrimaryBtnScale",
     )
     val shape = RoundedCornerShape(999.dp)
-    val bgColor = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
-    val fgColor = if (dark) Color(0xFF0A0A0C) else Color(0xFFFFFFFF)
-    val rimColor = if (dark) Color.White.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.14f)
+    val bgColor = IosPalette.blue(dark)
+    val fgColor = Color.White
+    val rimColor = Color.White.copy(alpha = 0.24f)
 
     Box(
         modifier = modifier
@@ -390,9 +391,9 @@ internal fun IosActivityIndicator(
         }
     }
 
-    val phase = if (allowMotion) {
+    val stepState: State<Float>? = if (allowMotion) {
         val transition = rememberInfiniteTransition(label = "iosActivitySpinner")
-        val step by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = 12f,
             animationSpec = infiniteRepeatable(
@@ -401,12 +402,12 @@ internal fun IosActivityIndicator(
             ),
             label = "iosSpinnerStep",
         )
-        step.toInt() % 12
     } else {
-        0
+        null
     }
 
     Canvas(modifier = modifier.size(size)) {
+        val phase = (stepState?.value?.toInt() ?: 0) % 12
         val spokes = 12
         val cx = this.size.width * 0.5f
         val cy = this.size.height * 0.5f

@@ -2,6 +2,7 @@ package io.coreflow.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -11,8 +12,16 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -30,12 +39,16 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.coreflow.AppCatalog
 import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
@@ -59,6 +72,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Stopwatch
 import top.yukonga.miuix.kmp.icon.extended.Tune
@@ -98,6 +112,8 @@ fun CoreFlowApp(
 
     var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
     var appsLoading by remember { mutableStateOf(false) }
+    var appSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isAppSearchActive by rememberSaveable { mutableStateOf(false) }
     var journalText by remember { mutableStateOf<String?>(null) }
     var selfAuditReport by remember { mutableStateOf<CoreFlowManager.SelfAuditReport?>(null) }
     var auditBusy by remember { mutableStateOf(false) }
@@ -311,16 +327,27 @@ fun CoreFlowApp(
         }
     }
 
-    LaunchedEffect(pollIntervalIndex) {
-        hasRoot = CoreFlowManager.checkRootAccess()
+    BackHandler(enabled = isAppSearchActive) {
+        isAppSearchActive = false
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, pollIntervalIndex, startupLoading) {
+        if (startupLoading) return@LaunchedEffect
         val intervalMs = AppPreferences.pollIntervalValuesMs[pollIntervalIndex]
-        while (isActive) {
-            refreshStatus()
-            delay(intervalMs)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            hasRoot = CoreFlowManager.checkRootAccess()
+            while (isActive) {
+                delay(intervalMs)
+                refreshStatus()
+            }
         }
     }
 
     LaunchedEffect(selectedTab) {
+        if (selectedTab != 3 && isAppSearchActive) {
+            isAppSearchActive = false
+        }
         if (selectedTab == 3) {
             if (installedApps.isEmpty() && !appsLoading) {
                 appsLoading = true
@@ -508,8 +535,12 @@ fun CoreFlowApp(
             }
         }
 
-        val pagerProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-            .coerceIn(0f, (navTabs.size - 1).coerceAtLeast(0).toFloat())
+        val pagerProgressProvider = remember(pagerState, navTabs.size) {
+            {
+                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    .coerceIn(0f, (navTabs.size - 1).coerceAtLeast(0).toFloat())
+            }
+        }
         val backdropLayer = rememberGraphicsLayer()
         var contentPosInRoot by remember { mutableStateOf(Offset.Zero) }
         val surfaceColor = MiuixTheme.colorScheme.surface
@@ -541,22 +572,69 @@ fun CoreFlowApp(
                     HyperOsFloatingPillNavBar(
                         tabs = navTabs,
                         selectedIndex = selectedTab,
-                        pagerProgress = pagerProgress,
+                        pagerProgressProvider = pagerProgressProvider,
                         backdropLayer = backdropLayer,
                         contentPosInRoot = contentPosInRoot,
                         advancedTextures = advancedTextures,
                         isFrostedGlass = isFrostedGlass,
                         onSelect = { selectedTab = it },
+                        showSearchOrb = selectedTab == 3,
+                        isSearchActive = isAppSearchActive,
+                        searchQuery = appSearchQuery,
+                        onSearchQueryChange = { appSearchQuery = it },
+                        onSearchOpen = { isAppSearchActive = true },
+                        onSearchClose = { isAppSearchActive = false },
                     )
+                } else if (selectedTab == 3 && isAppSearchActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        IosLiquidGlassKeyboardSearchBar(
+                            query = appSearchQuery,
+                            onQueryChange = { appSearchQuery = it },
+                            onClose = { isAppSearchActive = false },
+                            backdropLayer = backdropLayer,
+                            contentPosInRoot = contentPosInRoot,
+                            advancedTextures = advancedTextures,
+                            isFrostedGlass = isFrostedGlass,
+                        )
+                    }
                 } else {
-                    NavigationBar {
-                        for (tab in navTabs) {
-                            NavigationBarItem(
-                                selected = selectedTab == tab.index,
-                                onClick = { selectedTab = tab.index },
-                                icon = tab.icon,
-                                label = tab.label,
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (selectedTab == 3) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 16.dp, bottom = 10.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                val darkMode = surfaceColor.luminance() < 0.5f
+                                IosLiquidGlassCircleButton(
+                                    icon = MiuixIcons.Search,
+                                    contentDescription = "Search apps",
+                                    onClick = { isAppSearchActive = true },
+                                    tint = if (appSearchQuery.isNotBlank()) IosPalette.blue(darkMode) else MiuixTheme.colorScheme.onSurface,
+                                    size = 52.dp,
+                                    iconSize = 20.dp,
+                                    backdropLayer = backdropLayer,
+                                    contentPosInRoot = contentPosInRoot,
+                                    advancedTextures = advancedTextures,
+                                    isFrostedGlass = isFrostedGlass,
+                                )
+                            }
+                        }
+                        NavigationBar {
+                            for (tab in navTabs) {
+                                NavigationBarItem(
+                                    selected = selectedTab == tab.index,
+                                    onClick = { selectedTab = tab.index },
+                                    icon = tab.icon,
+                                    label = tab.label,
+                                )
+                            }
                         }
                     }
                 }
@@ -807,6 +885,10 @@ fun CoreFlowApp(
                             }
                         },
                         proMode = proMode,
+                        searchQuery = appSearchQuery,
+                        isSearchActive = isAppSearchActive,
+                        onOpenSearch = { isAppSearchActive = true },
+                        onClearSearch = { appSearchQuery = "" },
                     )
 
                     4 -> SystemTab(
@@ -1091,11 +1173,12 @@ fun CoreFlowApp(
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
 
-                // Layer 2: Apple iOS 26 Bottom Progressive GPU Scroll Edge Blur Curtain (only when floating glass dock is active)
-                if (floatingNavBar) {
+                // Layer 2: Apple iOS 26 Bottom Progressive GPU Scroll Edge Blur Curtain (only when floating glass dock is visible)
+                if (floatingNavBar && !isAppSearchActive) {
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     HyperOsBoundaryBlurCurtain(
                         isTop = false,
-                        height = innerPadding.calculateBottomPadding() + 16.dp,
+                        height = navBarBottom + 92.dp,
                         backdropLayer = backdropLayer,
                         contentPosInRoot = contentPosInRoot,
                         surfaceColor = surfaceColor,

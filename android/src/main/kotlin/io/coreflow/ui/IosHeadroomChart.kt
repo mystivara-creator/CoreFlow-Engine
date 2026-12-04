@@ -9,7 +9,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -28,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -64,12 +65,10 @@ import kotlin.math.roundToInt
 
 /**
  * Apple Health / Stocks-inspired Interactive Headroom & Thermal Telemetry Chart:
- * - Smooth Monotone Cubic Bezier curves for Headroom % (crisp monochrome ink + vertical area fill)
- *   and SoC Temp °C (delicate semantic secondary curve).
- * - Hairline dashed horizontal reference grid with right-aligned Y-axis labels (100% / 50% / 0%).
- * - Live pulsing halo beacon at the newest Headroom sample (LTPO / Power-Save aware).
- * - Touch & horizontal drag scrubbing with vertical hairline crosshair, dual highlighted nodes,
- *   haptic step feedback, and a floating Liquid Glass readout pill — yielding cleanly to vertical scroll.
+ * - Smooth Monotone Cubic Bezier curves for Headroom % (iOS Blue curve + translucent gradient fill)
+ *   and SoC Temp °C (adaptive iOS Teal / Orange / Red semantic curve).
+ * - Precomputed [Path], [Brush], and [PathEffect] cached in `drawWithCache` + draw-phase pulse beacon
+ *   reads in `onDrawBehind` for zero per-frame allocations and zero unnecessary recompositions.
  */
 @Composable
 internal fun LiveHeadroomChartCard(
@@ -107,9 +106,9 @@ internal fun LiveHeadroomChartCard(
         }
     }
 
-    val pulseAlpha = if (allowPulse) {
+    val pulseAlphaState: State<Float>? = if (allowPulse) {
         val transition = rememberInfiniteTransition(label = "headroomLiveBeacon")
-        val p by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0.22f,
             targetValue = 0.55f,
             animationSpec = infiniteRepeatable(
@@ -118,9 +117,8 @@ internal fun LiveHeadroomChartCard(
             ),
             label = "beaconAlpha",
         )
-        p
     } else {
-        0.30f
+        null
     }
 
     var scrubIndex by remember { mutableStateOf<Int?>(null) }
@@ -129,12 +127,12 @@ internal fun LiveHeadroomChartCard(
     val displayHeadroomPct = (displaySample.scale.coerceIn(0f, 1f) * 100f).roundToInt()
     val displayTemp = displaySample.temp?.takeIf { it > 0f }
 
-    val primaryInk = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
+    val primaryInk = IosPalette.blue(dark)
     val secondaryInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val thermalAccent = when {
-        displayTemp != null && displayTemp >= 52f -> Color(0xFFFF3B30)
-        displayTemp != null && displayTemp >= 44f -> Color(0xFFFF9F0A)
-        else -> if (dark) Color(0xFF98989D) else Color(0xFF6E6E73)
+        displayTemp != null && displayTemp >= 45f -> IosPalette.red(dark)
+        displayTemp != null && displayTemp >= 35f -> IosPalette.orange(dark)
+        else -> IosPalette.teal(dark)
     }
 
     val scales = remember(history) { history.map { it.scale.coerceIn(0f, 1f) } }
@@ -207,11 +205,15 @@ internal fun LiveHeadroomChartCard(
             // Floating Liquid Glass Timestamp / Scrub Readout Pill
             val pillShape = RoundedCornerShape(999.dp)
             val pillBg = if (activeIdx != null) {
-                if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+                primaryInk.copy(alpha = if (dark) 0.18f else 0.11f)
             } else {
-                if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.045f)
+                IosPalette.green(dark).copy(alpha = if (dark) 0.14f else 0.09f)
             }
-            val pillRim = if (dark) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.07f)
+            val pillRim = if (activeIdx != null) {
+                primaryInk.copy(alpha = 0.34f)
+            } else {
+                IosPalette.green(dark).copy(alpha = 0.28f)
+            }
             Box(
                 modifier = Modifier
                     .clip(pillShape)
@@ -224,7 +226,7 @@ internal fun LiveHeadroomChartCard(
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    color = if (activeIdx != null) primaryInk else secondaryInk,
+                    color = if (activeIdx != null) primaryInk else IosPalette.green(dark),
                     maxLines = 1,
                 )
             }
@@ -232,12 +234,12 @@ internal fun LiveHeadroomChartCard(
 
         Spacer(Modifier.height(14.dp))
 
-        // Interactive Cubic Bezier Chart with Y-Axis Labels
+        // Interactive Cubic Bezier Chart with Y-Axis Labels (zero-allocation drawWithCache)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Canvas(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(104.dp)
@@ -286,120 +288,124 @@ internal fun LiveHeadroomChartCard(
                                 scrubIndex = null
                             }
                         }
-                    },
-            ) {
-                val w = size.width
-                val h = size.height
-                if (w <= 4f || h <= 4f) return@Canvas
+                    }
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
+                        if (w <= 4f || h <= 4f) {
+                            onDrawBehind {}
+                        } else {
+                            val topPad = 8.dp.toPx()
+                            val bottomPad = 6.dp.toPx()
+                            val plotH = (h - topPad - bottomPad).coerceAtLeast(1f)
+                            val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                            val gridColor = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
+                            val gridYs = floatArrayOf(topPad + plotH, topPad + plotH * 0.5f, topPad)
 
-                val topPad = 8.dp.toPx()
-                val bottomPad = 6.dp.toPx()
-                val plotH = (h - topPad - bottomPad).coerceAtLeast(1f)
+                            val count = scales.size
+                            val stepX = w / (count - 1).coerceAtLeast(1).toFloat()
 
-                // Hairline dashed reference grid (100%, 50%, 0%)
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                val gridColor = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)
-                for (level in listOf(0f, 0.5f, 1f)) {
-                    val y = topPad + plotH * (1f - level)
-                    drawLine(
-                        color = gridColor,
-                        start = Offset(0f, y),
-                        end = Offset(w, y),
-                        strokeWidth = 1f,
-                        pathEffect = dashEffect,
-                    )
-                }
+                            val tempPts = buildList {
+                                history.forEachIndexed { idx, sample ->
+                                    val t = sample.temp?.takeIf { it > 0f }
+                                    if (t != null) {
+                                        val norm = ((t - minTemp) / (maxTemp - minTemp)).coerceIn(0f, 1f)
+                                        add(Offset(idx * stepX, topPad + plotH * (1f - norm)))
+                                    }
+                                }
+                            }
+                            val tempPath = if (tempPts.size >= 2) buildSmoothCubicPath(tempPts) else null
+                            val tempStroke = Stroke(
+                                width = 1.6.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            )
 
-                val count = scales.size
-                val stepX = w / (count - 1).coerceAtLeast(1).toFloat()
+                            val headroomPts = List(count) { idx ->
+                                Offset(idx * stepX, topPad + plotH * (1f - scales[idx]))
+                            }
+                            val linePath = buildSmoothCubicPath(headroomPts)
+                            val fillPath = Path().apply {
+                                addPath(linePath)
+                                lineTo(headroomPts.last().x, topPad + plotH)
+                                lineTo(headroomPts.first().x, topPad + plotH)
+                                close()
+                            }
+                            val fillBrush = Brush.verticalGradient(
+                                0.0f to primaryInk.copy(alpha = if (dark) 0.25f else 0.16f),
+                                0.85f to primaryInk.copy(alpha = if (dark) 0.04f else 0.02f),
+                                1.0f to Color.Transparent,
+                                startY = topPad,
+                                endY = topPad + plotH,
+                            )
+                            val lineStroke = Stroke(
+                                width = 2.4.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                            )
 
-                // 1. Secondary Smooth SoC Thermal Curve (subtle hairline dashed/thin curve)
-                val tempPts = buildList {
-                    history.forEachIndexed { idx, sample ->
-                        val t = sample.temp?.takeIf { it > 0f }
-                        if (t != null) {
-                            val norm = ((t - minTemp) / (maxTemp - minTemp)).coerceIn(0f, 1f)
-                            add(Offset(idx * stepX, topPad + plotH * (1f - norm)))
+                            val scrubPt = activeIdx?.let { headroomPts[it] }
+                            val scrubTempPt = activeIdx?.let { idx ->
+                                history[idx].temp?.takeIf { it > 0f }?.let { t ->
+                                    val normT = ((t - minTemp) / (maxTemp - minTemp)).coerceIn(0f, 1f)
+                                    Offset(scrubPt!!.x, topPad + plotH * (1f - normT))
+                                }
+                            }
+                            val lastPt = headroomPts.last()
+                            val nodeBg = if (dark) Color(0xFF1C1C1E) else Color.White
+
+                            onDrawBehind {
+                                for (y in gridYs) {
+                                    drawLine(
+                                        color = gridColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(w, y),
+                                        strokeWidth = 1f,
+                                        pathEffect = dashEffect,
+                                    )
+                                }
+
+                                if (tempPath != null) {
+                                    drawPath(
+                                        path = tempPath,
+                                        color = thermalAccent.copy(alpha = if (dark) 0.58f else 0.64f),
+                                        style = tempStroke,
+                                    )
+                                }
+
+                                drawPath(path = fillPath, brush = fillBrush)
+                                drawPath(path = linePath, color = primaryInk, style = lineStroke)
+
+                                if (scrubPt != null) {
+                                    drawLine(
+                                        color = primaryInk.copy(alpha = 0.30f),
+                                        start = Offset(scrubPt.x, topPad - 2.dp.toPx()),
+                                        end = Offset(scrubPt.x, topPad + plotH),
+                                        strokeWidth = 1.2.dp.toPx(),
+                                    )
+                                    if (scrubTempPt != null) {
+                                        drawCircle(color = thermalAccent, radius = 3.5.dp.toPx(), center = scrubTempPt)
+                                    }
+                                    drawCircle(color = primaryInk.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = scrubPt)
+                                    drawCircle(color = primaryInk, radius = 4.2.dp.toPx(), center = scrubPt)
+                                    drawCircle(color = nodeBg, radius = 1.8.dp.toPx(), center = scrubPt)
+                                } else {
+                                    val pulseAlpha = pulseAlphaState?.value ?: 0.30f
+                                    drawCircle(
+                                        color = primaryInk.copy(alpha = pulseAlpha * 0.45f),
+                                        radius = 8.5.dp.toPx(),
+                                        center = lastPt,
+                                    )
+                                    drawCircle(
+                                        color = primaryInk,
+                                        radius = 3.6.dp.toPx(),
+                                        center = lastPt,
+                                    )
+                                }
+                            }
                         }
-                    }
-                }
-                if (tempPts.size >= 2) {
-                    val tempPath = buildSmoothCubicPath(tempPts)
-                    drawPath(
-                        path = tempPath,
-                        color = thermalAccent.copy(alpha = if (dark) 0.52f else 0.58f),
-                        style = Stroke(
-                            width = 1.6.dp.toPx(),
-                            cap = StrokeCap.Round,
-                            join = StrokeJoin.Round,
-                        ),
-                    )
-                }
-
-                // 2. Primary Smooth Headroom Curve + Soft Monochrome Area Gradient Fill
-                val headroomPts = List(count) { idx ->
-                    Offset(idx * stepX, topPad + plotH * (1f - scales[idx]))
-                }
-                val linePath = buildSmoothCubicPath(headroomPts)
-                val fillPath = Path().apply {
-                    addPath(linePath)
-                    lineTo(headroomPts.last().x, topPad + plotH)
-                    lineTo(headroomPts.first().x, topPad + plotH)
-                    close()
-                }
-                drawPath(
-                    path = fillPath,
-                    brush = Brush.verticalGradient(
-                        0.0f to primaryInk.copy(alpha = if (dark) 0.22f else 0.14f),
-                        0.85f to primaryInk.copy(alpha = if (dark) 0.03f else 0.02f),
-                        1.0f to Color.Transparent,
-                        startY = topPad,
-                        endY = topPad + plotH,
-                    ),
-                )
-                drawPath(
-                    path = linePath,
-                    color = primaryInk,
-                    style = Stroke(
-                        width = 2.4.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round,
-                    ),
-                )
-
-                // 3. Interactive Scrubber Crosshair OR Live Pulsing Endpoint Beacon
-                if (activeIdx != null) {
-                    val pt = headroomPts[activeIdx]
-                    drawLine(
-                        color = primaryInk.copy(alpha = 0.28f),
-                        start = Offset(pt.x, topPad - 2.dp.toPx()),
-                        end = Offset(pt.x, topPad + plotH),
-                        strokeWidth = 1.2.dp.toPx(),
-                    )
-                    // Highlighted thermal node if available at scrubbed index
-                    history[activeIdx].temp?.takeIf { it > 0f }?.let { t ->
-                        val normT = ((t - minTemp) / (maxTemp - minTemp)).coerceIn(0f, 1f)
-                        val tPt = Offset(pt.x, topPad + plotH * (1f - normT))
-                        drawCircle(color = thermalAccent, radius = 3.5.dp.toPx(), center = tPt)
-                    }
-                    // Highlighted Headroom node (outer ring + crisp center)
-                    drawCircle(color = primaryInk.copy(alpha = 0.20f), radius = 8.dp.toPx(), center = pt)
-                    drawCircle(color = primaryInk, radius = 4.2.dp.toPx(), center = pt)
-                    drawCircle(color = if (dark) Color(0xFF1C1C1E) else Color.White, radius = 1.8.dp.toPx(), center = pt)
-                } else {
-                    val lastPt = headroomPts.last()
-                    drawCircle(
-                        color = primaryInk.copy(alpha = pulseAlpha * 0.45f),
-                        radius = 8.5.dp.toPx(),
-                        center = lastPt,
-                    )
-                    drawCircle(
-                        color = primaryInk,
-                        radius = 3.6.dp.toPx(),
-                        center = lastPt,
-                    )
-                }
-            }
+                    },
+            )
 
             // Right-aligned crisp Apple Health Y-axis labels
             Column(

@@ -77,8 +77,8 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.Locale
 
 /**
- * Authentic Apple iOS Native Launch Screen:
- * - Pure obsidian (#000000) / alabaster (#F2F2F7) full-bleed canvas
+ * Authentic Apple iOS 26/27 Native Launch Screen:
+ * - Obsidian (#000000) / Alabaster (#F2F2F7) full-bleed canvas with subtle sapphire studio halo
  * - Centered CoreFlow brand squircle framed by a delicate diagonal Liquid Glass rim
  * - Minimalist 12-spoke Apple UIActivityIndicatorView and quiet status line at bottom
  */
@@ -89,21 +89,23 @@ fun CoreFlowStartupSplash(
     modifier: Modifier = Modifier,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val blueInk = IosPalette.blue(dark)
+    val indigoInk = IosPalette.indigo(dark)
     val canvasBg = if (dark) Color.Black else Color(0xFFF2F2F7)
     val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
     val inkSecondary = if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
     val emblemShape = RoundedCornerShape(22.dp)
     val emblemRim = if (dark) {
         Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.36f),
-            0.5f to Color.White.copy(alpha = 0.06f),
-            1f to Color.White.copy(alpha = 0.20f),
+            0f to Color.White.copy(alpha = 0.42f),
+            0.5f to blueInk.copy(alpha = 0.24f),
+            1f to Color.White.copy(alpha = 0.22f),
         )
     } else {
         Brush.linearGradient(
             0f to Color.White.copy(alpha = 0.98f),
-            0.5f to Color.Black.copy(alpha = 0.07f),
-            1f to Color.White.copy(alpha = 0.85f),
+            0.5f to blueInk.copy(alpha = 0.16f),
+            1f to Color.White.copy(alpha = 0.88f),
         )
     }
 
@@ -114,6 +116,22 @@ fun CoreFlowStartupSplash(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
+        // Subtle iOS sapphire studio halo behind brand emblem
+        Box(
+            modifier = Modifier
+                .size(340.dp)
+                .align(Alignment.Center)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            blueInk.copy(alpha = if (dark) 0.16f else 0.08f),
+                            indigoInk.copy(alpha = if (dark) 0.06f else 0.03f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -126,7 +144,7 @@ fun CoreFlowStartupSplash(
                     .shadow(
                         elevation = if (dark) 22.dp else 14.dp,
                         shape = emblemShape,
-                        ambientColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.14f),
+                        ambientColor = blueInk.copy(alpha = if (dark) 0.35f else 0.16f),
                         spotColor = Color.Black.copy(alpha = if (dark) 0.72f else 0.16f),
                     )
                     .clip(emblemShape)
@@ -187,14 +205,15 @@ fun CoreFlowStartupSplash(
 
 private data class IosWelcomeFeature(
     val icon: ImageVector,
+    val accent: Color,
     val title: String,
     val description: String,
 )
 
 /**
  * Authentic Apple iOS OBWelcomeController ("Welcome to CoreFlow"):
- * - Clean single-page monochrome layout with large centered title, unboxed icon+copy rows,
- *   quiet bottom safety footnote, and full-width monochrome iOS pill Continue button.
+ * - Clean Apple layout with large centered title, tinted squircle icon+copy rows,
+ *   quiet bottom safety footnote, and full-width iOS sapphire pill Continue button.
  */
 @Composable
 fun CoreFlowOnboardingScreen(
@@ -203,32 +222,40 @@ fun CoreFlowOnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val blueInk = IosPalette.blue(dark)
+    val orangeInk = IosPalette.orange(dark)
+    val indigoInk = IosPalette.indigo(dark)
+    val greenInk = IosPalette.green(dark)
     val haptic = LocalHapticFeedback.current
     val canvasBg = if (dark) Color.Black else Color(0xFFF2F2F7)
     val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
     val inkSecondary = if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
     val emblemShape = RoundedCornerShape(18.dp)
 
-    val features = remember(isIndonesian) {
+    val features = remember(isIndonesian, dark) {
         if (isIndonesian) {
             listOf(
                 IosWelcomeFeature(
                     icon = MiuixIcons.Tune,
+                    accent = blueInk,
                     title = "Otonom Tanpa Profil Manual",
                     description = "Membaca sentuhan, guliran, dan beban game 3D secara real-time lalu menyesuaikan performa otomatis dalam milidetik.",
                 ),
                 IosWelcomeFeature(
                     icon = MiuixIcons.Timer,
+                    accent = orangeInk,
                     title = "Fisika Termal & Daya Silikon",
                     description = "Mempelajari karakter panas perangkat (RC Thermal & Silicon EDP) agar ponsel tetap adem, stabil, dan efisien.",
                 ),
                 IosWelcomeFeature(
                     icon = MiuixIcons.Stopwatch,
+                    accent = indigoInk,
                     title = "Frame Pacing & App DNA",
                     description = "Menjaga kehalusan layar 60–144Hz dan mempelajari kebiasaan aplikasi favoritmu secara aman di perangkat.",
                 ),
                 IosWelcomeFeature(
                     icon = MiuixIcons.Ok,
+                    accent = greenInk,
                     title = "Aman & Rollback Sekali Ketuk",
                     description = "Setiap perubahan tercatat di jurnal CFJ4, bekerja harmonis bersama OEM, dan dapat dipulihkan ke bawaan pabrik kapan saja.",
                 ),
@@ -237,21 +264,25 @@ fun CoreFlowOnboardingScreen(
             listOf(
                 IosWelcomeFeature(
                     icon = MiuixIcons.Tune,
+                    accent = blueInk,
                     title = "Zero-Profile Autonomous Engine",
                     description = "Senses touch, scrolling, and 3D games in real time and adapts kernel headroom automatically in milliseconds.",
                 ),
                 IosWelcomeFeature(
                     icon = MiuixIcons.Timer,
+                    accent = orangeInk,
                     title = "Thermal Physics & Silicon Power",
                     description = "Learns your chassis thermal model (RC Thermal & Silicon EDP) to keep temperatures steady and battery efficient.",
                 ),
                 IosWelcomeFeature(
                     icon = MiuixIcons.Stopwatch,
+                    accent = indigoInk,
                     title = "Fluid Frame Pacing & App DNA",
                     description = "Protects 60–144Hz smoothness while learning your daily apps on-device without manual profile switching.",
                 ),
                 IosWelcomeFeature(
                     icon = MiuixIcons.Ok,
+                    accent = greenInk,
                     title = "Zero-Trace OEM Safety",
                     description = "Every node is journaled in CFJ4, cooperates peacefully with vendor daemons, and restores stock defaults in one tap.",
                 ),
@@ -281,7 +312,7 @@ fun CoreFlowOnboardingScreen(
                     .shadow(
                         elevation = if (dark) 16.dp else 10.dp,
                         shape = emblemShape,
-                        ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.12f),
+                        ambientColor = blueInk.copy(alpha = if (dark) 0.28f else 0.14f),
                         spotColor = Color.Black.copy(alpha = if (dark) 0.60f else 0.14f),
                     )
                     .clip(emblemShape)
@@ -316,14 +347,19 @@ fun CoreFlowOnboardingScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f))
+                    .background(blueInk.copy(alpha = if (dark) 0.16f else 0.10f))
+                    .border(
+                        0.6.dp,
+                        blueInk.copy(alpha = if (dark) 0.30f else 0.20f),
+                        RoundedCornerShape(999.dp),
+                    )
                     .padding(horizontal = 11.dp, vertical = 4.dp),
             ) {
                 Text(
                     text = "v${BuildConfig.VERSION_NAME} · Zero-Profile Autonomous",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = inkSecondary,
+                    color = blueInk,
                 )
             }
 
@@ -341,6 +377,7 @@ fun CoreFlowOnboardingScreen(
                     ) {
                         IosIconBadge(
                             icon = item.icon,
+                            tint = item.accent,
                             modifier = Modifier.padding(top = 2.dp),
                         )
                         Column(
@@ -470,10 +507,11 @@ fun CoreFlowChangelogMarkdown(
     maxItems: Int = Int.MAX_VALUE,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val blueInk = IosPalette.blue(dark)
     val strongColor = MiuixTheme.colorScheme.onSurface
     val bodyColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val codeColor = strongColor
-    val codeBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+    val codeColor = blueInk
+    val codeBg = blueInk.copy(alpha = if (dark) 0.16f else 0.09f)
 
     val lines = remember(markdown) {
         markdown.lineSequence()
@@ -513,7 +551,7 @@ fun CoreFlowChangelogMarkdown(
                                 .padding(top = 7.dp)
                                 .size(5.dp)
                                 .clip(CircleShape)
-                                .background(strongColor.copy(alpha = 0.55f)),
+                                .background(blueInk.copy(alpha = 0.78f)),
                         )
                         Text(
                             text = parseChangelogInlineMarkdown(content, strongColor, codeColor, codeBg),
@@ -545,7 +583,7 @@ private fun formatUpdaterBytes(bytes: Long): String {
 }
 
 /**
- * Pure monochrome iOS 26 Liquid Glass Software Update Sheet.
+ * Apple iOS 26/27 Liquid Glass Software Update Sheet.
  */
 @Composable
 fun CoreFlowUpdatePopupDialog(
@@ -556,6 +594,8 @@ fun CoreFlowUpdatePopupDialog(
     onDismiss: () -> Unit,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val blueInk = IosPalette.blue(dark)
+    val greenInk = IosPalette.green(dark)
     var expandedChangelog by remember { mutableStateOf(false) }
 
     val directUrl = when {
@@ -642,7 +682,7 @@ fun CoreFlowUpdatePopupDialog(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF30D158)),
+                                .background(greenInk),
                         )
                         Text(
                             text = if (isIndonesian) "Pembaruan Perangkat Lunak" else "Software Update",
@@ -659,10 +699,10 @@ fun CoreFlowUpdatePopupDialog(
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = blueInk,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(wellBg)
+                            .background(blueInk.copy(alpha = if (dark) 0.16f else 0.10f))
                             .clickable { expandedChangelog = !expandedChangelog }
                             .padding(horizontal = 11.dp, vertical = 5.dp),
                     )
@@ -678,7 +718,7 @@ fun CoreFlowUpdatePopupDialog(
                             .background(wellBg)
                             .border(
                                 0.7.dp,
-                                if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
+                                blueInk.copy(alpha = if (dark) 0.24f else 0.16f),
                                 RoundedCornerShape(22.dp),
                             )
                             .padding(horizontal = 18.dp, vertical = 18.dp),
@@ -691,7 +731,7 @@ fun CoreFlowUpdatePopupDialog(
                                 text = "COREFLOW ENGINE",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                color = blueInk,
                                 letterSpacing = 1.4.sp,
                             )
                             Spacer(Modifier.height(4.dp))
@@ -741,7 +781,7 @@ fun CoreFlowUpdatePopupDialog(
                                     text = "$fromMod  →  v${report.latestVersion}",
                                     style = MiuixTheme.textStyles.footnote1,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.onSurface,
+                                    color = blueInk,
                                 )
                             }
                         }
@@ -763,7 +803,7 @@ fun CoreFlowUpdatePopupDialog(
                                     text = "$fromApp  →  v${report.latestAppVersion.ifBlank { report.latestVersion }}",
                                     style = MiuixTheme.textStyles.footnote1,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.onSurface,
+                                    color = blueInk,
                                 )
                             }
                         }
@@ -1092,6 +1132,7 @@ fun CoreFlowStudioScreen(
                 ) {
                     // 1. Live Device Snapshot Hero Card
                     item {
+                        val blueInk = IosPalette.blue(dark)
                         IosGroupedCard(
                             cornerRadius = 26.dp,
                             insideMargin = PaddingValues(18.dp),
@@ -1104,7 +1145,7 @@ fun CoreFlowStudioScreen(
                                 },
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                color = blueInk,
                             )
                             Spacer(Modifier.height(5.dp))
                             Text(
@@ -1141,25 +1182,25 @@ fun CoreFlowStudioScreen(
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Suhu" else "Temp",
                                     value = tempText,
-                                    color = inkPrimary,
+                                    color = IosPalette.orange(dark),
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Layar" else "Display",
                                     value = hzText,
-                                    color = inkPrimary,
+                                    color = IosPalette.teal(dark),
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Daya" else "Power",
                                     value = battPowerW,
-                                    color = inkPrimary,
+                                    color = IosPalette.green(dark),
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = "App DNA",
                                     value = "$dnaCount",
-                                    color = inkPrimary,
+                                    color = IosPalette.indigo(dark),
                                     modifier = Modifier.weight(0.85f),
                                 )
                             }
@@ -1214,7 +1255,7 @@ fun CoreFlowStudioScreen(
                         }
                     }
 
-                    // 4. Experience Mode Switcher (Monochrome Side-by-Side Selectable Cards)
+                    // 4. Experience Mode Switcher (iOS 26/27 Side-by-Side Selectable Cards)
                     item {
                         IosSectionHeader(
                             title = if (isIndonesian) "Mode Tampilan Companion" else "Companion Experience Mode",
@@ -1239,6 +1280,7 @@ fun CoreFlowStudioScreen(
                                     } else {
                                         "Clean 4-tab view with plain human language."
                                     },
+                                    accent = IosPalette.blue(dark),
                                     selected = !proMode,
                                     dark = dark,
                                     onClick = {
@@ -1259,6 +1301,7 @@ fun CoreFlowStudioScreen(
                                     } else {
                                         "Full 5 tabs, Live AI, Graphics API, & audit tools."
                                     },
+                                    accent = IosPalette.indigo(dark),
                                     selected = proMode,
                                     dark = dark,
                                     onClick = {
@@ -1331,9 +1374,17 @@ private fun StudioTopicAccordionCard(
     onToggle: () -> Unit,
 ) {
     val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
-    val badgeBg = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f)
+    val topicTint = when (topic.id) {
+        "auto" -> IosPalette.blue(dark)
+        "thermal" -> IosPalette.orange(dark)
+        "smooth" -> IosPalette.teal(dark)
+        "dna" -> IosPalette.purple(dark)
+        "graphics" -> IosPalette.indigo(dark)
+        else -> IosPalette.green(dark)
+    }
+    val squircle = RoundedCornerShape(9.dp)
     val activeBorder = if (expanded) {
-        if (dark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.16f)
+        topicTint.copy(alpha = if (dark) 0.48f else 0.36f)
     } else {
         null
     }
@@ -1351,16 +1402,29 @@ private fun StudioTopicAccordionCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(badgeBg),
+                    .size(34.dp)
+                    .clip(squircle)
+                    .background(
+                        Brush.verticalGradient(
+                            0f to topicTint,
+                            1f to topicTint.copy(alpha = 0.85f),
+                        ),
+                    )
+                    .border(
+                        0.5.dp,
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.36f),
+                            1f to Color.Transparent,
+                        ),
+                        squircle,
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = topic.badge,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = inkPrimary,
+                    color = Color.White,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -1382,14 +1446,14 @@ private fun StudioTopicAccordionCard(
                 modifier = Modifier
                     .size(26.dp)
                     .clip(CircleShape)
-                    .background(badgeBg),
+                    .background(topicTint.copy(alpha = if (dark) 0.18f else 0.11f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = if (expanded) "−" else "+",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
-                    color = inkPrimary,
+                    color = topicTint,
                 )
             }
         }
@@ -1407,7 +1471,7 @@ private fun StudioTopicAccordionCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (dark) Color.White.copy(alpha = 0.06f) else Color(0xFFF2F2F7))
+                        .background(topicTint.copy(alpha = if (dark) 0.11f else 0.06f))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Column {
@@ -1416,7 +1480,7 @@ private fun StudioTopicAccordionCard(
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.7.sp,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            color = topicTint,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -1448,7 +1512,7 @@ private fun StudioTopicAccordionCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF30D158)),
+                            .background(IosPalette.green(dark)),
                     )
                     Text(
                         text = topic.liveStatus,
@@ -1468,6 +1532,7 @@ private fun StudioModeOptionCard(
     title: String,
     badge: String,
     desc: String,
+    accent: Color,
     selected: Boolean,
     dark: Boolean,
     onClick: () -> Unit,
@@ -1476,12 +1541,11 @@ private fun StudioModeOptionCard(
     val inkPrimary = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
     val shape = RoundedCornerShape(16.dp)
     val bg = when {
-        selected && dark -> Color.White.copy(alpha = 0.12f)
-        selected -> Color.Black.copy(alpha = 0.065f)
+        selected -> accent.copy(alpha = if (dark) 0.18f else 0.10f)
         dark -> Color.White.copy(alpha = 0.04f)
         else -> Color(0xFFF5F5F7)
     }
-    val border = if (selected) inkPrimary else (if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f))
+    val border = if (selected) accent else (if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f))
 
     Column(
         modifier = modifier
@@ -1497,7 +1561,7 @@ private fun StudioModeOptionCard(
                 text = badge,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (selected) inkPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = if (selected) accent else MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(3.dp))
             Text(

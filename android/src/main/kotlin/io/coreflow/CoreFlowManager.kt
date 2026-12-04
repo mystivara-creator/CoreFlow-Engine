@@ -27,8 +27,20 @@ object CoreFlowManager {
             "[ -f \"\$SVC\" ] || SVC=\"/data/adb/modules/cfae_framework/service.sh\"; " +
             "[ -f \"\$SVC\" ] || SVC=\"/data/adb/modules/coreflow_engine/service.sh\""
 
+    private const val FAST_STATUS_READ =
+        "PID=\$(cat /data/adb/coreflow/coreflowd.pid 2>/dev/null); " +
+            "[ -n \"\$PID\" ] && grep -qs coreflowd \"/proc/\$PID/comm\" 2>/dev/null && " +
+            "[ -s /dev/.coreflow/status.json ] && cat /dev/.coreflow/status.json 2>/dev/null || " +
+            "($RESOLVE_DAEMON; \"\$BIN\" --status)"
+
     private const val CONFIG_PATH = "/data/adb/coreflow/coreflow.conf"
     private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
+    @Volatile
+    private var lastRawStatusJson: String? = null
+
+    @Volatile
+    private var lastParsedStatus: DaemonStatus? = null
 
     private val ALLOWED_FEATURE_KEYS = setOf(
         "enable_frame_smoothness",
@@ -469,9 +481,13 @@ object CoreFlowManager {
 
     suspend fun getStatus(): Result<DaemonStatus> = withContext(Dispatchers.IO) {
         runCatching {
-            val output = execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --status")
+            val output = execRootCommand(FAST_STATUS_READ)
             val lastLine = output.trim().lines().lastOrNull { it.trim().startsWith("{") }
                 ?: throw IllegalStateException("Empty daemon output")
+            val cached = lastParsedStatus
+            if (cached != null && lastLine == lastRawStatusJson) {
+                return@runCatching cached
+            }
             val json = JSONObject(lastLine)
             val actuators = json.optJSONObject("actuators")
             val featuresJson = json.optJSONObject("features")
@@ -887,7 +903,10 @@ object CoreFlowManager {
                     preloaderDwellFiltered = intelligenceJson?.optLong("preloaderDwellFiltered", 0L) ?: 0L,
                     sensorHealth = intelligenceJson?.optString("sensorHealth", "healthy").orEmpty().ifBlank { "healthy" },
                 ),
-            )
+            ).also { parsed ->
+                lastRawStatusJson = lastLine
+                lastParsedStatus = parsed
+            }
         }
     }
 

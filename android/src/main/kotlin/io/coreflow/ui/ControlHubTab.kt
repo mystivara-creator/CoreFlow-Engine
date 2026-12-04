@@ -105,8 +105,13 @@ fun ControlHubTab(
     val chargeLimitValues = remember { listOf(0, 80, 85, 90) }
     val chargeLimitIdx = chargeLimitValues.indexOf(powerCfg.chargeLimitPct).coerceAtLeast(0)
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
-    val monoMuted = if (dark) Color(0xFF98989D) else Color(0xFF6E6E73)
+    val blueInk = IosPalette.blue(dark)
+    val greenInk = IosPalette.green(dark)
+    val indigoInk = IosPalette.indigo(dark)
+    val orangeInk = IosPalette.orange(dark)
+    val redInk = IosPalette.red(dark)
+    val tealInk = IosPalette.teal(dark)
+    val purpleInk = IosPalette.purple(dark)
     val pullState = rememberPullToRefreshState()
 
     PullToRefresh(
@@ -141,12 +146,12 @@ fun ControlHubTab(
                     features.batteryStepCharging,
                 ).count { it }
                 val summaryDot = when {
-                    activeCount >= 4 -> Color(0xFF30D158)
-                    activeCount >= 2 -> monoInk
-                    else -> Color(0xFFFF9F0A)
+                    activeCount >= 4 -> greenInk
+                    activeCount >= 2 -> blueInk
+                    else -> orangeInk
                 }
 
-                // Compact iOS 26 Monochrome Active Controls Status Pill Card
+                // Compact iOS 26/27 Active Controls Status Pill Card
                 item {
                     IosGroupedCard(
                         cornerRadius = 22.dp,
@@ -160,7 +165,7 @@ fun ControlHubTab(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
-                                    .background(monoInk.copy(alpha = if (dark) 0.12f else 0.07f))
+                                    .background(summaryDot.copy(alpha = if (dark) 0.16f else 0.10f))
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -175,7 +180,7 @@ fun ControlHubTab(
                                     text = "$activeCount/5 ${if (strings.isIndonesian) "Aktif" else "Active"}",
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = monoInk,
+                                    color = summaryDot,
                                     maxLines = 1,
                                 )
                             }
@@ -218,7 +223,7 @@ fun ControlHubTab(
                             } else {
                                 "Reduces stutter during scrolling and gaming"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Tune) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = blueInk) },
                             checked = features.frameSmoothness,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -233,7 +238,7 @@ fun ControlHubTab(
                             } else {
                                 "Prepares your favorite apps so they open faster"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Stopwatch) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Stopwatch, tint = orangeInk) },
                             checked = features.storageBurst,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -248,7 +253,7 @@ fun ControlHubTab(
                             } else {
                                 "Makes camera launch and capture feel snappier"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Layers) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = purpleInk) },
                             checked = features.cameraBoost,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -273,7 +278,7 @@ fun ControlHubTab(
                             } else {
                                 "Gently paces heat before the device gets uncomfortable"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Timer) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Timer, tint = orangeInk) },
                             checked = features.thermalPacing,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -288,7 +293,7 @@ fun ControlHubTab(
                             } else {
                                 "Protects battery temperature during charging"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Ok) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Ok, tint = greenInk) },
                             checked = features.batteryStepCharging,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -304,7 +309,7 @@ fun ControlHubTab(
                                 } else {
                                     "Route charger power directly during games to keep battery cool"
                                 },
-                                leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit) },
+                                leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, tint = tealInk) },
                                 checked = powerCfg.bypassOnGaming,
                                 enabled = !busy,
                                 onCheckedChange = { enabled ->
@@ -319,7 +324,7 @@ fun ControlHubTab(
                     }
                 }
 
-                // Group 3: Guide & Advanced (iOS 26 Grouped Disclosure Rows)
+                // Group 3: Guide & Advanced (iOS 26/27 Grouped Disclosure Rows)
                 item {
                     IosSectionHeader(
                         title = if (strings.isIndonesian) "Panduan & Lanjutan" else "Guide & Advanced",
@@ -334,7 +339,7 @@ fun ControlHubTab(
                             } else {
                                 "Learn what each control does in 1 minute"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Info) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                             onClick = onOpenStudio,
                         )
                         IosInsetDivider(startIndent = 60.dp)
@@ -345,7 +350,7 @@ fun ControlHubTab(
                             } else {
                                 "Access CPU clusters, Thermal Zones, and full hardware controls"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Tune) },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = indigoInk) },
                             onClick = { onToggleProMode(true) },
                         )
                     }
@@ -382,18 +387,19 @@ fun ControlHubTab(
                                 "Soft-Start Active · Actuation authority ${rampPct}%"
                             }
                         }
+                        val softAccent = if (isBootSettle) indigoInk else blueInk
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(monoInk.copy(alpha = if (dark) 0.11f else 0.06f))
+                                .background(softAccent.copy(alpha = if (dark) 0.16f else 0.10f))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text = badgeText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = monoInk,
+                                color = softAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -409,7 +415,7 @@ fun ControlHubTab(
                         MetricPill(
                             label = "Discovered",
                             value = "$discovered",
-                            accent = monoInk,
+                            accent = blueInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
@@ -421,13 +427,13 @@ fun ControlHubTab(
                             } else {
                                 strings.copilotStandby
                             },
-                            accent = if (!isBootSettle && active > 0) Color(0xFF30D158) else monoInk,
+                            accent = if (!isBootSettle && active > 0) greenInk else indigoInk,
                             modifier = Modifier.weight(1.25f).fillMaxHeight(),
                         )
                         MetricPill(
                             label = "OEM Yield",
                             value = "$yielded",
-                            accent = if (yielded > 0) Color(0xFFFF9F0A) else monoInk,
+                            accent = if (yielded > 0) orangeInk else tealInk,
                             modifier = Modifier.weight(0.9f).fillMaxHeight(),
                         )
                     }
@@ -441,8 +447,8 @@ fun ControlHubTab(
                         else -> "RT Proxy"
                     }
                     val fpsAccent = when {
-                        hf.jankRatio != null && hf.jankRatio >= 0.05f -> Color(0xFFFF9F0A)
-                        else -> monoInk
+                        hf.jankRatio != null && hf.jankRatio >= 0.05f -> orangeInk
+                        else -> greenInk
                     }
                     val dnaValue = String.format(Locale.US, "%d · %.2fx", hf.appDnaLearned, hf.activeAppBias)
                     val thermalEqValue = when {
@@ -451,9 +457,9 @@ fun ControlHubTab(
                         else -> "Optimal"
                     }
                     val thermalEqAccent = when {
-                        batt.bypassActive -> Color(0xFF30D158)
-                        hf.chargingDamped -> Color(0xFFFF9F0A)
-                        else -> monoInk
+                        batt.bypassActive -> greenInk
+                        hf.chargingDamped -> orangeInk
+                        else -> blueInk
                     }
                     Row(
                         modifier = Modifier
@@ -470,7 +476,7 @@ fun ControlHubTab(
                         MetricPill(
                             label = strings.labelAppDna,
                             value = dnaValue,
-                            accent = monoInk,
+                            accent = purpleInk,
                             modifier = Modifier.weight(1.05f).fillMaxHeight(),
                         )
                         MetricPill(
@@ -491,14 +497,14 @@ fun ControlHubTab(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
+                                        .background(indigoInk.copy(alpha = if (dark) 0.16f else 0.09f))
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
                                     Text(
                                         text = leaf,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = MiuixTheme.colorScheme.onSurface,
+                                        color = indigoInk,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -543,7 +549,8 @@ fun ControlHubTab(
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         )
                                     }
-                                    UsageBar(fraction = frac, color = monoInk)
+                                    val barColor = if (frac >= 0.85f) orangeInk else blueInk
+                                    UsageBar(fraction = frac, color = barColor)
                                 }
                             }
                         }
@@ -576,7 +583,7 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "GPU Model",
                                 value = status?.hardware?.gpuModel?.ifBlank { "Devfreq" } ?: "--",
-                                accent = monoInk,
+                                accent = purpleInk,
                                 modifier = Modifier
                                     .weight(1.25f)
                                     .fillMaxHeight(),
@@ -584,7 +591,7 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "GPU Busy",
                                 value = status?.gpuBusyPct?.let { "${it.toInt().coerceIn(0, 100)}%" } ?: "--",
-                                accent = monoInk,
+                                accent = indigoInk,
                                 modifier = Modifier
                                     .weight(0.8f)
                                     .fillMaxHeight(),
@@ -592,7 +599,7 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "Refresh",
                                 value = status?.hardware?.refreshHz?.let { "$it Hz" } ?: "--",
-                                accent = monoInk,
+                                accent = blueInk,
                                 modifier = Modifier
                                     .weight(0.8f)
                                     .fillMaxHeight(),
@@ -609,9 +616,9 @@ fun ControlHubTab(
                                 ) {
                                     for (z in pair) {
                                         val zColor = when {
-                                            z.celsius >= 55f -> Color(0xFFFF3B30)
-                                            z.celsius >= 45f -> Color(0xFFFF9F0A)
-                                            else -> monoInk
+                                            z.celsius >= 55f -> redInk
+                                            z.celsius >= 45f -> orangeInk
+                                            else -> tealInk
                                         }
                                         MetricPill(
                                             label = z.type,
@@ -653,7 +660,7 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "Battery",
                                 value = batt.capacityPct?.let { "$it%" } ?: batt.status,
-                                accent = if (batt.bypassActive) Color(0xFF30D158) else monoInk,
+                                accent = if (batt.bypassActive) greenInk else blueInk,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -661,7 +668,7 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "Power",
                                 value = if (batt.powerMw > 0f) String.format(Locale.US, "%.1f W", batt.powerMw / 1000f) else "--",
-                                accent = monoInk,
+                                accent = orangeInk,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -669,7 +676,7 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "Batt Temp",
                                 value = batt.temperatureCelsius?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--",
-                                accent = if ((batt.temperatureCelsius ?: 0f) >= 42f) Color(0xFFFF9F0A) else monoInk,
+                                accent = if ((batt.temperatureCelsius ?: 0f) >= 42f) orangeInk else tealInk,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -759,7 +766,7 @@ fun ControlHubTab(
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
-                            UsageBar(fraction = mem.ramUsedFraction, color = monoInk)
+                            UsageBar(fraction = mem.ramUsedFraction, color = indigoInk)
                         }
                         if (mem.swapTotalBytes > 0L) {
                             val usedZ = (mem.swapTotalBytes - mem.swapFreeBytes).coerceAtLeast(0L) / (1024.0 * 1024.0 * 1024.0)
@@ -772,7 +779,7 @@ fun ControlHubTab(
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
-                            UsageBar(fraction = mem.zramUsedFraction, color = monoMuted)
+                            UsageBar(fraction = mem.zramUsedFraction, color = tealInk)
                         }
                         Row(
                             modifier = Modifier
@@ -783,16 +790,19 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "CPU PSI",
                                 value = status?.cpuPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                accent = blueInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "Mem PSI",
                                 value = status?.memPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                accent = indigoInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "I/O PSI",
                                 value = status?.ioPsi?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--",
+                                accent = tealInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -806,19 +816,19 @@ fun ControlHubTab(
                             MetricPill(
                                 label = "Mem Health",
                                 value = "${hf.memoryHealthPct}%",
-                                accent = if (hf.memoryHealthPct >= 75) Color(0xFF30D158) else Color(0xFFFF9F0A),
+                                accent = if (hf.memoryHealthPct >= 75) greenInk else orangeInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "Compactions",
                                 value = "${hf.idleCompactions}",
-                                accent = monoInk,
+                                accent = blueInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                             MetricPill(
                                 label = "Preloads",
                                 value = "${hf.predictivePreloads}",
-                                accent = monoInk,
+                                accent = purpleInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
                         }
@@ -985,7 +995,7 @@ fun ControlHubTab(
                         } else {
                             "Plain-language guide for every CoreFlow subsystem"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                         onClick = onOpenStudio,
                     )
                     IosInsetDivider(startIndent = 60.dp)
@@ -996,7 +1006,7 @@ fun ControlHubTab(
                         } else {
                             "Clean 4-tab view without technical kernel telemetry"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Tune) },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = indigoInk) },
                         onClick = { onToggleProMode(false) },
                     )
                 }

@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             val themeController = remember(selectedMode, isSysDark) {
                 ThemeController(
                     colorSchemeMode = selectedMode,
-                    keyColor = if (effectiveDark) Color(0xFFF2F2F7) else Color(0xFF1C1C1E),
+                    keyColor = if (effectiveDark) Color(0xFF0A84FF) else Color(0xFF007AFF),
                 )
             }
 

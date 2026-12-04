@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,8 +97,13 @@ fun HomeTab(
     onToggleProMode: (Boolean) -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val monoInk = if (dark) Color(0xFFE5E5EA) else Color(0xFF1C1C1E)
-    val monoMuted = if (dark) Color(0xFF98989D) else Color(0xFF6E6E73)
+    val blueInk = IosPalette.blue(dark)
+    val greenInk = IosPalette.green(dark)
+    val indigoInk = IosPalette.indigo(dark)
+    val orangeInk = IosPalette.orange(dark)
+    val redInk = IosPalette.red(dark)
+    val tealInk = IosPalette.teal(dark)
+    val purpleInk = IosPalette.purple(dark)
     val pullState = rememberPullToRefreshState()
 
     PullToRefresh(
@@ -132,7 +138,7 @@ fun HomeTab(
                         Text(
                             text = if (hasRoot == false) "Root Permission Needed" else "Daemon Connection Notice",
                             style = MiuixTheme.textStyles.headline1,
-                            color = Color(0xFFFF3B30),
+                            color = redInk,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -149,7 +155,7 @@ fun HomeTab(
                     updateReport.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
             ) {
                 item {
-                    val accent = if (updateReport.pendingPublicRelease) Color(0xFFFF9F0A) else monoInk
+                    val accent = if (updateReport.pendingPublicRelease) orangeInk else blueInk
                     val titleText = if (updateReport.pendingPublicRelease) {
                         "${strings.updatePendingRelease} · v${updateReport.latestVersion}"
                     } else {
@@ -181,7 +187,7 @@ fun HomeTab(
                                 modifier = Modifier
                                     .size(9.dp)
                                     .clip(CircleShape)
-                                    .background(if (updateReport.pendingPublicRelease) Color(0xFFFF9F0A) else Color(0xFF30D158)),
+                                    .background(if (updateReport.pendingPublicRelease) orangeInk else greenInk),
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -202,7 +208,7 @@ fun HomeTab(
             }
 
             if (!proMode) {
-                // Lite Mode (Default): Pure Monochrome iOS 26 Live Engine & Protection Overview
+                // Lite Mode (Default): Apple iOS 26/27 Clean Engine & Protection Overview
                 item {
                     val haptic = LocalHapticFeedback.current
                     val isRunning = status?.isRunning == true
@@ -211,13 +217,19 @@ fun HomeTab(
                     val isGaming = isRunning && !isPaused && status?.mode.equals("GAMING", ignoreCase = true)
 
                     val statusColor = when {
-                        !isRunning -> Color(0xFFFF3B30)
-                        isPaused -> Color(0xFFFF9F0A)
-                        isThermalGuard -> Color(0xFFFF9F0A)
-                        else -> Color(0xFF30D158)
+                        !isRunning -> redInk
+                        isPaused -> orangeInk
+                        isThermalGuard -> orangeInk
+                        isGaming -> indigoInk
+                        else -> greenInk
                     }
-                    val horizonA = if (dark) Color(0xFFFFFFFF) else Color(0xFF8E8E93)
-                    val horizonB = if (dark) Color(0xFF98989D) else Color(0xFFD1D1D6)
+                    val horizonA = when {
+                        !isRunning -> orangeInk
+                        isPaused -> orangeInk
+                        isGaming -> indigoInk
+                        else -> blueInk
+                    }
+                    val horizonB = if (isGaming) purpleInk else tealInk
 
                     val statusBadge = when {
                         status == null -> if (strings.isIndonesian) "Menghubungkan" else "Connecting"
@@ -273,9 +285,9 @@ fun HomeTab(
                     val tempValue = if (socC != null) String.format(Locale.US, "%.0f°C", socC) else "--"
                     val tempProgress = ((socC ?: 34f) - 25f).div(30f).coerceIn(0.08f, 1f)
                     val tempColor = when {
-                        socC != null && socC >= 46f -> Color(0xFFFF3B30)
-                        socC != null && socC >= 41f -> Color(0xFFFF9F0A)
-                        else -> monoInk
+                        socC != null && socC >= 46f -> redInk
+                        socC != null && socC >= 39f -> orangeInk
+                        else -> tealInk
                     }
 
                     val refreshHz = status?.hardware?.refreshHz ?: 60
@@ -332,7 +344,7 @@ fun HomeTab(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.055f))
+                                        .background(statusColor.copy(alpha = if (dark) 0.18f else 0.11f))
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -347,7 +359,7 @@ fun HomeTab(
                                         text = statusBadge,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = monoInk,
+                                        color = statusColor,
                                         maxLines = 1,
                                     )
                                 }
@@ -384,7 +396,7 @@ fun HomeTab(
 
                             Spacer(Modifier.height(16.dp))
 
-                            // Integrated Neutral Monochrome 3-Column Vitals Bar
+                            // Integrated 3-Column Vitals Bar
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -412,7 +424,7 @@ fun HomeTab(
                                     label = if (strings.isIndonesian) "Layar" else "Display",
                                     value = hzValue,
                                     progress = hzProgress,
-                                    accent = monoInk,
+                                    accent = blueInk,
                                     dark = dark,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -420,7 +432,7 @@ fun HomeTab(
                                     label = if (strings.isIndonesian) "Daya" else "Power",
                                     value = powerValue,
                                     progress = powerProgress,
-                                    accent = monoInk,
+                                    accent = indigoInk,
                                     dark = dark,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -428,7 +440,7 @@ fun HomeTab(
 
                             Spacer(Modifier.height(14.dp))
 
-                            // Action Strip: Monochrome iOS Pill Buttons
+                            // Action Strip: iOS Secondary + Blue Primary CTA Pill Buttons
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -502,7 +514,7 @@ fun HomeTab(
                                 else -> if (strings.isIndonesian) "Memantau sensor suhu otomatis" else "Monitoring thermal sensors"
                             },
                             active = isActive,
-                            accent = if (isThermalNow) Color(0xFFFF9F0A) else Color(0xFF30D158),
+                            accent = if (isThermalNow) orangeInk else greenInk,
                         )
 
                         Spacer(Modifier.height(11.dp))
@@ -517,7 +529,7 @@ fun HomeTab(
                                 else -> if (strings.isIndonesian) "$refreshHz Hz · Menjaga guliran tetap halus" else "$refreshHz Hz · Keeping scrolling fluid"
                             },
                             active = isActive,
-                            accent = monoInk,
+                            accent = blueInk,
                         )
 
                         Spacer(Modifier.height(11.dp))
@@ -533,7 +545,7 @@ fun HomeTab(
                                 else -> if (strings.isIndonesian) "Menyesuaikan daya secara otomatis" else "Balancing power draw automatically"
                             },
                             active = isActive,
-                            accent = if (isBypassNow) Color(0xFF30D158) else monoInk,
+                            accent = if (isBypassNow) greenInk else indigoInk,
                         )
                     }
                 }
@@ -566,14 +578,14 @@ fun HomeTab(
                                 text = if (strings.isIndonesian) "Mode Pro ›" else "Pro Mode ›",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = monoInk,
+                                color = blueInk,
                                 maxLines = 1,
                             )
                         }
                     }
                 }
             } else {
-            // Pro Mode: Full Technical Dashboard (Pure Monochrome iOS 26)
+            // Pro Mode: Full Technical Dashboard (iOS 26/27 Settings Color System)
             item {
                 val isRunning = status?.isRunning == true
                 val isPaused = status?.inspectionMode == true
@@ -582,10 +594,10 @@ fun HomeTab(
                     status?.mode.equals("BOOT_SETTLE", ignoreCase = true)
                 val isSoftRamp = isRunning && !isBootSettle && (status?.bootRampProgress ?: 1f) < 0.99f
                 val dotColor = when {
-                    !isRunning -> Color(0xFFFF3B30)
-                    isPaused -> Color(0xFFFF9F0A)
-                    isThermalGuard -> Color(0xFFFF9F0A)
-                    else -> Color(0xFF30D158)
+                    !isRunning -> redInk
+                    isPaused -> orangeInk
+                    isThermalGuard -> orangeInk
+                    else -> greenInk
                 }
                 val heroBgColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
                 val headline = when {
@@ -619,14 +631,13 @@ fun HomeTab(
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
-                        // Subtle Monochrome Watermark Emblem
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .size(50.dp)
                                 .clip(CircleShape)
                                 .border(1.5.dp, dotColor.copy(alpha = 0.35f), CircleShape)
-                                .background(dotColor.copy(alpha = 0.10f)),
+                                .background(dotColor.copy(alpha = 0.12f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -681,7 +692,7 @@ fun HomeTab(
                                 val hz = status?.hardware?.refreshHz ?: 60
                                 HeroStatusBadge(
                                     text = "$hz Hz",
-                                    accent = monoInk,
+                                    accent = blueInk,
                                 )
                                 val discovered = status?.semanticKnobsDiscovered ?: 0
                                 val activeKnobs = status?.semanticKnobsActive ?: 0
@@ -693,11 +704,11 @@ fun HomeTab(
                                     } else {
                                         strings.copilotStandby
                                     },
-                                    accent = monoInk,
+                                    accent = indigoInk,
                                 )
                                 HeroStatusBadge(
                                     text = status?.let { "${it.activePillars}/4 Pillars" } ?: "--/4",
-                                    accent = monoInk,
+                                    accent = tealInk,
                                 )
                             }
                         }
@@ -706,9 +717,9 @@ fun HomeTab(
                     // Uniform 4-Metric Row
                     Spacer(Modifier.height(14.dp))
                     val tempColor = when {
-                        (status?.socTempCelsius ?: 0f) >= 55f -> Color(0xFFFF3B30)
-                        (status?.socTempCelsius ?: 0f) >= 46f -> Color(0xFFFF9F0A)
-                        else -> Color(0xFF30D158)
+                        (status?.socTempCelsius ?: 0f) >= 50f -> redInk
+                        (status?.socTempCelsius ?: 0f) >= 41f -> orangeInk
+                        else -> tealInk
                     }
                     Row(
                         modifier = Modifier
@@ -728,7 +739,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Render",
                             value = status?.let { "${(it.renderPressure * 100f).toInt().coerceIn(0, 100)}%" } ?: "--",
-                            accent = monoMuted,
+                            accent = purpleInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -736,7 +747,7 @@ fun HomeTab(
                         MetricPill(
                             label = "UClamp",
                             value = status?.let { "${it.uclampMin}" } ?: "--",
-                            accent = monoMuted,
+                            accent = indigoInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -744,7 +755,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Headroom",
                             value = status?.let { "${(it.capacityScale * 100f).toInt().coerceIn(0, 100)}%" } ?: "--",
-                            accent = monoInk,
+                            accent = blueInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -841,9 +852,9 @@ fun HomeTab(
                 val tamperCount = status?.tamperGuard?.totalEvents ?: 0L
                 val conflictCount = status?.conflictingModules?.size ?: 0
                 val guardColor = when {
-                    conflictCount > 0 -> Color(0xFFFF3B30)
-                    tamperCount > 0L -> Color(0xFFFF9F0A)
-                    else -> monoInk
+                    conflictCount > 0 -> redInk
+                    tamperCount > 0L -> orangeInk
+                    else -> greenInk
                 }
                 IosGroupedCard(
                     insideMargin = PaddingValues(16.dp),
@@ -904,10 +915,10 @@ fun HomeTab(
                 val regimeLabel = status?.autonomousRegimeLabel(strings.isIndonesian)
                     ?: if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
                 val regimeDotColor = when (status?.autonomousRegime) {
-                    "paused_oem" -> Color(0xFFFF9F0A)
-                    "thermal_emergency" -> Color(0xFFFF3B30)
-                    "thermal_guard" -> Color(0xFFFF9F0A)
-                    else -> Color(0xFF30D158)
+                    "paused_oem" -> orangeInk
+                    "thermal_emergency" -> redInk
+                    "thermal_guard" -> orangeInk
+                    else -> greenInk
                 }
                 val hz = status?.hardware?.refreshHz ?: 60
                 val flingHoldMs = when {
@@ -982,14 +993,14 @@ fun HomeTab(
                                 text = regimeLabel,
                                 style = MiuixTheme.textStyles.headline2,
                                 fontWeight = FontWeight.Bold,
-                                color = monoInk,
+                                color = MiuixTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         HeroStatusBadge(
                             text = if (ecoActive) "Auto-Eco ≤20%" else "Zero-Profile",
-                            accent = monoInk,
+                            accent = if (ecoActive) tealInk else indigoInk,
                         )
                     }
 
@@ -1012,19 +1023,19 @@ fun HomeTab(
                         MetricPill(
                             label = "EAS Cap",
                             value = easCapText,
-                            accent = monoMuted,
+                            accent = orangeInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
                             label = "App DNA",
                             value = "$dnaCount",
-                            accent = monoMuted,
+                            accent = purpleInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
                             label = "Hybrid AI",
                             value = aiBackendCompact,
-                            accent = monoMuted,
+                            accent = indigoInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -1054,19 +1065,19 @@ fun HomeTab(
                         MetricPill(
                             label = if (tm?.closedLoopActive == true) "RC Budget" else "RC Model",
                             value = budgetText,
-                            accent = monoMuted,
+                            accent = tealInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
                             label = "EDP Knee",
                             value = edpText,
-                            accent = monoMuted,
+                            accent = blueInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
                             label = "Causal",
                             value = causalText,
-                            accent = monoMuted,
+                            accent = greenInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -1085,7 +1096,7 @@ fun HomeTab(
                         sensorOk -> if (strings.isIndonesian) "Sehat" else "Healthy"
                         else -> sensorRaw.replaceFirstChar { it.uppercase() }
                     }
-                    val sensorAccent = if (sensorOk) Color(0xFF30D158) else Color(0xFFFF9F0A)
+                    val sensorAccent = if (sensorOk) greenInk else orangeInk
                     val jankFiltered = intel?.suppressedFalseJanks ?: 0L
                     val bucketRaw = intel?.preloaderBucket.orEmpty().ifBlank { "day" }
                     val jankText = if (jankFiltered > 0L) "$jankFiltered · $bucketRaw" else bucketRaw.replaceFirstChar { it.uppercase() }
@@ -1098,7 +1109,7 @@ fun HomeTab(
                         MetricPill(
                             label = if (strings.isIndonesian) "Ritme" else "Cadence",
                             value = cadenceText,
-                            accent = monoMuted,
+                            accent = blueInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                         MetricPill(
@@ -1110,7 +1121,7 @@ fun HomeTab(
                         MetricPill(
                             label = if (jankFiltered > 0L) "Jank Guard" else "Preload",
                             value = jankText,
-                            accent = monoMuted,
+                            accent = purpleInk,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -1138,6 +1149,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Uptime",
                             value = formatUptime(session?.uptimeSec ?: 0L),
+                            accent = indigoInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1145,6 +1157,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Bursts",
                             value = "${session?.launchBursts ?: 0}",
+                            accent = greenInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1152,6 +1165,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Pre-Read",
                             value = String.format(Locale.US, "%.1f MB", prereadMb),
+                            accent = tealInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1176,6 +1190,7 @@ fun HomeTab(
                             } else {
                                 "--"
                             },
+                            accent = orangeInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1183,7 +1198,7 @@ fun HomeTab(
                         MetricPill(
                             label = "OEM Yield",
                             value = "${status?.oemYieldedNodes ?: 0}",
-                            accent = if ((status?.oemYieldedNodes ?: 0) > 0) Color(0xFFFF9F0A) else Color(0xFF30D158),
+                            accent = if ((status?.oemYieldedNodes ?: 0) > 0) orangeInk else greenInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1191,7 +1206,7 @@ fun HomeTab(
                         MetricPill(
                             label = "CFJ4 Active",
                             value = if (cfjNodes == 0) "0 (OEM)" else "$cfjNodes",
-                            accent = monoMuted,
+                            accent = blueInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1214,7 +1229,7 @@ fun HomeTab(
                             text = "CoreFlow Studio",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = monoInk,
+                            color = blueInk,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onOpenStudio)
@@ -1319,7 +1334,8 @@ private fun PillarChip(
     active: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val dotColor = if (active) Color(0xFF30D158) else Color(0xFF8E8E93)
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val dotColor = if (active) IosPalette.green(dark) else IosPalette.gray(dark)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
@@ -1354,9 +1370,9 @@ private fun formatUptime(sec: Long): String {
 }
 
 /**
- * Authentic HyperOS 4 Soft-Glass ambient horizon shader (API 33+).
- * Renders a restrained, silky aurora wash along the upper edge of a neutral obsidian/porcelain
- * glass card — never muddy, zero per-frame ShaderBrush allocations, and LTPO/Power-Save safe.
+ * Authentic HyperOS 4 / iOS 26/27 Soft-Glass ambient horizon shader (API 33+).
+ * Renders a restrained, silky sapphire-indigo-teal mist along the upper edge of a neutral obsidian/porcelain
+ * glass card — zero per-frame ShaderBrush allocations, zero recompositions, and LTPO/Power-Save safe.
  */
 private const val COREFLOW_HORIZON_WAVE_AGSL = """
     uniform float2 iResolution;
@@ -1412,9 +1428,9 @@ private fun Modifier.coreFlowSoftHorizonBackdrop(
         }
     }
 
-    val phase: Float = if (allowMotion && isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val phaseState: State<Float>? = if (allowMotion && isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val transition = rememberInfiniteTransition(label = "coreflow_soft_horizon")
-        val p by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 0f,
             targetValue = (2.0 * PI).toFloat(),
             animationSpec = infiniteRepeatable(
@@ -1423,15 +1439,14 @@ private fun Modifier.coreFlowSoftHorizonBackdrop(
             ),
             label = "horizon_phase",
         )
-        p
     } else {
-        0.85f
+        null
     }
 
     val intensity = when {
         !isActive -> 0.06f
-        dark -> 0.18f
-        else -> 0.10f
+        dark -> 0.19f
+        else -> 0.11f
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1440,7 +1455,7 @@ private fun Modifier.coreFlowSoftHorizonBackdrop(
         return this.drawWithCache {
             shader.setFloatUniform("iResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
             onDrawBehind {
-                shader.setFloatUniform("iTime", phase)
+                shader.setFloatUniform("iTime", phaseState?.value ?: 0.85f)
                 shader.setFloatUniform("uBaseColor", baseColor.red, baseColor.green, baseColor.blue, 1f)
                 shader.setFloatUniform("uAccentA", accentA.red, accentA.green, accentA.blue, 1f)
                 shader.setFloatUniform("uAccentB", accentB.red, accentB.green, accentB.blue, 1f)
