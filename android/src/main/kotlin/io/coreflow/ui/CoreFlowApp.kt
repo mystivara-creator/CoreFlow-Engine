@@ -2,37 +2,28 @@ package io.coreflow.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,20 +35,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import io.coreflow.AppCatalog
 import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
@@ -70,32 +61,23 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Home
 import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.icon.extended.Stopwatch
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
-
-private data class NavTabSpec(
-    val index: Int,
-    val icon: ImageVector,
-    val label: String,
-    val badgeCount: Int = 0,
-)
 
 @Composable
 fun CoreFlowApp(
@@ -112,6 +94,10 @@ fun CoreFlowApp(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var activeDialoguePrompt by remember { mutableStateOf<String?>(null) }
     var showAboutScreen by rememberSaveable { mutableStateOf(false) }
+    var showStudioScreen by rememberSaveable { mutableStateOf(false) }
+    var proMode by remember { mutableStateOf(AppPreferences.isProMode(context)) }
+    var glassStyleIndex by remember { mutableIntStateOf(AppPreferences.getGlassStyleIndex(context)) }
+    var advancedTextures by remember { mutableStateOf(AppPreferences.getAdvancedTextures(context)) }
     var pollIntervalIndex by remember { mutableIntStateOf(AppPreferences.getPollIntervalIndex(context)) }
     var languageIndex by remember { mutableIntStateOf(AppPreferences.getLanguageIndex(context)) }
     var floatingNavBar by remember { mutableStateOf(AppPreferences.getFloatingNavBar(context)) }
@@ -126,12 +112,15 @@ fun CoreFlowApp(
 
     var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
     var appsLoading by remember { mutableStateOf(false) }
+    var appSearchQuery by rememberSaveable { mutableStateOf("") }
+    var isAppSearchActive by rememberSaveable { mutableStateOf(false) }
     var journalText by remember { mutableStateOf<String?>(null) }
     var selfAuditReport by remember { mutableStateOf<CoreFlowManager.SelfAuditReport?>(null) }
     var auditBusy by remember { mutableStateOf(false) }
     var updateReport by remember { mutableStateOf<CoreFlowUpdateChecker.UpdateCheckReport?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
     var neuralModelInfo by remember { mutableStateOf(CoreFlowManager.InstalledNeuralModelInfo()) }
+    var neuralModelLoaded by remember { mutableStateOf(false) }
     var graphicsStackState by remember { mutableStateOf<io.coreflow.GraphicsApiController.GraphicsStackState?>(null) }
     var startupLoading by remember { mutableStateOf(true) }
     var startupStatusLabel by remember { mutableStateOf("") }
@@ -140,11 +129,17 @@ fun CoreFlowApp(
 
     LaunchedEffect(pendingTab, pendingDialoguePrompt) {
         if (pendingTab != null || pendingDialoguePrompt != null) {
+            val needsLiveTab = pendingTab == 2 || !pendingDialoguePrompt.isNullOrBlank()
+            if (needsLiveTab && !proMode) {
+                proMode = true
+                AppPreferences.setProMode(context, true)
+            }
             pendingTab?.let { if (it in 0..4) selectedTab = it }
             if (!pendingDialoguePrompt.isNullOrBlank()) {
                 activeDialoguePrompt = pendingDialoguePrompt
             }
             showAboutScreen = false
+            showStudioScreen = false
             onConsumeDeepLink()
         }
     }
@@ -249,6 +244,10 @@ fun CoreFlowApp(
             refreshStatus()
             if (selectedTab == 4) {
                 neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+                neuralModelLoaded = true
+            }
+            if (selectedTab == 3 || selectedTab == 4) {
+                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
             }
             delay(360L)
             isManualRefreshing = false
@@ -339,16 +338,38 @@ fun CoreFlowApp(
         }
     }
 
-    LaunchedEffect(pollIntervalIndex) {
-        hasRoot = CoreFlowManager.checkRootAccess()
+    BackHandler(enabled = isAppSearchActive) {
+        isAppSearchActive = false
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, pollIntervalIndex, startupLoading) {
+        if (startupLoading) return@LaunchedEffect
         val intervalMs = AppPreferences.pollIntervalValuesMs[pollIntervalIndex]
-        while (isActive) {
-            refreshStatus()
-            delay(intervalMs)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            hasRoot = CoreFlowManager.checkRootAccess()
+            while (isActive) {
+                delay(intervalMs)
+                refreshStatus()
+            }
+        }
+    }
+
+    LaunchedEffect(startupLoading) {
+        if (!startupLoading && installedApps.isEmpty() && !appsLoading) {
+            delay(650L)
+            if (installedApps.isEmpty() && !appsLoading) {
+                appsLoading = true
+                installedApps = AppCatalog.loadLaunchableApps(context)
+                appsLoading = false
+            }
         }
     }
 
     LaunchedEffect(selectedTab) {
+        if (selectedTab != 3 && isAppSearchActive) {
+            isAppSearchActive = false
+        }
         if (selectedTab == 3) {
             if (installedApps.isEmpty() && !appsLoading) {
                 appsLoading = true
@@ -360,12 +381,21 @@ fun CoreFlowApp(
             }
         }
         if (selectedTab == 4) {
-            neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
-            graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+            if (!neuralModelLoaded) {
+                neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+                neuralModelLoaded = true
+            }
+            if (graphicsStackState == null) {
+                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+            }
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
+    ) {
         if (showOnboarding) {
             CoreFlowOnboardingScreen(
                 isIndonesian = strings.isIndonesian,
@@ -375,20 +405,22 @@ fun CoreFlowApp(
                 },
             )
         } else {
+            val activeRoute = when {
+                showAboutScreen -> 1
+                showStudioScreen -> 2
+                else -> 0
+            }
             AnimatedContent(
-                targetState = showAboutScreen,
+                targetState = activeRoute,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MiuixTheme.colorScheme.surface),
                 transitionSpec = {
-                    if (targetState) {
-                        (slideInHorizontally(tween(260)) { it / 3 } + fadeIn(tween(220))) togetherWith
-                            (slideOutHorizontally(tween(240)) { -it / 6 } + fadeOut(tween(180)))
-                    } else {
-                        (slideInHorizontally(tween(240)) { -it / 6 } + fadeIn(tween(200))) togetherWith
-                            (slideOutHorizontally(tween(240)) { it / 3 } + fadeOut(tween(180)))
-                    }
+                    iosParallaxRouteTransition(isForward = targetState > initialState)
                 },
                 label = "CoreFlowRouteTransition",
-            ) { isAbout ->
-        if (isAbout) {
+            ) { route ->
+        if (route == 1) {
             AboutScreen(
                 strings = strings,
                 daemonVersion = status?.version,
@@ -396,72 +428,181 @@ fun CoreFlowApp(
             )
             return@AnimatedContent
         }
+        if (route == 2) {
+            CoreFlowStudioScreen(
+                isIndonesian = strings.isIndonesian,
+                proMode = proMode,
+                status = status,
+                graphicsStackState = graphicsStackState,
+                onToggleProMode = { enabled ->
+                    proMode = enabled
+                    AppPreferences.setProMode(context, enabled)
+                },
+                onBack = { showStudioScreen = false },
+            )
+            return@AnimatedContent
+        }
 
         val scrollBehavior = MiuixScrollBehavior()
+        val dnaLearnedCount = status?.appDnaEntries?.size ?: 0
+        val excludedCount = status?.apps?.excluded?.size ?: 0
         val tabTitles = listOf(
             strings.titleHome,
             strings.titleControl,
             strings.titleLive,
-            strings.titleApps,
+            if (!proMode) {
+                if (strings.isIndonesian) "Aplikasi" else "Apps"
+            } else {
+                strings.titleApps
+            },
             strings.titleSettings,
         )
         val tabSubtitles = listOf(
-            status?.let {
-                val hz = it.hardware.refreshHz
-                "v${it.version} · ${if (it.isRunning) "PID ${it.pid} · ${hz}Hz" else strings.statusStopped}"
-            } ?: "Zero-Profile Autonomous",
-            strings.subControl,
+            if (!proMode) {
+                val st = status
+                when {
+                    st == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
+                    !st.isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
+                    st.inspectionMode -> if (strings.isIndonesian) "Dijeda · Mode Pabrik" else "Paused · Stock Mode"
+                    st.thermalGuardActive -> if (strings.isIndonesian) "Menjaga Suhu Tetap Aman" else "Thermal Guard Active"
+                    st.mode.equals("GAMING", ignoreCase = true) -> if (strings.isIndonesian) "Mode Gaming · Responsif" else "Gaming Mode · Responsive"
+                    else -> if (strings.isIndonesian) "Otomatis · Adem & Mulus" else "Autonomous · Cool & Smooth"
+                }
+            } else {
+                status?.let {
+                    val hz = it.hardware.refreshHz
+                    "v${it.version} · ${if (it.isRunning) "PID ${it.pid} · ${hz}Hz" else strings.statusStopped}"
+                } ?: "Zero-Profile Autonomous"
+            },
+            if (!proMode) {
+                if (strings.isIndonesian) "Kontrol Harian Otomatis" else "Everyday Autonomous Controls"
+            } else {
+                strings.subControl
+            },
             strings.subLive,
-            "${status?.apps?.excluded?.size ?: 0} ${strings.activeOverridesSuffix}",
+            if (!proMode) {
+                if (excludedCount > 0) {
+                    if (strings.isIndonesian) "$excludedCount mode pabrik · $dnaLearnedCount dipelajari" else "$excludedCount stock · $dnaLearnedCount learned"
+                } else {
+                    if (strings.isIndonesian) "Otomatis · $dnaLearnedCount dipelajari" else "Autonomous · $dnaLearnedCount learned"
+                }
+            } else {
+                "$excludedCount ${strings.activeOverridesSuffix} · $dnaLearnedCount DNA"
+            },
             strings.subSettings,
         )
 
-        val navTabs = listOf(
-            NavTabSpec(0, MiuixIcons.Home, strings.tabHome),
-            NavTabSpec(
-                1,
-                MiuixIcons.Tune,
-                strings.tabControl,
-                badgeCount = if (navBadgesEnabled) (status?.semanticKnobsActive ?: 0) else 0,
-            ),
-            NavTabSpec(2, MiuixIcons.Stopwatch, strings.tabLive),
-            NavTabSpec(
-                3,
-                MiuixIcons.ListView,
-                strings.tabApps,
-                badgeCount = if (navBadgesEnabled) (status?.apps?.excluded?.size ?: 0) else 0,
-            ),
-            NavTabSpec(
-                4,
-                MiuixIcons.Settings,
-                strings.tabSettings,
-                badgeCount = if (navBadgesEnabled && (updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
-                        updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
-                ) {
-                    1
-                } else {
-                    0
-                },
-            ),
+        val navTabs = buildList {
+            add(NavTabSpec(0, MiuixIcons.Home, strings.tabHome))
+            add(
+                NavTabSpec(
+                    1,
+                    MiuixIcons.Tune,
+                    strings.tabControl,
+                    badgeCount = if (proMode && navBadgesEnabled) (status?.semanticKnobsActive ?: 0) else 0,
+                ),
+            )
+            if (proMode) {
+                add(NavTabSpec(2, MiuixIcons.Stopwatch, strings.tabLive))
+            }
+            add(
+                NavTabSpec(
+                    3,
+                    MiuixIcons.ListView,
+                    strings.tabApps,
+                    badgeCount = if (navBadgesEnabled) excludedCount else 0,
+                ),
+            )
+            add(
+                NavTabSpec(
+                    4,
+                    MiuixIcons.Settings,
+                    strings.tabSettings,
+                    badgeCount = if (navBadgesEnabled && (updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
+                            updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
+                    ) {
+                        1
+                    } else {
+                        0
+                    },
+                ),
+            )
+        }
+
+        val initialPageIdx = navTabs.indexOfFirst { it.index == selectedTab }.coerceAtLeast(0)
+        val pagerState = rememberPagerState(
+            initialPage = initialPageIdx,
+            pageCount = { navTabs.size },
         )
+
+        fun selectTab(tabIndex: Int) {
+            if (selectedTab != tabIndex) {
+                selectedTab = tabIndex
+            }
+            val targetPage = navTabs.indexOfFirst { it.index == tabIndex }.coerceIn(0, navTabs.lastIndex)
+            if (pagerState.currentPage != targetPage || pagerState.currentPageOffsetFraction != 0f) {
+                scope.launch {
+                    pagerState.scrollToPage(targetPage)
+                }
+            }
+        }
+
+        LaunchedEffect(proMode) {
+            if (!proMode && selectedTab == 2) {
+                selectedTab = 0
+            }
+            val targetPage = navTabs.indexOfFirst { it.index == selectedTab }.coerceIn(0, navTabs.lastIndex)
+            if (pagerState.currentPage != targetPage) {
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+
+        LaunchedEffect(pagerState.settledPage) {
+            val settled = navTabs.getOrNull(pagerState.settledPage)
+            if (settled != null && settled.index != selectedTab) {
+                selectedTab = settled.index
+            }
+        }
+
+        LaunchedEffect(selectedTab) {
+            val targetPage = navTabs.indexOfFirst { it.index == selectedTab }.coerceIn(0, navTabs.lastIndex)
+            if (pagerState.currentPage != targetPage) {
+                pagerState.scrollToPage(targetPage)
+            }
+        }
+
+        val pagerProgressProvider = remember(pagerState, navTabs.size) {
+            {
+                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    .coerceIn(0f, (navTabs.size - 1).coerceAtLeast(0).toFloat())
+            }
+        }
+        val isPagerScrollingProvider = remember(pagerState) {
+            { pagerState.isScrollInProgress }
+        }
+        val backdropLayer = rememberGraphicsLayer()
+        var contentPosInRoot by remember { mutableStateOf(Offset.Zero) }
+        val surfaceColor = MiuixTheme.colorScheme.surface
+        val isFrostedGlass = glassStyleIndex == 1
 
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = tabTitles[selectedTab],
                     subtitle = tabSubtitles[selectedTab],
+                    color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(
+                        IosLiquidGlassCircleButton(
+                            icon = MiuixIcons.Refresh,
+                            contentDescription = "Refresh",
                             onClick = { triggerPullRefresh() },
-                            modifier = Modifier.padding(end = 6.dp),
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Refresh,
-                                contentDescription = "Refresh",
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
+                            backdropLayer = backdropLayer,
+                            contentPosInRoot = contentPosInRoot,
+                            advancedTextures = advancedTextures,
+                            isFrostedGlass = isFrostedGlass,
+                            modifier = Modifier.padding(end = 12.dp),
+                        )
                     },
                 )
             },
@@ -470,17 +611,70 @@ fun CoreFlowApp(
                     HyperOsFloatingPillNavBar(
                         tabs = navTabs,
                         selectedIndex = selectedTab,
-                        onSelect = { selectedTab = it },
+                        pagerProgressProvider = pagerProgressProvider,
+                        backdropLayer = backdropLayer,
+                        contentPosInRoot = contentPosInRoot,
+                        advancedTextures = advancedTextures,
+                        isFrostedGlass = isFrostedGlass,
+                        onSelect = { selectTab(it) },
+                        isPagerScrollingProvider = isPagerScrollingProvider,
+                        showSearchOrb = selectedTab == 3,
+                        isSearchActive = isAppSearchActive,
+                        searchQuery = appSearchQuery,
+                        onSearchQueryChange = { appSearchQuery = it },
+                        onSearchOpen = { isAppSearchActive = true },
+                        onSearchClose = { isAppSearchActive = false },
                     )
+                } else if (selectedTab == 3 && isAppSearchActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        IosLiquidGlassKeyboardSearchBar(
+                            query = appSearchQuery,
+                            onQueryChange = { appSearchQuery = it },
+                            onClose = { isAppSearchActive = false },
+                            backdropLayer = backdropLayer,
+                            contentPosInRoot = contentPosInRoot,
+                            advancedTextures = advancedTextures,
+                            isFrostedGlass = isFrostedGlass,
+                        )
+                    }
                 } else {
-                    NavigationBar {
-                        for (tab in navTabs) {
-                            NavigationBarItem(
-                                selected = selectedTab == tab.index,
-                                onClick = { selectedTab = tab.index },
-                                icon = tab.icon,
-                                label = tab.label,
-                            )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (selectedTab == 3) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 16.dp, bottom = 10.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                val darkMode = surfaceColor.luminance() < 0.5f
+                                IosLiquidGlassCircleButton(
+                                    icon = MiuixIcons.Search,
+                                    contentDescription = "Search apps",
+                                    onClick = { isAppSearchActive = true },
+                                    tint = if (appSearchQuery.isNotBlank()) IosPalette.blue(darkMode) else MiuixTheme.colorScheme.onSurface,
+                                    size = 52.dp,
+                                    iconSize = 20.dp,
+                                    backdropLayer = backdropLayer,
+                                    contentPosInRoot = contentPosInRoot,
+                                    advancedTextures = advancedTextures,
+                                    isFrostedGlass = isFrostedGlass,
+                                )
+                            }
+                        }
+                        NavigationBar {
+                            for (tab in navTabs) {
+                                NavigationBarItem(
+                                    selected = selectedTab == tab.index,
+                                    onClick = { selectTab(tab.index) },
+                                    icon = tab.icon,
+                                    label = tab.label,
+                                )
+                            }
                         }
                     }
                 }
@@ -488,7 +682,33 @@ fun CoreFlowApp(
             snackbarHost = { SnackbarHost(state = snackbarHostState) },
         ) { innerPadding ->
             Box(modifier = Modifier.fillMaxSize()) {
-                when (selectedTab) {
+                // Layer 0: Swipeable Tab Pager recorded in a single pass for real GPU glass blur
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    key = { page -> navTabs.getOrNull(page)?.index ?: page },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            if ((pos - contentPosInRoot).getDistanceSquared() > 0.25f) {
+                                contentPosInRoot = pos
+                            }
+                        }
+                        .drawWithContent {
+                            if (advancedTextures && size.width >= 1f && size.height >= 1f) {
+                                backdropLayer.record {
+                                    drawRect(color = surfaceColor)
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawLayer(backdropLayer)
+                            } else {
+                                drawContent()
+                            }
+                        },
+                ) { page ->
+                    val tabId = navTabs.getOrNull(page)?.index ?: 0
+                    when (tabId) {
                     0 -> HomeTab(
                         strings = strings,
                         hasRoot = hasRoot,
@@ -550,10 +770,31 @@ fun CoreFlowApp(
                             if (!prompt.isNullOrBlank()) {
                                 activeDialoguePrompt = prompt
                             }
-                            selectedTab = 2
+                            if (proMode) {
+                                selectTab(2)
+                            } else {
+                                proMode = true
+                                AppPreferences.setProMode(context, true)
+                                selectedTab = 2
+                            }
                         },
                         updateReport = updateReport,
-                        onOpenUpdateCenter = { selectedTab = 4 },
+                        onOpenUpdateCenter = { selectTab(4) },
+                        proMode = proMode,
+                        onOpenStudio = { showStudioScreen = true },
+                        onToggleProMode = { enabled ->
+                            proMode = enabled
+                            AppPreferences.setProMode(context, enabled)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (enabled) {
+                                        if (strings.isIndonesian) "Mode Pro aktif" else "Pro Mode enabled"
+                                    } else {
+                                        if (strings.isIndonesian) "Mode Sederhana aktif" else "Simple Mode enabled"
+                                    },
+                                )
+                            }
+                        },
                     )
 
                     1 -> ControlHubTab(
@@ -594,6 +835,12 @@ fun CoreFlowApp(
                         },
                         onMessage = { msg ->
                             scope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                        proMode = proMode,
+                        onOpenStudio = { showStudioScreen = true },
+                        onToggleProMode = { enabled ->
+                            proMode = enabled
+                            AppPreferences.setProMode(context, enabled)
                         },
                     )
 
@@ -636,6 +883,7 @@ fun CoreFlowApp(
                                 busyAction = false
                             }
                         },
+                        isActivePage = selectedTab == 2,
                     )
 
                     3 -> AppsTab(
@@ -682,6 +930,11 @@ fun CoreFlowApp(
                                 busyAction = false
                             }
                         },
+                        proMode = proMode,
+                        searchQuery = appSearchQuery,
+                        isSearchActive = isAppSearchActive,
+                        onOpenSearch = { isAppSearchActive = true },
+                        onClearSearch = { appSearchQuery = "" },
                     )
 
                     4 -> SystemTab(
@@ -811,6 +1064,36 @@ fun CoreFlowApp(
                                 busyAction = false
                             }
                         },
+                        proMode = proMode,
+                        onToggleProMode = { enabled ->
+                            proMode = enabled
+                            AppPreferences.setProMode(context, enabled)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (enabled) {
+                                        if (strings.isIndonesian) "Mode Pro aktif" else "Pro Mode enabled"
+                                    } else {
+                                        if (strings.isIndonesian) "Mode Sederhana aktif" else "Simple Mode enabled"
+                                    },
+                                )
+                            }
+                        },
+                        onOpenStudio = { showStudioScreen = true },
+                        glassStyleIndex = glassStyleIndex,
+                        advancedTextures = advancedTextures,
+                        onGlassStyleChange = { idx ->
+                            glassStyleIndex = idx
+                            AppPreferences.setGlassStyleIndex(context, idx)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    "${if (strings.isIndonesian) "Gaya kaca" else "Visual style"}: ${AppPreferences.glassStyleLabels[idx]}",
+                                )
+                            }
+                        },
+                        onAdvancedTexturesChange = { enabled ->
+                            advancedTextures = enabled
+                            AppPreferences.setAdvancedTextures(context, enabled)
+                        },
                         onRunSelfAudit = {
                             scope.launch {
                                 auditBusy = true
@@ -922,6 +1205,34 @@ fun CoreFlowApp(
                         onOpenAbout = { showAboutScreen = true },
                     )
                 }
+                }
+
+                // Layer 1: Apple iOS 26 Top Progressive GPU Scroll Edge Blur Curtain
+                HyperOsBoundaryBlurCurtain(
+                    isTop = true,
+                    height = innerPadding.calculateTopPadding() + 18.dp,
+                    backdropLayer = backdropLayer,
+                    contentPosInRoot = contentPosInRoot,
+                    surfaceColor = surfaceColor,
+                    advancedTextures = advancedTextures,
+                    isFrostedGlass = isFrostedGlass,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                // Layer 2: Apple iOS 26 Bottom Progressive GPU Scroll Edge Blur Curtain (only when floating glass dock is visible)
+                if (floatingNavBar && !isAppSearchActive) {
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    HyperOsBoundaryBlurCurtain(
+                        isTop = false,
+                        height = navBarBottom + 92.dp,
+                        backdropLayer = backdropLayer,
+                        contentPosInRoot = contentPosInRoot,
+                        surfaceColor = surfaceColor,
+                        advancedTextures = advancedTextures,
+                        isFrostedGlass = isFrostedGlass,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
         }
         }
@@ -929,7 +1240,8 @@ fun CoreFlowApp(
 
         AnimatedVisibility(
             visible = startupLoading,
-            exit = fadeOut(tween(280)),
+            exit = fadeOut(tween(340, easing = IosPushPopEasing)) +
+                scaleOut(targetScale = 1.07f, animationSpec = tween(340, easing = IosPushPopEasing)),
         ) {
             CoreFlowStartupSplash(
                 isIndonesian = strings.isIndonesian,
@@ -956,145 +1268,6 @@ fun CoreFlowApp(
                     dismissedUpdatePopupVersion = activeUpdate.latestVersion
                 },
             )
-        }
-    }
-}
-
-/**
- * Authentic HyperOS 4 / KernelSU floating frosted-glass capsule bottom navigation bar.
- */
-@Composable
-private fun HyperOsFloatingPillNavBar(
-    tabs: List<NavTabSpec>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val surface = MiuixTheme.colorScheme.surface
-    val pillShape = RoundedCornerShape(999.dp)
-    val glassBg = if (dark) {
-        Color(0xFF1A1C22).copy(alpha = 0.94f)
-    } else {
-        MiuixTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
-    }
-    val rimColor = if (dark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.Black.copy(alpha = 0.08f)
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        surface.copy(alpha = 0.72f),
-                        surface.copy(alpha = 0.94f),
-                    ),
-                ),
-            )
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .shadow(
-                    elevation = 16.dp,
-                    shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = 0.40f),
-                    spotColor = Color.Black.copy(alpha = 0.40f),
-                )
-                .clip(pillShape)
-                .background(glassBg)
-                .border(BorderStroke(0.85.dp, rimColor), pillShape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            for (tab in tabs) {
-                val selected = tab.index == selectedIndex
-                val activeIndicator by animateColorAsState(
-                    targetValue = if (selected) {
-                        if (dark) Color.White.copy(alpha = 0.13f) else MiuixTheme.colorScheme.primary.copy(alpha = 0.13f)
-                    } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(180),
-                    label = "pillBg",
-                )
-                val contentTint by animateColorAsState(
-                    targetValue = if (selected) {
-                        MiuixTheme.colorScheme.primary
-                    } else {
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary
-                    },
-                    animationSpec = tween(180),
-                    label = "pillTint",
-                )
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(pillShape)
-                        .background(activeIndicator)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {
-                                if (!selected) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(tab.index)
-                                }
-                            },
-                        )
-                        .padding(vertical = 6.dp, horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(contentAlignment = Alignment.TopEnd) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = contentTint,
-                            modifier = Modifier.size(21.dp),
-                        )
-                        if (tab.badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = 7.dp, y = (-4).dp)
-                                    .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
-                                    .clip(CircleShape)
-                                    .background(MiuixTheme.colorScheme.primary)
-                                    .padding(horizontal = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = if (tab.badgeCount > 99) "99" else "${tab.badgeCount}",
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = tab.label,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = contentTint,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
         }
     }
 }

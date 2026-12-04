@@ -1,7 +1,7 @@
 package io.coreflow.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,28 +32,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.coreflow.CoreFlowManager
 import io.coreflow.InstalledAppEntry
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import java.util.Locale
@@ -71,16 +69,28 @@ fun AppsTab(
     onToggleExcluded: (String, Boolean) -> Unit,
     graphicsStackState: io.coreflow.GraphicsApiController.GraphicsStackState? = null,
     onSetAppGraphicsDriver: (String, io.coreflow.GraphicsApiController.AppGraphicsMode) -> Unit = { _, _ -> },
+    proMode: Boolean = false,
+    searchQuery: String = "",
+    isSearchActive: Boolean = false,
+    onOpenSearch: () -> Unit = {},
+    onClearSearch: () -> Unit = {},
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val haptic = LocalHapticFeedback.current
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val blueInk = IosPalette.blue(dark)
+    val greenInk = IosPalette.green(dark)
+    val orangeInk = IosPalette.orange(dark)
+    val indigoInk = IosPalette.indigo(dark)
+    val purpleInk = IosPalette.purple(dark)
+
     var filterMode by rememberSaveable { mutableIntStateOf(0) } // 0 = All, 1 = Games (Auto), 2 = Stock OEM (Excluded)
     var expandedPackage by rememberSaveable { mutableStateOf<String?>(null) }
 
     val excludedSet = remember(excludedApps) { excludedApps.toSet() }
     val gamesCount = remember(apps) { apps.count { it.isGame } }
 
-    val filtered = remember(apps, query, filterMode, excludedSet, appDnaEntries) {
-        val q = query.trim().lowercase(Locale.US)
+    val filtered = remember(apps, searchQuery, filterMode, excludedSet, appDnaEntries) {
+        val q = searchQuery.trim().lowercase(Locale.US)
         apps.filter { entry ->
             val matchesFilter = when (filterMode) {
                 1 -> entry.isGame
@@ -88,13 +98,13 @@ fun AppsTab(
                 else -> true
             }
             val matchesQuery = q.isEmpty() ||
-                entry.label.lowercase(Locale.US).contains(q) ||
-                entry.packageName.lowercase(Locale.US).contains(q)
+                entry.labelLower.contains(q) ||
+                entry.packageLower.contains(q)
             matchesFilter && matchesQuery
         }.sortedWith(
             compareByDescending<InstalledAppEntry> { it.packageName in excludedSet }
                 .thenByDescending { appDnaEntries.containsKey(it.packageName) }
-                .thenBy { it.label.lowercase(Locale.US) },
+                .thenBy { it.labelLower },
         )
     }
 
@@ -116,110 +126,170 @@ fun AppsTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = 12.dp,
-                top = contentPadding.calculateTopPadding() + 8.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Concise Zero-Profile App DNA Explainer Banner
+            // Structured Zero-Profile Summary Strip (Calm in Lite Mode, Technical in Pro Mode)
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(13.dp),
+                val heroChipInk = if (proMode) indigoInk else blueInk
+                IosGroupedCard(
+                    cornerRadius = 24.dp,
+                    insideMargin = PaddingValues(16.dp),
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(heroChipInk.copy(alpha = if (dark) 0.16f else 0.10f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(greenInk),
+                            )
+                            Text(
+                                text = if (proMode) {
+                                    "App DNA · ${appDnaEntries.size}"
+                                } else {
+                                    if (strings.isIndonesian) {
+                                        "Otomatis · ${appDnaEntries.size} dipelajari"
+                                    } else {
+                                        "Auto · ${appDnaEntries.size} learned"
+                                    }
+                                },
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = heroChipInk,
+                                maxLines = 1,
+                            )
+                        }
+                        if (excludedSet.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(orangeInk.copy(alpha = if (dark) 0.18f else 0.11f))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = "${excludedSet.size} ${if (strings.isIndonesian) "Pabrik" else "Stock"}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = orangeInk,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (strings.isIndonesian) {
-                            "Otonom 100% · App DNA (${appDnaEntries.size} dipelajari)"
+                        text = if (proMode) {
+                            if (strings.isIndonesian) {
+                                "CoreFlow otomatis mengenali game 3D & melatih App DNA tiap aplikasi. Ketuk ikon cari di pojok kanan bawah untuk filter cepat."
+                            } else {
+                                "CoreFlow automatically detects 3D games and learns each app's DNA. Tap the bottom-right search orb for Spotlight filtering."
+                            }
                         } else {
-                            "100% Autonomous · App DNA (${appDnaEntries.size} learned)"
+                            if (strings.isIndonesian) {
+                                "Semua aplikasi dioptimalkan otomatis. Gunakan ikon cari di kanan bawah atau ketuk aplikasi untuk mode bawaan pabrik."
+                            } else {
+                                "All apps are optimized automatically. Use the bottom-right search orb or tap an app for stock factory mode."
+                            }
                         },
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = if (strings.isIndonesian) {
-                            "Tidak perlu memilih profil per-aplikasi. CoreFlow otomatis mengenali game 3D & mempelajari kebutuhan tiap aplikasi. Aktifkan sakelar Stock OEM hanya jika ingin aplikasi berjalan tanpa intervensi CoreFlow."
-                        } else {
-                            "No manual per-app profiles needed. CoreFlow automatically detects 3D games and learns each app's optimal DNA. Toggle Stock OEM only if you want an app to bypass CoreFlow completely."
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
 
-            item {
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    label = strings.searchAppsHint,
-                    useLabelAsPlaceholder = true,
-                    leadingIcon = {
-                        Icon(
-                            imageVector = MiuixIcons.Search,
-                            contentDescription = "Search",
-                            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.padding(start = 12.dp),
+            if (searchQuery.isNotBlank() && !isSearchActive) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(blueInk.copy(alpha = if (dark) 0.16f else 0.10f))
+                            .border(0.75.dp, blueInk.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                            .clickable { onOpenSearch() }
+                            .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Filter aktif: \"${searchQuery.trim()}\""
+                            } else {
+                                "Active filter: \"${searchQuery.trim()}\""
+                            },
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = blueInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            // HyperOS-style Uniform Segmented Filter Bar
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MiuixTheme.colorScheme.surfaceContainer)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val tabs = listOf(
-                        "${strings.filterAll} (${apps.size})",
-                        "${strings.filterGames} ($gamesCount)",
-                        "${strings.filterRules} (${excludedSet.size})",
-                    )
-                    tabs.forEachIndexed { idx, label ->
-                        val selected = filterMode == idx
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    if (selected) MiuixTheme.colorScheme.primary else Color.Transparent,
-                                )
-                                .clickable { filterMode = idx }
-                                .padding(horizontal = 6.dp),
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(blueInk.copy(alpha = if (dark) 0.24f else 0.16f))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onClearSearch()
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) {
-                                    MiuixTheme.colorScheme.onPrimary
-                                } else {
-                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
-                                },
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Canvas(modifier = Modifier.size(8.dp)) {
+                                val stroke = 1.5.dp.toPx()
+                                drawLine(
+                                    color = blueInk,
+                                    start = Offset(0f, 0f),
+                                    end = Offset(size.width, size.height),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round,
+                                )
+                                drawLine(
+                                    color = blueInk,
+                                    start = Offset(size.width, 0f),
+                                    end = Offset(0f, size.height),
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
                         }
                     }
                 }
             }
 
+            // iOS 26/27 Animated Sliding-Pill Segmented Control
+            item {
+                val tabs = listOf(
+                    "${strings.filterAll} (${apps.size})",
+                    "${strings.filterGames} ($gamesCount)",
+                    "${if (proMode) strings.filterRules else (if (strings.isIndonesian) "Pabrik" else "Stock")} (${excludedSet.size})",
+                )
+                IosSegmentedControl(
+                    items = tabs,
+                    selectedIndex = filterMode,
+                    onSelect = { filterMode = it },
+                )
+            }
+
             if (loading) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                    IosGroupedCard(cornerRadius = 24.dp, insideMargin = PaddingValues(18.dp)) {
                         Text(
                             text = strings.loadingApps,
                             style = MiuixTheme.textStyles.body2,
@@ -229,76 +299,75 @@ fun AppsTab(
                 }
             } else if (filtered.isEmpty()) {
                 item {
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                    IosGroupedCard(cornerRadius = 24.dp, insideMargin = PaddingValues(18.dp)) {
                         Text(text = strings.noMatchingApps, style = MiuixTheme.textStyles.body1)
                         Spacer(Modifier.height(10.dp))
-                        TextButton(text = strings.reloadApps, onClick = onReloadApps)
+                        IosSecondaryButton(
+                            text = strings.reloadApps,
+                            onClick = onReloadApps,
+                            height = 42.dp,
+                        )
                     }
                 }
             } else {
                 item {
-                    SmallTitle(text = "${strings.installedAppsHeader} (${filtered.size})")
+                    IosSectionHeader(title = "${strings.installedAppsHeader} (${filtered.size})")
                 }
 
-                items(items = filtered, key = { it.packageName }) { app ->
+                items(
+                    items = filtered,
+                    key = { it.packageName },
+                    contentType = { "app_card" },
+                ) { app ->
                     val isExcluded = app.packageName in excludedSet
                     val dna = appDnaEntries[app.packageName]
                     val isExpanded = expandedPackage == app.packageName
                     val badgeColor = when {
-                        isExcluded -> Color(0xFFF59E0B)
-                        dna != null -> Color(0xFFA78BFA)
-                        else -> MiuixTheme.colorScheme.primary
+                        isExcluded -> orangeInk
+                        dna != null -> greenInk
+                        else -> blueInk
                     }
                     val badgeText = when {
-                        isExcluded -> "Stock OEM"
-                        dna != null -> String.format(Locale.US, "DNA %.2fx", dna.uclampBias)
-                        else -> if (strings.isIndonesian) "Otonom" else "Auto"
+                        isExcluded -> if (proMode) "Stock OEM" else (if (strings.isIndonesian) "Pabrik" else "Stock")
+                        dna != null && proMode -> String.format(Locale.US, "DNA %.2fx", dna.uclampBias)
+                        dna != null -> if (strings.isIndonesian) "Dioptimalkan" else "Optimized"
+                        else -> if (strings.isIndonesian) "Otomatis" else "Auto"
                     }
 
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (isExcluded) {
-                                    Modifier.border(
-                                        BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.45f)),
-                                        RoundedCornerShape(16.dp),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                        insideMargin = PaddingValues(13.dp),
-                        pressFeedbackType = PressFeedbackType.Sink,
+                    IosGroupedCard(
+                        cornerRadius = 24.dp,
+                        insideMargin = PaddingValues(14.dp),
+                        borderColor = if (isExcluded) orangeInk.copy(alpha = 0.45f) else null,
                         onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             expandedPackage = if (isExpanded) null else app.packageName
                         },
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (app.icon != null) {
                                 Image(
                                     bitmap = app.icon,
                                     contentDescription = app.label,
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp)),
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp)),
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(blueInk.copy(alpha = if (dark) 0.16f else 0.10f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = app.label.take(1).uppercase(),
                                         fontWeight = FontWeight.Bold,
-                                        color = MiuixTheme.colorScheme.primary,
+                                        color = blueInk,
                                     )
                                 }
                             }
@@ -320,14 +389,14 @@ fun AppsTab(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color(0xFFEF4444).copy(alpha = 0.16f))
+                                                .background(purpleInk.copy(alpha = if (dark) 0.18f else 0.10f))
                                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                                         ) {
                                             Text(
                                                 text = "3D AUTO",
                                                 fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFEF4444),
+                                                color = purpleInk,
                                                 maxLines = 1,
                                             )
                                         }
@@ -344,13 +413,13 @@ fun AppsTab(
 
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(badgeColor.copy(alpha = 0.15f))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(badgeColor.copy(alpha = if (isExcluded) 0.16f else (if (dark) 0.15f else 0.09f)))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = badgeText,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = badgeColor,
                                     maxLines = 1,
@@ -360,83 +429,115 @@ fun AppsTab(
 
                         AnimatedVisibility(visible = isExpanded) {
                             Column(modifier = Modifier.padding(top = 12.dp)) {
-                                if (dna != null) {
-                                    Text(
-                                        text = if (strings.isIndonesian) {
-                                            String.format(
-                                                Locale.US,
-                                                "App DNA Terpelajari: Bias UClamp %.2fx · Efisiensi %.2fx · %d sampel · %d launch",
-                                                dna.uclampBias,
-                                                dna.efficiencyWeight,
-                                                dna.samples,
-                                                dna.launches,
-                                            )
-                                        } else {
-                                            String.format(
-                                                Locale.US,
-                                                "Learned App DNA: UClamp Bias %.2fx · Efficiency %.2fx · %d samples · %d launches",
-                                                dna.uclampBias,
-                                                dna.efficiencyWeight,
-                                                dna.samples,
-                                                dna.launches,
-                                            )
-                                        },
-                                        fontSize = 11.sp,
-                                        color = Color(0xFFA78BFA),
-                                    )
-                                    Spacer(Modifier.height(6.dp))
+                                IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                                Spacer(Modifier.height(10.dp))
+                                if (proMode) {
+                                    if (dna != null) {
+                                        Text(
+                                            text = if (strings.isIndonesian) {
+                                                String.format(
+                                                    Locale.US,
+                                                    "App DNA Terpelajari: Bias UClamp %.2fx · Efisiensi %.2fx · %d sampel · %d launch",
+                                                    dna.uclampBias,
+                                                    dna.efficiencyWeight,
+                                                    dna.samples,
+                                                    dna.launches,
+                                                )
+                                            } else {
+                                                String.format(
+                                                    Locale.US,
+                                                    "Learned App DNA: UClamp Bias %.2fx · Efficiency %.2fx · %d samples · %d launches",
+                                                    dna.uclampBias,
+                                                    dna.efficiencyWeight,
+                                                    dna.samples,
+                                                    dna.launches,
+                                                )
+                                            },
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = indigoInk,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                    } else {
+                                        Text(
+                                            text = if (strings.isIndonesian) {
+                                                "Belum ada DNA tersimpan — CoreFlow akan otomatis mempelajari pola beban saat aplikasi dibuka."
+                                            } else {
+                                                "No DNA learned yet — CoreFlow will automatically learn workload behavior on launch."
+                                            },
+                                            fontSize = 11.sp,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                    }
                                 } else {
                                     Text(
-                                        text = if (strings.isIndonesian) {
-                                            "Belum ada DNA tersimpan — CoreFlow akan otomatis mempelajari pola beban saat aplikasi dibuka."
-                                        } else {
-                                            "No DNA learned yet — CoreFlow will automatically learn workload behavior on launch."
+                                        text = when {
+                                            isExcluded -> if (strings.isIndonesian) {
+                                                "Aplikasi ini berjalan dengan perilaku bawaan pabrik tanpa intervensi CoreFlow."
+                                            } else {
+                                                "This app runs in stock factory mode without CoreFlow tuning."
+                                            }
+                                            dna != null -> if (strings.isIndonesian) {
+                                                "CoreFlow telah mempelajari pola pemakaian aplikasi ini (${dna.launches} kali dibuka) untuk kelancaran & hemat daya optimal."
+                                            } else {
+                                                "CoreFlow has learned this app's usage pattern (${dna.launches} launches) for optimal smoothness and efficiency."
+                                            }
+                                            else -> if (strings.isIndonesian) {
+                                                "Dioptimalkan otomatis — CoreFlow menyesuaikan tenaga CPU & suhu saat aplikasi ini dibuka."
+                                            } else {
+                                                "Automatically optimized — CoreFlow balances speed and temperature whenever you open this app."
+                                            }
                                         },
-                                        fontSize = 11.sp,
+                                        fontSize = 11.5.sp,
+                                        lineHeight = 16.sp,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(8.dp))
                                 }
 
                                 if (bypassOnGaming && app.isGame && !isExcluded) {
                                     Text(
                                         text = strings.autoBypassHint,
-                                        fontSize = 10.sp,
-                                        color = Color(0xFF10B981),
+                                        fontSize = 10.5.sp,
+                                        color = greenInk,
                                     )
-                                    Spacer(Modifier.height(6.dp))
+                                    Spacer(Modifier.height(8.dp))
                                 }
 
+                                val wellBg = if (dark) Color(0xFF28282C) else Color(0xFFF3F4F6)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)),
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(wellBg),
                                 ) {
-                                    SwitchPreference(
-                                        checked = isExcluded,
-                                        onCheckedChange = { checked ->
-                                            onToggleExcluded(app.packageName, checked)
-                                        },
-                                        title = if (strings.isIndonesian) {
-                                            "Kecualikan (Stock OEM)"
-                                        } else {
-                                            "Exclude (Stock OEM)"
-                                        },
-                                        summary = if (strings.isIndonesian) {
-                                            "Lepas seluruh kendali CoreFlow saat aplikasi ini di latar depan"
-                                        } else {
-                                            "Bypass CoreFlow completely while this app is in foreground"
-                                        },
-                                    )
+                                    CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides wellBg) {
+                                        IosSwitchRow(
+                                            checked = isExcluded,
+                                            onCheckedChange = { checked ->
+                                                onToggleExcluded(app.packageName, checked)
+                                            },
+                                            title = if (proMode) {
+                                                if (strings.isIndonesian) "Kecualikan (Stock OEM)" else "Exclude (Stock OEM)"
+                                            } else {
+                                                if (strings.isIndonesian) "Gunakan Mode Pabrik" else "Use Stock Factory Mode"
+                                            },
+                                            summary = if (strings.isIndonesian) {
+                                                "Lepas seluruh kendali CoreFlow saat aplikasi ini di latar depan"
+                                            } else {
+                                                "Bypass CoreFlow completely while this app is in foreground"
+                                            },
+                                        )
+                                    }
                                 }
 
-                                if (graphicsStackState != null) {
+                                if (proMode && graphicsStackState != null) {
                                     val activeMode = io.coreflow.GraphicsApiController.getAppGraphicsMode(
                                         app.packageName,
                                         graphicsStackState,
                                     )
-                                    Spacer(Modifier.height(8.dp))
+                                    Spacer(Modifier.height(10.dp))
                                     Text(
                                         text = if (strings.isIndonesian) {
                                             "API Grafis Per-Aplikasi (ANGLE / Driver GPU)"
@@ -447,7 +548,7 @@ fun AppsTab(
                                         fontWeight = FontWeight.SemiBold,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
-                                    Spacer(Modifier.height(5.dp))
+                                    Spacer(Modifier.height(6.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -462,15 +563,21 @@ fun AppsTab(
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clip(RoundedCornerShape(11.dp))
                                                     .background(
                                                         when {
-                                                            selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                            selected -> blueInk
                                                             !supported -> MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.35f)
-                                                            else -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                                            else -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
                                                         },
                                                     )
+                                                    .border(
+                                                        0.8.dp,
+                                                        if (selected) blueInk else Color.Transparent,
+                                                        RoundedCornerShape(11.dp),
+                                                    )
                                                     .clickable(enabled = supported) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         onSetAppGraphicsDriver(app.packageName, mode)
                                                     }
                                                     .padding(vertical = 7.dp),
@@ -481,7 +588,7 @@ fun AppsTab(
                                                     fontSize = 11.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                     color = when {
-                                                        selected -> MiuixTheme.colorScheme.primary
+                                                        selected -> Color.White
                                                         !supported -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
                                                         else -> MiuixTheme.colorScheme.onSurface
                                                     },

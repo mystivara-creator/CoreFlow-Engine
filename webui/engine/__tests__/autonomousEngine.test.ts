@@ -58,13 +58,19 @@ test('buildSafeSetConfigArg allowlists only safe keys and single-quoted values',
 test('parseV5Status parses live daemon payload and rejects malformed schema', () => {
   const sample = createPreviewStatus();
   const parsed = parseV5Status(sample);
-  assert.equal(parsed.version, '6.1.5');
+  assert.equal(parsed.version, '6.2.0');
   assert.equal(parsed.profile, 'autonomous');
   assert.equal(parsed.effectiveProfile, 'autonomous');
   assert.equal(parsed.autonomousRegime, 'interactive_scroll');
   assert.equal(parsed.lowBatteryEco, false);
   assert.ok(Array.isArray(parsed.appDnaEntries) && parsed.appDnaEntries.length > 0);
   assert.equal(parsed.hardware.storageType, 'UFS');
+  assert.equal(parsed.graphics.vulkanAvailable, true);
+  assert.equal(parsed.graphics.angleAvailable, true);
+  assert.equal(parsed.graphics.hwuiRenderer, 'skiavk');
+  assert.equal(parsed.daemonIntelligence.awakeCadenceHz, 1.0);
+  assert.equal(parsed.daemonIntelligence.sensorHealth, 'healthy');
+  assert.equal(parsed.daemonIntelligence.preloaderBucket, 'day');
   assert.equal(parsed.actuators.perThreadUclampSupported, true);
   assert.equal(parsed.actuators.semanticKnobsDiscovered, 25);
   assert.equal(parsed.actuators.oemYieldedNodes, 2);

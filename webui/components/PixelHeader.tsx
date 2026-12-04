@@ -1,5 +1,5 @@
 import React from 'react';
-import { Cpu, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, Cpu, Globe, Moon, ShieldCheck, Sun } from 'lucide-react';
 
 interface Props {
   isDark: boolean;
@@ -11,6 +11,9 @@ interface Props {
   healthScore?: number;
   nativeMode?: boolean;
   nativeConnected?: boolean;
+  proMode?: boolean;
+  onToggleProMode?: () => void;
+  onOpenStudio?: () => void;
 }
 
 export const PixelHeader: React.FC<Props> = ({
@@ -23,6 +26,9 @@ export const PixelHeader: React.FC<Props> = ({
   healthScore,
   nativeMode = false,
   nativeConnected = false,
+  proMode = false,
+  onToggleProMode,
+  onOpenStudio,
 }) => {
   const statusBadgeClass =
     nativeMode && nativeConnected
@@ -75,7 +81,7 @@ export const PixelHeader: React.FC<Props> = ({
               <span className="font-semibold" style={{ color: 'var(--md-sys-color-on-surface)' }}>
                 {modeLabel}
               </span>
-              <span> · NextGen 4-Pillar</span>
+              <span> · {proMode ? 'Pro' : 'Lite'}</span>
             </p>
           </div>
         </div>
@@ -92,6 +98,31 @@ export const PixelHeader: React.FC<Props> = ({
               <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--md-sys-color-primary)' }} />
               <span className="font-mono tabular-nums">{healthScore}%</span>
             </div>
+          )}
+
+          {onOpenStudio && (
+            <button
+              type="button"
+              onClick={onOpenStudio}
+              className="md3-icon-btn w-auto px-2 gap-1 text-[11px] font-semibold"
+              aria-label="Open CoreFlow Studio"
+              title="CoreFlow Studio"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Studio</span>
+            </button>
+          )}
+
+          {onToggleProMode && (
+            <button
+              type="button"
+              onClick={onToggleProMode}
+              className="md3-icon-btn w-auto px-2 text-[11px] font-bold"
+              aria-label="Switch Lite or Pro mode"
+              title={proMode ? 'Pro Mode' : 'Lite Mode'}
+            >
+              <span>{proMode ? 'PRO' : 'LITE'}</span>
+            </button>
           )}
 
           <button

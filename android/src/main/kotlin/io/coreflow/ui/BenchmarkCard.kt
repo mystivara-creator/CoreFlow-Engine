@@ -4,7 +4,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.provider.MediaStore
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,10 +37,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.util.Locale
 
@@ -124,9 +120,9 @@ fun BenchmarkCard(
         fgPkg ?: defaultCameraPkg
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(15.dp),
+    IosGroupedCard(
+        cornerRadius = 26.dp,
+        insideMargin = PaddingValues(16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -153,43 +149,16 @@ fun BenchmarkCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Target selector pill bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            val targets = listOf(
+        // iOS 26/27 Animated Pill Segmented Target Selector
+        IosSegmentedControl(
+            items = listOf(
                 if (strings.isIndonesian) "Kamera" else "Camera",
                 fgLabel,
-            )
-            targets.forEachIndexed { idx, label ->
-                val sel = targetIdx == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (sel) MiuixTheme.colorScheme.primary else Color.Transparent)
-                        .clickable(enabled = !running) { targetIdx = idx }
-                        .padding(horizontal = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                        color = if (sel) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+            ),
+            selectedIndex = targetIdx,
+            enabled = !running,
+            onSelect = { targetIdx = it },
+        )
 
         Spacer(Modifier.height(10.dp))
 
@@ -197,7 +166,7 @@ fun BenchmarkCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TextButton(
+            IosPrimaryButton(
                 text = if (running) "..." else (if (strings.isIndonesian) "Uji Buka (ms)" else "Launch Test"),
                 onClick = {
                     scope.launch {
@@ -233,10 +202,10 @@ fun BenchmarkCard(
                     }
                 },
                 enabled = !running,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                height = 42.dp,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(
+            IosSecondaryButton(
                 text = if (running) "..." else (if (strings.isIndonesian) "Cek Jank %" else "Read Jank %"),
                 onClick = {
                     scope.launch {
@@ -276,6 +245,7 @@ fun BenchmarkCard(
                     }
                 },
                 enabled = !running,
+                height = 42.dp,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -285,7 +255,7 @@ fun BenchmarkCard(
             Text(
                 text = progressMsg!!,
                 fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.primary,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
 
@@ -296,7 +266,7 @@ fun BenchmarkCard(
             DualComparisonBlock(
                 title = "Cold Launch · ${res.packageName.substringAfterLast('.')}",
                 badge = if (deltaPct >= 0f) String.format(Locale.US, "-%.1f%%", deltaPct) else String.format(Locale.US, "+%.1f%%", -deltaPct),
-                badgeColor = if (deltaPct >= 0f) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                badgeColor = if (deltaPct >= 0f) Color(0xFF30D158) else Color(0xFFFF9F0A),
                 oemLabel = "Stock OEM",
                 oemValue = "${res.oemMs} ms",
                 oemFrac = (res.oemMs.toFloat() / maxVal).coerceIn(0.15f, 1f),
@@ -312,7 +282,7 @@ fun BenchmarkCard(
             DualComparisonBlock(
                 title = "Frame Drop Rate (${res.totalFrames} frames)",
                 badge = String.format(Locale.US, "%.2f%%", res.coreflowJankPct),
-                badgeColor = if (res.coreflowJankPct <= res.oemJankPct) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                badgeColor = if (res.coreflowJankPct <= res.oemJankPct) Color(0xFF30D158) else Color(0xFFFF9F0A),
                 oemLabel = "Stock OEM (Paused)",
                 oemValue = String.format(Locale.US, "%.2f%%", res.oemJankPct),
                 oemFrac = (res.oemJankPct / maxVal).coerceIn(0.08f, 1f),
@@ -365,7 +335,7 @@ private fun DualComparisonBlock(
             )
         }
 
-        // OEM Grey Bar
+        // OEM Muted Graphite Bar
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = oemLabel,
@@ -384,7 +354,7 @@ private fun DualComparisonBlock(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF334155), Color(0xFF64748B)),
+                                listOf(Color(0xFF48484A), Color(0xFF636366)),
                             ),
                         )
                         .padding(horizontal = 8.dp),
@@ -401,7 +371,7 @@ private fun DualComparisonBlock(
             }
         }
 
-        // CoreFlow Emerald Gradient Bar
+        // CoreFlow High-Contrast Semantic Emerald Bar
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = cfLabel,
@@ -420,7 +390,7 @@ private fun DualComparisonBlock(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF86EFAC), Color(0xFF10B981)),
+                                listOf(Color(0xFF30D158), Color(0xFF0DCA52)),
                             ),
                         )
                         .padding(horizontal = 8.dp),
@@ -430,7 +400,7 @@ private fun DualComparisonBlock(
                         text = cfValue,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF052E16),
+                        color = Color(0xFF03230E),
                         maxLines = 1,
                     )
                 }

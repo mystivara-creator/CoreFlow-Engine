@@ -4,9 +4,13 @@ import {
   AppWindow,
   Battery,
   BatteryCharging,
+  BookOpen,
+  ChevronRight,
   ClipboardCopy,
+  Cpu,
   ExternalLink,
   FileJson,
+  FileText,
   Flame,
   Gamepad2,
   HardDrive,
@@ -23,6 +27,7 @@ import {
   Sliders,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   AccentSeed,
@@ -69,6 +74,9 @@ const RESOLVE_SERVICE =
   '[ -f "$SVC" ] || SVC="/data/adb/modules/coreflow_engine/service.sh"';
 const LOG_PATH = '/data/adb/coreflow/logs/coreflowd.log';
 const LANG_KEY = 'coreflow_webui_lang';
+const PRO_MODE_KEY = 'coreflow_webui_pro_mode';
+const GLASS_STYLE_KEY = 'coreflow_webui_glass_style';
+const GITHUB_AVATAR_URL = 'https://avatars.githubusercontent.com/u/265683726?v=4&s=160';
 
 const extractJsonObject = (raw: string): unknown => {
   const lines = raw
@@ -210,12 +218,69 @@ const DualSparkline: React.FC<{
 };
 
 type NavTab = 'home' | 'control' | 'live' | 'apps' | 'system';
+type GlassStyle = 'clear' | 'tinted';
+
+const CREATOR_CHANNELS = [
+  {
+    id: 'sociabuzz',
+    titleId: 'Dukung di SociaBuzz',
+    titleEn: 'Support on SociaBuzz',
+    summary: 'sociabuzz.com/hylentzzbroo',
+    url: 'https://sociabuzz.com/hylentzzbroo',
+    color: '#76b82a',
+    tag: 'SB',
+  },
+  {
+    id: 'website',
+    titleId: 'Situs Resmi Mystivara',
+    titleEn: 'Official Website',
+    summary: 'mystivara-creator.github.io',
+    url: 'https://mystivara-creator.github.io',
+    color: '#3482ff',
+    tag: 'WEB',
+  },
+  {
+    id: 'tg-channel',
+    titleId: 'Saluran Telegram',
+    titleEn: 'Telegram Channel',
+    summary: 't.me/VaraProjects',
+    url: 'https://t.me/VaraProjects',
+    color: '#2aabee',
+    tag: 'TG',
+  },
+  {
+    id: 'tg-group',
+    titleId: 'Komunitas Telegram',
+    titleEn: 'Telegram Discussion',
+    summary: 't.me/VaraProjectsDiscussion',
+    url: 'https://t.me/VaraProjectsDiscussion',
+    color: '#0ea5e9',
+    tag: 'GRP',
+  },
+  {
+    id: 'github',
+    titleId: 'Repositori GitHub',
+    titleEn: 'GitHub Repository',
+    summary: 'github.com/mystivara-creator/CoreFlow-Engine',
+    url: 'https://github.com/mystivara-creator/CoreFlow-Engine',
+    color: '#64748b',
+    tag: 'GH',
+  },
+];
+
+const CREATOR_SOCIALS = [
+  { label: 'Instagram', short: 'IG', color: '#e1306c', url: 'https://instagram.com/mystivara' },
+  { label: 'Pinterest', short: 'PI', color: '#e60023', url: 'https://www.pinterest.com/mystivara/' },
+  { label: 'Threads', short: '@', color: '#64748b', url: 'https://www.threads.net/@mystivara' },
+  { label: 'YouTube', short: 'YT', color: '#ff0000', url: 'https://youtube.com/@mystivara1' },
+  { label: 'Facebook', short: 'FB', color: '#1877f2', url: 'https://www.facebook.com/share/1EVJ8AWYkQ/' },
+];
 
 const AI_SPONSORS = [
-  { name: 'Claude', badge: 'CL', role: 'Anthropic · Architecture', color: '#d97757', url: 'https://claude.ai' },
-  { name: 'ChatGPT', badge: 'AI', role: 'OpenAI · Ideation', color: '#10a37f', url: 'https://chatgpt.com' },
-  { name: 'Gemini', badge: 'GM', role: 'DeepMind · Engine & UI', color: '#4285f4', url: 'https://gemini.google.com' },
-  { name: 'GitHub', badge: 'GH', role: 'CI/CD & Releases', color: '#8b5cf6', url: 'https://github.com/mystivara-creator/CoreFlow-Engine' },
+  { name: 'Claude', badge: 'CL', color: '#d97757', url: 'https://claude.ai' },
+  { name: 'ChatGPT', badge: 'AI', color: '#10a37f', url: 'https://chatgpt.com' },
+  { name: 'Gemini', badge: 'GM', color: '#4285f4', url: 'https://gemini.google.com' },
+  { name: 'GitHub', badge: 'GH', color: '#8b5cf6', url: 'https://github.com/mystivara-creator/CoreFlow-Engine' },
 ];
 
 const ACCENT_SEEDS: { id: AccentSeed; label: string; swatch: string }[] = [
@@ -238,6 +303,26 @@ export const App: React.FC = () => {
       return 'en';
     }
   });
+  const [proMode, setProMode] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(PRO_MODE_KEY) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [glassStyle, setGlassStyle] = useState<GlassStyle>(() => {
+    try {
+      const saved = window.localStorage.getItem(GLASS_STYLE_KEY);
+      return saved === 'tinted' || saved === 'frosted' ? 'tinted' : 'clear';
+    } catch {
+      return 'clear';
+    }
+  });
+  const [showStudio, setShowStudio] = useState(false);
+  const [studioExpandedId, setStudioExpandedId] = useState<string | null>('auto');
+  const [showLicense, setShowLicense] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [nativeConnected, setNativeConnected] = useState(false);
   const [status, setStatus] = useState<CoreFlowV5Status>(() => createPreviewStatus());
@@ -264,6 +349,27 @@ export const App: React.FC = () => {
   useEffect(() => {
     applyAppearance(appearance);
   }, [appearance]);
+
+  const updateProMode = (next: boolean) => {
+    setProMode(next);
+    if (!next && activeTab === 'live') {
+      setActiveTab('home');
+    }
+    try {
+      window.localStorage.setItem(PRO_MODE_KEY, next ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const updateGlassStyle = (next: GlassStyle) => {
+    setGlassStyle(next);
+    try {
+      window.localStorage.setItem(GLASS_STYLE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const toggleTheme = () => {
     const theme: Theme = isDark ? 'light' : 'dark';
@@ -492,7 +598,7 @@ export const App: React.FC = () => {
       } else {
         setStatus((prev) => ({ ...prev, running: true, pid: 1428, inspectionMode: false }));
       }
-      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.1.5 Unified Autonomous daemon started.');
+      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.0 Unified Autonomous daemon started.');
       setFeedback(isId ? 'Daemon CoreFlow aktif.' : 'CoreFlow daemon started.');
     } catch (err) {
       setErrorMsg(`Unable to start daemon: ${String(err)}`);
@@ -659,13 +765,20 @@ export const App: React.FC = () => {
     });
   }, [installedApps, appSearch, appFilter, excludedSet, appDnaByPkg]);
 
-  const navTabs: { id: NavTab; label: string; Icon: React.FC<{ className?: string }> }[] = [
-    { id: 'home', label: isId ? 'Beranda' : 'Home', Icon: Activity },
-    { id: 'control', label: isId ? 'Kontrol' : 'Control', Icon: Sliders },
-    { id: 'live', label: 'Live AI', Icon: Radio },
-    { id: 'apps', label: isId ? 'Aplikasi' : 'Apps', Icon: AppWindow },
-    { id: 'system', label: isId ? 'Setelan' : 'System', Icon: Settings },
-  ];
+  const navTabs: { id: NavTab; label: string; Icon: React.FC<{ className?: string }> }[] = proMode
+    ? [
+        { id: 'home', label: isId ? 'Beranda' : 'Home', Icon: Activity },
+        { id: 'control', label: isId ? 'Kontrol' : 'Control', Icon: Sliders },
+        { id: 'live', label: 'Live AI', Icon: Radio },
+        { id: 'apps', label: isId ? 'Aplikasi' : 'Apps', Icon: AppWindow },
+        { id: 'system', label: isId ? 'Setelan' : 'Settings', Icon: Settings },
+      ]
+    : [
+        { id: 'home', label: isId ? 'Beranda' : 'Home', Icon: Activity },
+        { id: 'control', label: isId ? 'Kontrol' : 'Control', Icon: Sliders },
+        { id: 'apps', label: isId ? 'Aplikasi' : 'Apps', Icon: AppWindow },
+        { id: 'system', label: isId ? 'Setelan' : 'Settings', Icon: Settings },
+      ];
 
   const trendText = formatTrend(status.thermalVelocityCpm, isId);
   const ramUsedGb = Math.max(0, status.memory.totalBytes - status.memory.availableBytes) / 1024 ** 3;
@@ -674,6 +787,26 @@ export const App: React.FC = () => {
   const zramUsedGb = Math.max(0, status.memory.swapTotalBytes - status.memory.swapFreeBytes) / 1024 ** 3;
   const zramTotGb = status.memory.swapTotalBytes / 1024 ** 3;
   const zramFrac = status.memory.swapTotalBytes > 0 ? Math.min(1, zramUsedGb / Math.max(0.1, zramTotGb)) : 0;
+
+  const socTempVal = status.socTempCelsius !== null ? `${Math.round(status.socTempCelsius)}°C` : '--';
+  const socTempPct = Math.max(8, Math.min(100, (((status.socTempCelsius ?? 34) - 25) / 30) * 100));
+  const socTempColor =
+    status.socTempCelsius === null || status.socTempCelsius < 41
+      ? '#22c55e'
+      : status.socTempCelsius < 46
+        ? '#f59e0b'
+        : '#ef4444';
+  const powerW = status.batteryPower.powerMw > 0 ? status.batteryPower.powerMw / 1000 : null;
+  const powerVal = powerW !== null ? `${powerW.toFixed(1)} W` : '--';
+  const powerPct = Math.max(10, Math.min(100, ((powerW ?? 1.5) / 6.0) * 100));
+  const hzPct = Math.max(25, Math.min(100, (status.hardware.refreshHz / 120) * 100));
+  const cadenceLabel =
+    status.daemonIntelligence.awakeCadenceHz < 0.55
+      ? `${status.daemonIntelligence.awakeCadenceHz.toFixed(2)} Hz`
+      : `${status.daemonIntelligence.awakeCadenceHz.toFixed(1)} Hz`;
+  const sensorHealthy =
+    !status.daemonIntelligence.sensorHealth ||
+    status.daemonIntelligence.sensorHealth.toLowerCase() === 'healthy';
 
   return (
     <div
@@ -693,37 +826,12 @@ export const App: React.FC = () => {
         healthScore={healthScore}
         nativeMode={isNativeBridge}
         nativeConnected={nativeConnected}
+        proMode={proMode}
+        onToggleProMode={() => updateProMode(!proMode)}
+        onOpenStudio={() => setShowStudio(true)}
       />
 
-      {/* Proportional 5-Tab Segmented Bar (zero wrap even on 360px phones) */}
-      <nav
-        className="sticky top-14 z-20 px-3 py-2"
-        style={{
-          background: 'var(--md-sys-color-surface)',
-          borderBottom: '1px solid var(--md-sys-color-outline-variant)',
-        }}
-      >
-        <div className="mx-auto max-w-4xl">
-          <div className="cf-seg-bar grid-cols-5">
-            {navTabs.map(({ id, label, Icon }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`cf-seg-btn flex-col sm:flex-row gap-0.5 sm:gap-1.5 py-1.5 ${active ? 'is-active' : ''}`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="text-[10px] sm:text-xs leading-none">{label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </nav>
-
-      <main className="mx-auto w-full max-w-4xl flex-1 space-y-4 px-3.5 py-4 sm:px-5">
+      <main className="mx-auto w-full max-w-4xl flex-1 space-y-4 px-3.5 pt-4 pb-28 sm:px-5">
         {!isNativeBridge && (
           <div
             className="rounded-xl px-3.5 py-2 text-[11px] font-medium leading-snug"
@@ -763,7 +871,226 @@ export const App: React.FC = () => {
         )}
 
         {/* ========================= TAB 1: HOME ========================= */}
-        {activeTab === 'home' && (
+        {activeTab === 'home' && !proMode && (
+          <div className="space-y-4">
+            {/* Lite Mode: Authentic HyperOS 4 Soft-Glass Live Engine Hero */}
+            <section className="cf-soft-horizon space-y-4 p-4 sm:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                  style={{
+                    background: !status.running
+                      ? 'rgba(239,68,68,0.14)'
+                      : status.inspectionMode
+                        ? 'rgba(245,158,11,0.14)'
+                        : status.thermalGuard
+                          ? 'rgba(249,115,22,0.14)'
+                          : 'rgba(34,197,94,0.14)',
+                    color: !status.running
+                      ? '#ef4444'
+                      : status.inspectionMode
+                        ? '#f59e0b'
+                        : status.thermalGuard
+                          ? '#f97316'
+                          : '#22c55e',
+                  }}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  {!status.running
+                    ? isId ? 'Nonaktif' : 'Stopped'
+                    : status.inspectionMode
+                      ? isId ? 'Dijeda' : 'Paused'
+                      : status.thermalGuard
+                        ? isId ? 'Penjaga Suhu' : 'Thermal Guard'
+                        : status.mode === 'GAMING'
+                          ? isId ? 'Mode Gaming' : 'Gaming Mode'
+                          : isId ? 'Aktif · Optimal' : 'Active · Optimal'}
+                </span>
+                <span className="text-[11px] font-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  {!status.running
+                    ? isId ? 'Engine Mati' : 'Engine Off'
+                    : status.inspectionMode
+                      ? isId ? 'Mode Pabrik' : 'Stock Mode'
+                      : isId ? 'Otonom' : 'Autonomous'}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <h1 className="text-lg sm:text-xl font-bold tracking-tight">
+                  {!status.running
+                    ? isId ? 'CoreFlow Sedang Berhenti' : 'CoreFlow Engine Stopped'
+                    : status.inspectionMode
+                      ? isId ? 'Berjalan di Mode Pabrik' : 'Running in Stock Mode'
+                      : status.thermalGuard
+                        ? isId ? 'Menjaga Suhu Tetap Nyaman' : 'Keeping Temperature Safe'
+                        : status.mode === 'GAMING'
+                          ? isId ? 'Performa Gaming Stabil' : 'Steady Gaming Performance'
+                          : isId ? 'Adem & Mulus Otomatis' : 'Cool & Smooth Automatically'}
+                </h1>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  {!status.running
+                    ? isId
+                      ? 'Aktifkan kembali agar CoreFlow menjaga suhu, kelancaran, dan baterai secara otomatis.'
+                      : 'Start CoreFlow to automatically balance temperature, smoothness, and battery.'
+                    : status.inspectionMode
+                      ? isId
+                        ? 'Semua pengaturan dikembalikan ke standar pabrik sementara waktu.'
+                        : 'All kernel tuning is temporarily paused in stock factory mode.'
+                      : isId
+                        ? 'CoreFlow menyesuaikan performa secara diam-diam di latar belakang — tanpa perlu diatur manual.'
+                        : 'CoreFlow silently balances performance in the background — no manual setup needed.'}
+                </p>
+              </div>
+
+              {/* Integrated 3-Column Vitals Bar with Precision Gauges */}
+              <div
+                className="grid grid-cols-3 gap-3 rounded-2xl p-3"
+                style={{
+                  background: isDark ? 'rgba(0,0,0,0.28)' : 'rgba(243,246,250,0.92)',
+                  border: '1px solid var(--md-sys-color-outline-variant)',
+                }}
+              >
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {isId ? 'Suhu' : 'Temp'}
+                  </div>
+                  <div className="font-mono text-sm font-bold tabular-nums">{socTempVal}</div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--md-sys-color-surface-container-highest)' }}>
+                    <div className="h-full rounded-full transition-all" style={{ width: `${socTempPct}%`, background: socTempColor }} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {isId ? 'Layar' : 'Display'}
+                  </div>
+                  <div className="font-mono text-sm font-bold tabular-nums">{status.hardware.refreshHz} Hz</div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--md-sys-color-surface-container-highest)' }}>
+                    <div className="h-full rounded-full transition-all" style={{ width: `${hzPct}%`, background: '#3482ff' }} />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[10.5px] font-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {isId ? 'Daya' : 'Power'}
+                  </div>
+                  <div className="font-mono text-sm font-bold tabular-nums">{powerVal}</div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--md-sys-color-surface-container-highest)' }}>
+                    <div className="h-full rounded-full transition-all" style={{ width: `${powerPct}%`, background: '#38bdf8' }} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {status.running ? (
+                  <button
+                    type="button"
+                    disabled={savingKey !== null}
+                    onClick={handleTogglePause}
+                    className="md3-btn-tonal flex-1"
+                  >
+                    {status.inspectionMode ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                    <span>
+                      {status.inspectionMode
+                        ? isId ? 'Lanjutkan' : 'Resume'
+                        : isId ? 'Jeda' : 'Pause'}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={starting}
+                    onClick={() => void handleStartDaemon()}
+                    className="md3-btn-tonal flex-1"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>{starting ? '...' : isId ? 'Aktifkan' : 'Start'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowStudio(true)}
+                  className="md3-btn-filled flex-[1.2]"
+                >
+                  <BookOpen className="h-3.5 w-3.5" />
+                  <span>CoreFlow Studio</span>
+                </button>
+              </div>
+            </section>
+
+            {/* Lite Mode: Active Protections Card */}
+            <section className="md3-card-elevated space-y-3 p-4">
+              <h2 className="text-xs font-bold tracking-tight">
+                {isId ? 'Perlindungan Aktif Sekarang' : 'Active Protections Right Now'}
+              </h2>
+              <div className="space-y-2.5">
+                {[
+                  {
+                    title: isId ? 'Penjaga Suhu Adaptif' : 'Adaptive Thermal Guard',
+                    detail:
+                      status.running && !status.inspectionMode
+                        ? status.thermalGuard
+                          ? isId ? 'Aktif menurunkan panas secara halus' : 'Actively easing heat smoothly'
+                          : isId ? `Suhu ${socTempVal} · Siaga penuh (${cadenceLabel})` : `Temp ${socTempVal} · Standing guard (${cadenceLabel})`
+                        : isId ? 'Menunggu CoreFlow aktif' : 'Waiting for CoreFlow to run',
+                    color: status.thermalGuard ? '#f97316' : '#22c55e',
+                  },
+                  {
+                    title: isId ? 'Kelancaran Layar & Sentuhan' : 'Display & Touch Fluidity',
+                    detail:
+                      status.running && !status.inspectionMode
+                        ? status.mode === 'GAMING'
+                          ? isId ? 'Mode Gaming · Frame & sentuhan diprioritaskan' : 'Gaming Mode · Prioritizing steady frames & touch'
+                          : isId ? `${status.hardware.refreshHz} Hz · Menjaga guliran tetap halus` : `${status.hardware.refreshHz} Hz · Keeping scrolling fluid`
+                        : isId ? 'Menggunakan pengaturan bawaan pabrik' : 'Using stock factory behavior',
+                    color: '#3482ff',
+                  },
+                  {
+                    title: isId ? 'Efisiensi Daya & Baterai' : 'Battery & Power Efficiency',
+                    detail:
+                      status.running && !status.inspectionMode
+                        ? status.batteryPower.bypassActive
+                          ? isId ? 'Bypass Charging aktif · Baterai tetap dingin' : 'Bypass Charging active · Battery stays cool'
+                          : isId ? `Konsumsi ${powerVal} · Otomatis hemat saat diam` : `Drawing ${powerVal} · Auto-saving when idle`
+                        : isId ? 'Penghematan otonom tidak aktif' : 'Autonomous power saving inactive',
+                    color: '#38bdf8',
+                  },
+                ].map((item, idx) => (
+                  <div
+                    key={item.title}
+                    className={`flex items-start gap-2.5 ${idx > 0 ? 'pt-2.5' : ''}`}
+                    style={idx > 0 ? { borderTop: '1px solid var(--md-sys-color-outline-variant)' } : undefined}
+                  >
+                    <span
+                      className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: status.running && !status.inspectionMode ? item.color : '#94a3b8' }}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold">{item.title}</div>
+                      <p className="text-[11px]" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {item.detail}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Quick Pro Mode Footer */}
+            <button
+              type="button"
+              onClick={() => updateProMode(true)}
+              className="md3-card-elevated flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+            >
+              <span className="text-xs" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                {isId ? 'Ingin metrik kernel lengkap?' : 'Want full kernel telemetry?'}
+              </span>
+              <span className="text-xs font-semibold" style={{ color: 'var(--md-sys-color-primary)' }}>
+                {isId ? 'Mode Pro →' : 'Pro Mode →'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'home' && proMode && (
           <div className="space-y-4">
             {/* Hero Status Card */}
             <section className="md3-card-elevated space-y-3.5 p-4">
@@ -917,7 +1244,7 @@ export const App: React.FC = () => {
               <DualSparkline samples={status.history} trendLabel={trendText} isId={isId} />
             </section>
 
-            {/* Live Zero-Profile Autonomous Engine Card */}
+            {/* Live Zero-Profile Autonomous Engine Card (Synced with DaemonIntelligence & Graphics) */}
             <div className="space-y-2">
               <div className="cf-section-title">
                 {isId ? 'Mesin Otonom Real-Time' : 'Real-Time Autonomous Engine'}
@@ -975,7 +1302,7 @@ export const App: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-3 gap-2 mt-2">
+                <div className="grid grid-cols-3 gap-2">
                   <div className="cf-metric-tile">
                     <div className="cf-metric-label">
                       {status.thermalModel?.closedLoopActive ? 'RC Budget' : 'RC Model'}
@@ -1006,6 +1333,41 @@ export const App: React.FC = () => {
                       {status.causalVerification
                         ? `${status.causalVerification.effectiveCount}✓ / ${status.causalVerification.bypassedCount}⊘`
                         : '--'}
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ background: status.daemonIntelligence.awakeCadenceHz < 0.55 ? '#10b981' : '#38bdf8' }}
+                      />
+                      {isId ? 'Ritme' : 'Cadence'}
+                    </div>
+                    <div className="cf-metric-value">{cadenceLabel}</div>
+                  </div>
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ background: sensorHealthy ? '#22c55e' : '#f59e0b' }}
+                      />
+                      {isId ? 'Sensor' : 'Sensors'}
+                    </div>
+                    <div className="cf-metric-value">
+                      {sensorHealthy ? (isId ? 'Sehat' : 'Healthy') : status.daemonIntelligence.sensorHealth}
+                    </div>
+                  </div>
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: '#818cf8' }} />
+                      {status.daemonIntelligence.suppressedFalseJanks > 0 ? 'Jank Guard' : 'Preload'}
+                    </div>
+                    <div className="cf-metric-value">
+                      {status.daemonIntelligence.suppressedFalseJanks > 0
+                        ? `${status.daemonIntelligence.suppressedFalseJanks} · ${status.daemonIntelligence.preloaderBucket}`
+                        : status.daemonIntelligence.preloaderBucket}
                     </div>
                   </div>
                 </div>
@@ -1050,11 +1412,122 @@ export const App: React.FC = () => {
                 </div>
               </section>
             </div>
+
+            {/* Quick Pro Footer */}
+            <div className="md3-card-elevated flex items-center justify-between gap-2 px-4 py-3 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowStudio(true)}
+                className="font-semibold"
+                style={{ color: 'var(--md-sys-color-primary)' }}
+              >
+                CoreFlow Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => updateProMode(false)}
+                className="font-medium"
+                style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+              >
+                {isId ? 'Ganti ke Mode Lite →' : 'Switch to Lite Mode →'}
+              </button>
+            </div>
           </div>
         )}
 
         {/* ========================= TAB 2: CONTROL HUB ========================= */}
-        {activeTab === 'control' && (
+        {activeTab === 'control' && !proMode && (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="cf-section-title">
+                {isId ? 'Performa & Kelancaran' : 'Performance & Smoothness'}
+              </div>
+              <section className="md3-card-elevated space-y-3 p-4">
+                <FeatureRow
+                  Icon={Sparkles}
+                  title={isId ? 'Guliran & Frame Halus' : 'Smooth Scrolling & Frames'}
+                  desc={isId ? 'Menjaga animasi & respons sentuhan tetap lancar di segala aplikasi' : 'Keeps scrolling, animations, and touch crisp across all apps'}
+                  enabled={status.features.frameSmoothness}
+                  disabled={savingKey !== null}
+                  onToggle={() => handleToggleFeature('enable_frame_smoothness', 'frameSmoothness', 'Frame Smoothness')}
+                />
+                <FeatureRow
+                  Icon={HardDrive}
+                  title={isId ? 'Buka Aplikasi Lebih Cepat' : 'Faster App Launches'}
+                  desc={isId ? 'Mempercepat bacaan penyimpanan saat membuka aplikasi berat' : 'Accelerates storage read bursts when opening heavy apps'}
+                  enabled={status.features.storageBurst}
+                  disabled={savingKey !== null}
+                  onToggle={() => handleToggleFeature('enable_storage_burst', 'storageBurst', 'Storage Burst')}
+                />
+                <FeatureRow
+                  Icon={MemoryStick}
+                  title={isId ? 'Jaga Memori Tetap Lega' : 'Keep Memory Clean'}
+                  desc={isId ? 'Mencegah patah-patah saat berpindah banyak aplikasi' : 'Prevents stutter when switching between multiple apps'}
+                  enabled={status.features.memoryGuard}
+                  disabled={savingKey !== null}
+                  onToggle={() => handleToggleFeature('enable_memory_guard', 'memoryGuard', 'Memory Guard')}
+                />
+              </section>
+            </div>
+
+            <div className="space-y-2">
+              <div className="cf-section-title">
+                {isId ? 'Suhu & Baterai' : 'Thermal & Battery'}
+              </div>
+              <section className="md3-card-elevated space-y-3 p-4">
+                <FeatureRow
+                  Icon={Flame}
+                  title={isId ? 'Penjaga Suhu Adaptif' : 'Adaptive Thermal Guard'}
+                  desc={isId ? 'Mencegah HP cepat panas dengan pengaturan tenaga yang halus' : 'Prevents overheating with gentle real-time thermal pacing'}
+                  enabled={status.features.thermalPacing}
+                  disabled={savingKey !== null}
+                  onToggle={() => handleToggleFeature('enable_thermal_pacing', 'thermalPacing', 'Thermal Pacing')}
+                />
+                {status.batteryPower.bypassSupported && (
+                  <FeatureRow
+                    Icon={Gamepad2}
+                    title={isId ? 'Bypass Otomatis saat Gaming' : 'Auto Bypass in Gaming'}
+                    desc={isId ? 'Daya langsung ke sistem saat main game sambil dicas' : 'Powers system directly while gaming on charger to keep battery cool'}
+                    enabled={status.powerConfig.bypassOnGaming}
+                    disabled={savingKey !== null}
+                    onToggle={() => handleTogglePowerFlag('bypass_on_gaming', 'bypassOnGaming', 'Auto Bypass Gaming')}
+                  />
+                )}
+                <FeatureRow
+                  Icon={Battery}
+                  title={isId ? 'Pelindung Pengisian Cepat' : 'Fast-Charge Thermal Guard'}
+                  desc={isId ? 'Menjaga kesehatan baterai saat suhu pengisian meningkat' : 'Protects battery longevity when charging temperatures rise'}
+                  enabled={status.features.batteryStepCharging}
+                  disabled={savingKey !== null}
+                  onToggle={() =>
+                    handleToggleFeature('enable_battery_step_charging', 'batteryStepCharging', 'Step Charging')
+                  }
+                />
+              </section>
+            </div>
+
+            <div className="md3-card-elevated flex items-center justify-between gap-2 px-4 py-3 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowStudio(true)}
+                className="font-semibold"
+                style={{ color: 'var(--md-sys-color-primary)' }}
+              >
+                {isId ? 'Buka CoreFlow Studio' : 'Open CoreFlow Studio'}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateProMode(true)}
+                className="font-medium"
+                style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+              >
+                {isId ? 'Kontrol Lengkap (Pro) →' : 'Full Controls (Pro) →'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'control' && proMode && (
           <div className="space-y-4">
             {/* CPU Clusters */}
             <div className="space-y-2">
@@ -1095,19 +1568,31 @@ export const App: React.FC = () => {
               </section>
             </div>
 
-            {/* GPU & Thermal Zones */}
+            {/* GPU, Graphics API & Thermal Zones */}
             <div className="space-y-2">
-              <div className="cf-section-title">{isId ? 'GPU & Zona Termal' : 'GPU & Thermal Zones'}</div>
+              <div className="cf-section-title">{isId ? 'GPU, API Grafis & Zona Termal' : 'GPU, Graphics API & Thermal Zones'}</div>
               <section className="md3-card-elevated space-y-3 p-4">
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   <div className="cf-metric-tile">
                     <div className="cf-metric-label">GPU</div>
-                    <div className="cf-metric-value">{status.hardware.gpuModel || 'Devfreq'}</div>
+                    <div className="cf-metric-value">{status.graphics.gpuModel || status.hardware.gpuModel || 'Devfreq'}</div>
                   </div>
                   <div className="cf-metric-tile">
                     <div className="cf-metric-label">GPU Busy</div>
                     <div className="cf-metric-value">
                       {status.gpuBusyPct !== null ? `${Math.round(status.gpuBusyPct)}%` : '--'}
+                    </div>
+                  </div>
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">Vulkan / ANGLE</div>
+                    <div className="cf-metric-value">
+                      {status.graphics.vulkanAvailable ? 'VK' : 'GL'} · {status.graphics.angleAvailable ? 'ANGLE' : 'Std'}
+                    </div>
+                  </div>
+                  <div className="cf-metric-tile">
+                    <div className="cf-metric-label">HWUI / Active</div>
+                    <div className="cf-metric-value">
+                      {status.graphics.hwuiRenderer} · {status.graphics.foregroundApi}
                     </div>
                   </div>
                 </div>
@@ -1673,12 +2158,72 @@ export const App: React.FC = () => {
         {/* ========================= TAB 5: SYSTEM ========================= */}
         {activeTab === 'system' && (
           <div className="space-y-4">
-            {/* Appearance & Accent Palette */}
+            {/* Experience Mode & HyperOS 4 Glass Style */}
             <div className="space-y-2">
-              <div className="cf-section-title">{isId ? 'Tampilan & Bahasa' : 'Appearance & Language'}</div>
+              <div className="cf-section-title">
+                {isId ? 'Mode Tampilan & Gaya Kaca' : 'Experience Mode & Glass Style'}
+              </div>
               <section className="md3-card-elevated space-y-3 p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold">{isId ? 'Palet Aksen Material You' : 'Material You Accent'}</span>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">{isId ? 'Mode Pengalaman' : 'Experience Mode'}</span>
+                    <span className="text-[11px] font-medium" style={{ color: 'var(--md-sys-color-primary)' }}>
+                      {proMode ? (isId ? 'Mode Pro (5 Tab)' : 'Pro Mode (5 Tabs)') : (isId ? 'Mode Lite (4 Tab)' : 'Lite Mode (4 Tabs)')}
+                    </span>
+                  </div>
+                  <div className="cf-seg-bar grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => updateProMode(false)}
+                      className={`cf-seg-btn ${!proMode ? 'is-active' : ''}`}
+                    >
+                      {isId ? 'Mode Lite' : 'Lite Mode'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateProMode(true)}
+                      className={`cf-seg-btn ${proMode ? 'is-active' : ''}`}
+                    >
+                      {isId ? 'Mode Pro' : 'Pro Mode'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">Liquid Glass</span>
+                    <span className="text-[11px] font-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                      {glassStyle === 'tinted' ? 'Tinted' : 'Clear'}
+                    </span>
+                  </div>
+                  <div className="cf-seg-bar grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => updateGlassStyle('clear')}
+                      className={`cf-seg-btn ${glassStyle === 'clear' ? 'is-active' : ''}`}
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateGlassStyle('tinted')}
+                      className={`cf-seg-btn ${glassStyle === 'tinted' ? 'is-active' : ''}`}
+                    >
+                      Tinted
+                    </button>
+                  </div>
+                  <p
+                    className="text-[11px] leading-snug"
+                    style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  >
+                    {isId
+                      ? 'Clear lebih transparan menampakkan konten di bawahnya. Tinted menambah opasitas dan kontras.'
+                      : 'Clear is more transparent, revealing the content beneath. Tinted increases opacity and adds more contrast.'}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-xs font-semibold">{isId ? 'Palet Aksen' : 'Accent Palette'}</span>
                   <div className="flex items-center gap-2">
                     {ACCENT_SEEDS.map((opt) => (
                       <button
@@ -1698,6 +2243,7 @@ export const App: React.FC = () => {
                     ))}
                   </div>
                 </div>
+
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={toggleTheme} className="md3-btn-tonal w-full">
                     {isDark ? (isId ? 'Mode Terang' : 'Light Mode') : isId ? 'Mode Gelap' : 'Dark Mode'}
@@ -1706,110 +2252,135 @@ export const App: React.FC = () => {
                     {isId ? 'Switch to English' : 'Ganti ke Indonesia'}
                   </button>
                 </div>
-              </section>
-            </div>
 
-            {/* Hardware Atlas */}
-            <div className="space-y-2">
-              <div className="cf-section-title">{isId ? 'Atlas Perangkat Keras' : 'Hardware Atlas'}</div>
-              <section className="md3-card-elevated space-y-3 p-4">
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <div className="cf-metric-tile">
-                    <div className="cf-metric-label">SoC</div>
-                    <div className="cf-metric-value">{status.hardware.socModel}</div>
-                  </div>
-                  <div className="cf-metric-tile">
-                    <div className="cf-metric-label">Storage</div>
-                    <div className="cf-metric-value">{status.hardware.storageType}</div>
-                  </div>
-                  <div className="cf-metric-tile">
-                    <div className="cf-metric-label">Display</div>
-                    <div className="cf-metric-value">{status.hardware.refreshHz} Hz</div>
-                  </div>
-                  <div className="cf-metric-tile">
-                    <div className="cf-metric-label">RAM / ZRAM</div>
-                    <div className="cf-metric-value">
-                      {formatBytes(status.hardware.ramBytes)} / {formatBytes(status.hardware.zramBytes)}
-                    </div>
-                  </div>
-                  <div className="cf-metric-tile">
-                    <div className="cf-metric-label">CPU Clusters</div>
-                    <div className="cf-metric-value">{status.hardware.cpuClusters}</div>
-                  </div>
-                  <div className="cf-metric-tile">
-                    <div className="cf-metric-label">MGLRU / UClamp</div>
-                    <div className="cf-metric-value">
-                      {status.hardware.mglruAvailable ? 'ON' : 'OFF'} ·{' '}
-                      {status.actuators.perThreadUclampSupported ? 'TID' : 'OFF'}
-                    </div>
-                  </div>
-                </div>
-
-                {status.actuators.semanticKnobsDiscovered > 0 && (
-                  <div className="rounded-xl p-3 text-xs space-y-2" style={{ background: 'var(--md-sys-color-surface-container)' }}>
-                    <div className="flex items-center justify-between font-bold">
-                      <span>
-                        Co-Pilot Knobs ({status.actuators.semanticKnobsActive}/{status.actuators.semanticKnobsDiscovered})
-                      </span>
-                      <span className="font-mono text-[10.5px] opacity-80">
-                        OEM Yield: {status.actuators.oemYieldedNodes}
-                      </span>
-                    </div>
-                    {status.actuators.semanticKnobLeaves.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {status.actuators.semanticKnobLeaves.slice(0, 12).map((leaf) => (
-                          <span
-                            key={leaf}
-                            className="rounded-md px-2 py-0.5 font-mono text-[10px]"
-                            style={{ background: 'var(--md-sys-color-secondary-container)' }}
-                          >
-                            {leaf}
-                          </span>
-                        ))}
+                <button
+                  type="button"
+                  onClick={() => setShowStudio(true)}
+                  className="flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left"
+                  style={{
+                    background: 'var(--md-sys-color-surface-container)',
+                    border: '1px solid var(--md-sys-color-outline-variant)',
+                  }}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <BookOpen className="h-4 w-4 shrink-0" style={{ color: 'var(--md-sys-color-primary)' }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold">CoreFlow Studio</div>
+                      <div className="truncate text-[10.5px]" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {isId ? 'Panduan interaktif bahasa manusiawi + status live HP' : 'Plain-language interactive guide + live device snapshot'}
                       </div>
-                    )}
-                  </div>
-                )}
-
-                {status.actuators.oemYieldedPaths.length > 0 && (
-                  <div
-                    className="rounded-xl p-3 text-xs space-y-1"
-                    style={{ background: 'var(--md-sys-color-surface-container)' }}
-                  >
-                    <div className="font-bold">
-                      {isId
-                        ? `Kolaborasi OEM (${status.actuators.oemYieldedPaths.length} node diserahkan)`
-                        : `OEM Collaboration (${status.actuators.oemYieldedPaths.length} nodes yielded)`}
                     </div>
-                    <ul className="list-disc pl-4 font-mono text-[10.5px] opacity-85">
-                      {status.actuators.oemYieldedPaths.map((p) => (
-                        <li key={p} className="truncate">{p}</li>
-                      ))}
-                    </ul>
                   </div>
-                )}
-
-                {status.actuators.contendedPaths.length > 0 && (
-                  <div
-                    className="rounded-xl p-3 text-xs space-y-1"
-                    style={{
-                      background: 'var(--md-sys-color-warning-container)',
-                      color: 'var(--md-sys-color-on-warning-container)',
-                    }}
-                  >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <ShieldAlert className="h-3.5 w-3.5" />
-                      <span>OEM Yield ({status.actuators.contendedPaths.length} nodes)</span>
-                    </div>
-                    <ul className="list-disc pl-4 font-mono text-[10.5px]">
-                      {status.actuators.contendedPaths.map((p) => (
-                        <li key={p} className="truncate">{p}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                  <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
+                </button>
               </section>
             </div>
+
+            {/* Hardware Atlas & Graphics Stack (Pro Mode) */}
+            {proMode && (
+              <div className="space-y-2">
+                <div className="cf-section-title">{isId ? 'Atlas Perangkat Keras' : 'Hardware Atlas'}</div>
+                <section className="md3-card-elevated space-y-3 p-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    <div className="cf-metric-tile">
+                      <div className="cf-metric-label">SoC</div>
+                      <div className="cf-metric-value">{status.hardware.socModel}</div>
+                    </div>
+                    <div className="cf-metric-tile">
+                      <div className="cf-metric-label">Storage</div>
+                      <div className="cf-metric-value">{status.hardware.storageType}</div>
+                    </div>
+                    <div className="cf-metric-tile">
+                      <div className="cf-metric-label">Display</div>
+                      <div className="cf-metric-value">{status.hardware.refreshHz} Hz</div>
+                    </div>
+                    <div className="cf-metric-tile">
+                      <div className="cf-metric-label">RAM / ZRAM</div>
+                      <div className="cf-metric-value">
+                        {formatBytes(status.hardware.ramBytes)} / {formatBytes(status.hardware.zramBytes)}
+                      </div>
+                    </div>
+                    <div className="cf-metric-tile">
+                      <div className="cf-metric-label">Vulkan / ANGLE</div>
+                      <div className="cf-metric-value">
+                        {status.graphics.vulkanAvailable ? 'Vulkan' : 'GLES'} · {status.graphics.angleAvailable ? 'ANGLE' : 'None'}
+                      </div>
+                    </div>
+                    <div className="cf-metric-tile">
+                      <div className="cf-metric-label">MGLRU / UClamp</div>
+                      <div className="cf-metric-value">
+                        {status.hardware.mglruAvailable ? 'ON' : 'OFF'} ·{' '}
+                        {status.actuators.perThreadUclampSupported ? 'TID' : 'OFF'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {status.actuators.semanticKnobsDiscovered > 0 && (
+                    <div className="rounded-xl p-3 text-xs space-y-2" style={{ background: 'var(--md-sys-color-surface-container)' }}>
+                      <div className="flex items-center justify-between font-bold">
+                        <span>
+                          Co-Pilot Knobs ({status.actuators.semanticKnobsActive}/{status.actuators.semanticKnobsDiscovered})
+                        </span>
+                        <span className="font-mono text-[10.5px] opacity-80">
+                          OEM Yield: {status.actuators.oemYieldedNodes}
+                        </span>
+                      </div>
+                      {status.actuators.semanticKnobLeaves.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {status.actuators.semanticKnobLeaves.slice(0, 12).map((leaf) => (
+                            <span
+                              key={leaf}
+                              className="rounded-md px-2 py-0.5 font-mono text-[10px]"
+                              style={{ background: 'var(--md-sys-color-secondary-container)' }}
+                            >
+                              {leaf}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {status.actuators.oemYieldedPaths.length > 0 && (
+                    <div
+                      className="rounded-xl p-3 text-xs space-y-1"
+                      style={{ background: 'var(--md-sys-color-surface-container)' }}
+                    >
+                      <div className="font-bold">
+                        {isId
+                          ? `Kolaborasi OEM (${status.actuators.oemYieldedPaths.length} node diserahkan)`
+                          : `OEM Collaboration (${status.actuators.oemYieldedPaths.length} nodes yielded)`}
+                      </div>
+                      <ul className="list-disc pl-4 font-mono text-[10.5px] opacity-85">
+                        {status.actuators.oemYieldedPaths.map((p) => (
+                          <li key={p} className="truncate">{p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {status.actuators.contendedPaths.length > 0 && (
+                    <div
+                      className="rounded-xl p-3 text-xs space-y-1"
+                      style={{
+                        background: 'var(--md-sys-color-warning-container)',
+                        color: 'var(--md-sys-color-on-warning-container)',
+                      }}
+                    >
+                      <div className="flex items-center gap-1.5 font-bold">
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        <span>OEM Yield ({status.actuators.contendedPaths.length} nodes)</span>
+                      </div>
+                      <ul className="list-disc pl-4 font-mono text-[10.5px]">
+                        {status.actuators.contendedPaths.map((p) => (
+                          <li key={p} className="truncate">{p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
 
             {/* CFJ4 Recovery & Diagnostics */}
             <BaselineGuardianCard
@@ -1871,107 +2442,483 @@ export const App: React.FC = () => {
               )}
             </section>
 
-            {/* Creator Identity & AI Sponsors */}
+            {/* About CoreFlow (Synced 100% with Companion App AboutScreen.kt) */}
             <div className="space-y-2">
-              <div className="cf-section-title">{isId ? 'Pembuat & Partner AI' : 'Creator & AI Partners'}</div>
-              <section className="md3-card-elevated space-y-3 p-4">
+              <div className="cf-section-title">{isId ? 'Tentang CoreFlow' : 'About CoreFlow'}</div>
+              <section className="md3-card-elevated space-y-3.5 p-4">
                 <a
                   href="https://github.com/mystivara-creator"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-between gap-3 rounded-xl p-3"
+                  className="flex items-center justify-between gap-3 rounded-2xl p-3"
                   style={{
                     background: 'var(--md-sys-color-surface-container)',
                     border: '1px solid var(--md-sys-color-outline-variant)',
                   }}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-bold text-sm"
-                      style={{
-                        background: 'var(--md-sys-color-primary-container)',
-                        color: 'var(--md-sys-color-on-primary-container)',
-                      }}
-                    >
-                      MC
-                    </div>
+                    {!avatarFailed ? (
+                      <img
+                        src={GITHUB_AVATAR_URL}
+                        alt="Mystivara Creator"
+                        onError={() => setAvatarFailed(true)}
+                        className="h-11 w-11 shrink-0 rounded-full object-cover"
+                        style={{ border: '1.5px solid var(--md-sys-color-outline-variant)' }}
+                      />
+                    ) : (
+                      <div
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full font-bold text-sm"
+                        style={{
+                          background: 'var(--md-sys-color-primary-container)',
+                          color: 'var(--md-sys-color-on-primary-container)',
+                        }}
+                      >
+                        MC
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <div className="text-sm font-bold truncate">Mystivara Creator</div>
                       <div
                         className="text-[11px] truncate"
                         style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
                       >
-                        @mystivara-creator · CoreFlow Engine
+                        @mystivara-creator · CoreFlow Engine v{status.version}
                       </div>
                     </div>
                   </div>
-                  <ExternalLink className="h-4 w-4 shrink-0 opacity-70" />
+                  <ExternalLink className="h-4 w-4 shrink-0 opacity-65" />
                 </a>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {AI_SPONSORS.map((sp) => (
+                {/* Official Channels: SociaBuzz, Website, Telegram, GitHub */}
+                <div
+                  className="divide-y rounded-2xl overflow-hidden"
+                  style={{
+                    background: 'var(--md-sys-color-surface-container)',
+                    border: '1px solid var(--md-sys-color-outline-variant)',
+                    borderColor: 'var(--md-sys-color-outline-variant)',
+                  }}
+                >
+                  {CREATOR_CHANNELS.map((ch) => (
                     <a
-                      key={sp.name}
-                      href={sp.url}
+                      key={ch.id}
+                      href={ch.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex flex-col justify-between rounded-xl p-3"
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                      style={{ borderColor: 'var(--md-sys-color-outline-variant)' }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold"
+                          style={{ background: `${ch.color}22`, color: ch.color }}
+                        >
+                          {ch.tag}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold truncate">{isId ? ch.titleId : ch.titleEn}</div>
+                          <div
+                            className="text-[10.5px] truncate"
+                            style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                          >
+                            {ch.summary}
+                          </div>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 opacity-50" />
+                    </a>
+                  ))}
+                </div>
+
+                {/* Social Media Strip */}
+                <div className="grid grid-cols-5 gap-1.5">
+                  {CREATOR_SOCIALS.map((soc) => (
+                    <a
+                      key={soc.label}
+                      href={soc.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={soc.label}
+                      className="flex flex-col items-center justify-center gap-1 rounded-xl py-2"
                       style={{
                         background: 'var(--md-sys-color-surface-container)',
                         border: '1px solid var(--md-sys-color-outline-variant)',
                       }}
                     >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold"
-                          style={{ background: `${sp.color}28`, color: sp.color }}
-                        >
-                          {sp.badge}
-                        </span>
-                        <span className="text-xs font-bold truncate">{sp.name}</span>
-                      </div>
                       <span
-                        className="mt-1 text-[10.5px] leading-tight truncate"
-                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold"
+                        style={{ background: `${soc.color}22`, color: soc.color }}
                       >
-                        {sp.role}
+                        {soc.short}
+                      </span>
+                      <span className="text-[9.5px] font-medium truncate max-w-full px-1">
+                        {soc.label}
                       </span>
                     </a>
                   ))}
                 </div>
 
-                <p
-                  className="rounded-xl p-3 text-[11px] leading-relaxed"
+                {/* Separated License Page Trigger Card */}
+                <button
+                  type="button"
+                  onClick={() => setShowLicense(true)}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left"
                   style={{
                     background: 'var(--md-sys-color-surface-container)',
-                    color: 'var(--md-sys-color-on-surface-variant)',
+                    border: '1px solid var(--md-sys-color-outline-variant)',
                   }}
                 >
-                  <strong style={{ color: 'var(--md-sys-color-on-surface)' }}>
-                    CoreFlow Community Source-Available License v1.0
-                  </strong>{' '}
-                  —{' '}
-                  {isId
-                    ? 'Gratis untuk penggunaan pribadi, belajar, dan audit keamanan. Dibuat oleh Mystivara Creator berkolaborasi secara transparan bersama AI (Claude, ChatGPT, Gemini). Dilarang rebrand atau memperjualbelikan tanpa izin.'
-                    : 'Free for personal use, learning, and security auditing. Authored by Mystivara Creator with transparent AI collaboration (Claude, ChatGPT, Gemini). No rebranding or commercial resale without permission.'}
-                </p>
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <FileText className="h-4 w-4 shrink-0" style={{ color: 'var(--md-sys-color-primary)' }} />
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold">
+                        {isId ? 'Lisensi & Kebijakan Sumber' : 'License & Source Policy'}
+                      </div>
+                      <div
+                        className="text-[10.5px] truncate"
+                        style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                      >
+                        CoreFlow Community Source-Available License v1.0
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 opacity-60" />
+                </button>
+
+                {/* Bottom Logo-Only AI Sponsors + Autonomous Co-Pilot Footer */}
+                <div className="pt-2 space-y-2.5 text-center">
+                  <div className="flex items-center justify-center gap-3">
+                    {AI_SPONSORS.map((sp) => (
+                      <a
+                        key={sp.name}
+                        href={sp.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={sp.name}
+                        aria-label={sp.name}
+                        className="flex h-9 w-9 items-center justify-center rounded-full text-[11px] font-extrabold"
+                        style={{
+                          background: `${sp.color}1e`,
+                          color: sp.color,
+                          border: `1px solid ${sp.color}38`,
+                        }}
+                      >
+                        {sp.badge}
+                      </a>
+                    ))}
+                  </div>
+                  <div
+                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wide"
+                    style={{ color: 'var(--md-sys-color-on-surface-variant)' }}
+                  >
+                    <Cpu className="h-3.5 w-3.5 opacity-80" />
+                    <span>Autonomous Co-Pilot</span>
+                  </div>
+                </div>
               </section>
             </div>
 
-            <LiveReactionStream logs={logs} nativeMode={isNativeBridge} />
+            {proMode && <LiveReactionStream logs={logs} nativeMode={isNativeBridge} />}
           </div>
         )}
       </main>
 
-      <footer
-        className="mt-4 py-3 text-center text-[11px]"
-        style={{
-          borderTop: '1px solid var(--md-sys-color-outline-variant)',
-          color: 'var(--md-sys-color-on-surface-variant)',
-        }}
-      >
-        CoreFlow Engine v{status.version} NextGen · Mystivara Creator · CFJ4 OEM Safe
-      </footer>
+      {/* HyperOS 4 Bottom Progressive Blur Curtain & Real-Glass Floating Capsule Dock */}
+      <div className="cf-bottom-blur-curtain" aria-hidden="true" />
+      <nav className="cf-floating-dock-wrap" aria-label="Primary navigation">
+        <div
+          className={`cf-floating-dock ${navTabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'}`}
+          data-glass={glassStyle}
+        >
+          {navTabs.map(({ id, label, Icon }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={`cf-dock-tab ${active ? 'is-active' : ''}`}
+                aria-current={active ? 'page' : undefined}
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="leading-none truncate max-w-full px-1">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* CoreFlow Studio Modal (Plain-Language Guide + Live Device Telemetry) */}
+      {showStudio && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-5"
+          style={{ background: 'rgba(10, 14, 22, 0.56)', backdropFilter: 'blur(10px)' }}
+          onClick={() => setShowStudio(false)}
+        >
+          <div
+            className="md3-card-elevated w-full max-w-xl max-h-[86vh] overflow-y-auto p-4 sm:p-5 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--md-sys-color-primary)' }}>
+                  CoreFlow Studio
+                </div>
+                <h2 className="text-base font-bold">
+                  {isId ? 'Panduan 1 Menit · Bahasa Manusiawi' : '1-Minute Guide · Plain Language'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowStudio(false)}
+                className="md3-icon-btn"
+                aria-label="Close CoreFlow Studio"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              <div className="cf-metric-tile">
+                <div className="cf-metric-label">{isId ? 'Suhu' : 'Temp'}</div>
+                <div className="cf-metric-value">{socTempVal}</div>
+              </div>
+              <div className="cf-metric-tile">
+                <div className="cf-metric-label">{isId ? 'Layar' : 'Display'}</div>
+                <div className="cf-metric-value">{status.hardware.refreshHz} Hz</div>
+              </div>
+              <div className="cf-metric-tile">
+                <div className="cf-metric-label">{isId ? 'Ritme' : 'Cadence'}</div>
+                <div className="cf-metric-value">{cadenceLabel}</div>
+              </div>
+              <div className="cf-metric-tile">
+                <div className="cf-metric-label">App DNA</div>
+                <div className="cf-metric-value">{status.hyperFluid.appDnaLearned}</div>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {[
+                {
+                  id: 'auto',
+                  badge: '01',
+                  title: isId ? 'Otak Otonom (Zero-Profile)' : 'Autonomous Brain (Zero-Profile)',
+                  summary: isId ? 'Adaptasi otomatis tanpa gonta-ganti mode manual.' : 'Adapts smoothly with zero manual profile switching.',
+                  analogy: isId
+                    ? 'Seperti transmisi otomatis mobil modern: saat diam ia melambat ke 0.33 Hz demi hemat daya, dan bangun <5 ms begitu jarimu menyentuh layar.'
+                    : 'Like a modern automatic transmission: slows to 0.33 Hz when calm & cool, and wakes in <5 ms the instant you touch the screen.',
+                  live: isId
+                    ? `Mode ${status.mode} · Ritme ${cadenceLabel} · Sensor ${status.daemonIntelligence.sensorHealth}`
+                    : `Mode ${status.mode} · Cadence ${cadenceLabel} · Sensors ${status.daemonIntelligence.sensorHealth}`,
+                },
+                {
+                  id: 'thermal',
+                  badge: '02',
+                  title: isId ? 'Penjaga Suhu & Baterai' : 'Thermal & Battery Guardian',
+                  summary: isId ? 'Mencegah panas berlebih sebelum frame drop terjadi.' : 'Prevents overheating before throttling hits.',
+                  analogy: isId
+                    ? 'Seperti AC pintar yang mempelajari karakter panas HP-mu (RC Thermal & Silicon EDP) agar tetap nyaman digenggam.'
+                    : 'Like a smart thermostat learning your chassis heat & silicon power curve (RC Thermal & EDP) for steady comfort.',
+                  live: isId ? `SoC ${socTempVal} · Daya ${powerVal}` : `SoC ${socTempVal} · Power ${powerVal}`,
+                },
+                {
+                  id: 'smooth',
+                  badge: '03',
+                  title: isId ? 'Kelancaran Layar & Game' : 'Display & Game Fluidity',
+                  summary: isId ? 'Scroll mulus & anti boost palsu di layar LTPO.' : 'Silky scrolling & zero false boosts on LTPO panels.',
+                  analogy: isId
+                    ? 'Memberi jalur prioritas UClamp hanya saat kamu aktif scroll/gaming, dan menyaring penurunan Hz LTPO agar tidak salah dianggap lag.'
+                    : 'Prioritizes rendering threads during active scrolling/gaming while filtering out LTPO idle refresh drops.',
+                  live: isId
+                    ? `Panel ${status.hardware.refreshHz} Hz · ${status.daemonIntelligence.suppressedFalseJanks} jank palsu disaring`
+                    : `${status.hardware.refreshHz} Hz display · ${status.daemonIntelligence.suppressedFalseJanks} false janks filtered`,
+                },
+                {
+                  id: 'dna',
+                  badge: '04',
+                  title: isId ? 'App DNA & Preloader Cerdas' : 'App DNA & Smart Preloader',
+                  summary: isId ? 'Belajar kebiasaan aplikasi favorit secara bersih.' : 'Learns real daily app habits cleanly.',
+                  analogy: isId
+                    ? 'Hanya aplikasi yang dipakai >= 15 detik yang masuk App DNA — keyboard & popup singkat otomatis disaring.'
+                    : 'Only apps used >= 15s enter App DNA — keyboards and transient popups are filtered out.',
+                  live: isId
+                    ? `${status.hyperFluid.appDnaLearned} App DNA · Sesi ${status.daemonIntelligence.preloaderBucket} · ${status.daemonIntelligence.preloaderDwellFiltered} disaring`
+                    : `${status.hyperFluid.appDnaLearned} App DNA · Bucket ${status.daemonIntelligence.preloaderBucket} · ${status.daemonIntelligence.preloaderDwellFiltered} filtered`,
+                },
+                {
+                  id: 'graphics',
+                  badge: '05',
+                  title: isId ? 'API Grafis (Vulkan & ANGLE)' : 'Graphics API (Vulkan & ANGLE)',
+                  summary: isId ? 'Jalur grafis modern Vulkan tanpa risiko bootloop.' : 'Modern Vulkan graphics stack with safe rollback.',
+                  analogy: isId
+                    ? 'ANGLE menerjemahkan game OpenGL lama ke Vulkan agar CPU lebih ringan. Biarkan Global ANGLE OFF dan aktifkan selektif per-game di Companion App.'
+                    : 'ANGLE translates legacy OpenGL games onto Vulkan for lower CPU overhead. Keep Global ANGLE OFF and apply selectively per game.',
+                  live: `${status.graphics.gpuModel || status.hardware.gpuModel} · ${status.graphics.vulkanAvailable ? 'Vulkan' : 'GLES'} · ${status.graphics.angleAvailable ? 'ANGLE Ready' : 'No ANGLE'}`,
+                },
+                {
+                  id: 'safety',
+                  badge: '06',
+                  title: isId ? 'Keamanan OEM & Rollback CFJ4' : 'OEM Safety & CFJ4 Rollback',
+                  summary: isId ? 'Selalu bisa kembali ke bawaan pabrik 1 ketuk.' : 'Always 1-tap reversible back to factory stock.',
+                  analogy: isId
+                    ? 'Setiap nilai asli dicatat di jurnal CFJ4 sebelum diubah. Jika sistem OEM mengambil alih node, CoreFlow langsung mengalah dengan sopan.'
+                    : 'Every factory value is journaled in CFJ4 first. If your ROM claims a node, CoreFlow yields gracefully.',
+                  live: isId
+                    ? `${status.baselineNodesSnapshotted} node baseline dijaga · ${status.actuators.oemYieldedNodes} yield OEM`
+                    : `${status.baselineNodesSnapshotted} baseline nodes guarded · ${status.actuators.oemYieldedNodes} OEM-yielded`,
+                },
+              ].map((topic) => {
+                const open = studioExpandedId === topic.id;
+                return (
+                  <div
+                    key={topic.id}
+                    className="rounded-2xl overflow-hidden"
+                    style={{
+                      background: 'var(--md-sys-color-surface-container)',
+                      border: '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setStudioExpandedId(open ? null : topic.id)}
+                      className="flex w-full items-center justify-between gap-2.5 p-3 text-left"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-bold"
+                          style={{
+                            background: 'var(--md-sys-color-primary-container)',
+                            color: 'var(--md-sys-color-on-primary-container)',
+                          }}
+                        >
+                          {topic.badge}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">{topic.title}</div>
+                          <div className="text-[10.5px] truncate" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                            {topic.summary}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-sm font-bold opacity-70">{open ? '−' : '+'}</span>
+                    </button>
+                    {open && (
+                      <div
+                        className="px-3 pb-3 pt-2 space-y-2 text-xs"
+                        style={{ borderTop: '1px solid var(--md-sys-color-outline-variant)' }}
+                      >
+                        <p className="leading-relaxed" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                          {topic.analogy}
+                        </p>
+                        <div
+                          className="rounded-xl px-2.5 py-1.5 font-mono text-[10.5px] font-semibold"
+                          style={{
+                            background: 'var(--md-sys-color-surface-container-high)',
+                            color: 'var(--md-sys-color-primary)',
+                          }}
+                        >
+                          {topic.live}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => updateProMode(false)}
+                className={`${!proMode ? 'md3-btn-filled' : 'md3-btn-tonal'} w-full`}
+              >
+                {isId ? 'Mode Lite' : 'Lite Mode'}
+              </button>
+              <button
+                type="button"
+                onClick={() => updateProMode(true)}
+                className={`${proMode ? 'md3-btn-filled' : 'md3-btn-tonal'} w-full`}
+              >
+                {isId ? 'Mode Pro' : 'Pro Mode'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Separated License Modal (Matches Companion App Page 2 License Screen) */}
+      {showLicense && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-5"
+          style={{ background: 'rgba(10, 14, 22, 0.56)', backdropFilter: 'blur(10px)' }}
+          onClick={() => setShowLicense(false)}
+        >
+          <div
+            className="md3-card-elevated w-full max-w-lg max-h-[82vh] overflow-y-auto p-4 sm:p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--md-sys-color-primary)' }}>
+                  {isId ? 'Lisensi Resmi' : 'Official License'}
+                </div>
+                <h2 className="text-sm font-bold">CoreFlow Community Source-Available License v1.0</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLicense(false)}
+                className="md3-icon-btn"
+                aria-label="Close License"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div
+              className="space-y-2.5 rounded-2xl p-3.5 text-xs leading-relaxed"
+              style={{
+                background: 'var(--md-sys-color-surface-container)',
+                color: 'var(--md-sys-color-on-surface-variant)',
+              }}
+            >
+              <p>
+                {isId
+                  ? 'Hak Cipta © Mystivara Creator. CoreFlow Engine dirilis secara transparan untuk penggunaan pribadi, riset kernel, dan audit keamanan.'
+                  : 'Copyright © Mystivara Creator. CoreFlow Engine is released transparently for personal use, kernel research, and security auditing.'}
+              </p>
+              <p>
+                {isId
+                  ? '✓ Diizinkan: Memasang secara gratis di perangkat pribadi, mempelajari kode sumber, melaporkan bug, dan mengirim kontribusi resmi melalui GitHub.'
+                  : '✓ Permitted: Free installation on personal devices, studying source code, reporting bugs, and submitting official contributions via GitHub.'}
+              </p>
+              <p>
+                {isId
+                  ? '✕ Dilarang: Mengubah nama/rebrand, menjual ulang dalam paket berbayar, atau menghapus atribusi pembuat asli tanpa izin tertulis.'
+                  : '✕ Prohibited: Rebranding, commercial resale in paid bundles, or stripping original author attribution without written consent.'}
+              </p>
+              <p>
+                {isId
+                  ? 'Dikembangkan oleh Mystivara Creator berkolaborasi secara terbuka bersama Autonomous Co-Pilot (Claude, ChatGPT, Gemini).'
+                  : 'Authored by Mystivara Creator in open collaboration with Autonomous Co-Pilot (Claude, ChatGPT, Gemini).'}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <a
+                href="https://github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE"
+                target="_blank"
+                rel="noreferrer"
+                className="md3-btn-tonal"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                <span>GitHub LICENSE</span>
+              </a>
+              <button type="button" onClick={() => setShowLicense(false)} className="md3-btn-filled">
+                {isId ? 'Tutup' : 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -2004,11 +2951,12 @@ const FeatureRow: React.FC<{
       type="button"
       role="switch"
       aria-checked={enabled}
+      aria-label={title}
       disabled={disabled}
       onClick={onToggle}
-      className={`${enabled ? 'md3-btn-filled' : 'md3-btn-tonal'} shrink-0 min-w-[3.2rem]`}
+      className="cf-ios-switch"
     >
-      {enabled ? 'ON' : 'OFF'}
+      <span className="cf-ios-switch-thumb" />
     </button>
   </div>
 );

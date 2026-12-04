@@ -196,7 +196,7 @@ int main() {
             {"excluded_apps", "com.android.camera"},
         }));
     const auto v5_cfg = coreflow::DaemonConfig::load_from_file(path.string());
-    // v6.1.5 Zero-Profile Autonomous: legacy profile keys parse safely and normalize to autonomous.
+    // v6.2.0 Zero-Profile Autonomous: legacy profile keys parse safely and normalize to autonomous.
     assert(v5_cfg.profile == "autonomous");
     assert(v5_cfg.enable_frame_smoothness);
     assert(!v5_cfg.enable_storage_burst);

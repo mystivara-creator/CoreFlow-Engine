@@ -27,8 +27,20 @@ object CoreFlowManager {
             "[ -f \"\$SVC\" ] || SVC=\"/data/adb/modules/cfae_framework/service.sh\"; " +
             "[ -f \"\$SVC\" ] || SVC=\"/data/adb/modules/coreflow_engine/service.sh\""
 
+    private const val FAST_STATUS_READ =
+        "PID=\$(cat /data/adb/coreflow/coreflowd.pid 2>/dev/null); " +
+            "[ -n \"\$PID\" ] && grep -qs coreflowd \"/proc/\$PID/comm\" 2>/dev/null && " +
+            "[ -s /dev/.coreflow/status.json ] && cat /dev/.coreflow/status.json 2>/dev/null || " +
+            "($RESOLVE_DAEMON; \"\$BIN\" --status)"
+
     private const val CONFIG_PATH = "/data/adb/coreflow/coreflow.conf"
     private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
+    @Volatile
+    private var lastRawStatusJson: String? = null
+
+    @Volatile
+    private var lastParsedStatus: DaemonStatus? = null
 
     private val ALLOWED_FEATURE_KEYS = setOf(
         "enable_frame_smoothness",
@@ -349,6 +361,14 @@ object CoreFlowManager {
         val launches: Int = 0,
     )
 
+    data class DaemonIntelligence(
+        val awakeCadenceHz: Float = 1.0f,
+        val suppressedFalseJanks: Long = 0L,
+        val preloaderBucket: String = "day",
+        val preloaderDwellFiltered: Long = 0L,
+        val sensorHealth: String = "healthy",
+    )
+
     data class DaemonStatus(
         val version: String,
         val isRunning: Boolean,
@@ -421,6 +441,7 @@ object CoreFlowManager {
         val session: SessionMetrics = SessionMetrics(),
         val apps: AppRules = AppRules(),
         val appDnaEntries: Map<String, AppDnaSummary> = emptyMap(),
+        val daemonIntelligence: DaemonIntelligence = DaemonIntelligence(),
     ) {
         val activePillars: Int
             get() {
@@ -460,9 +481,13 @@ object CoreFlowManager {
 
     suspend fun getStatus(): Result<DaemonStatus> = withContext(Dispatchers.IO) {
         runCatching {
-            val output = execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --status")
+            val output = execRootCommand(FAST_STATUS_READ)
             val lastLine = output.trim().lines().lastOrNull { it.trim().startsWith("{") }
                 ?: throw IllegalStateException("Empty daemon output")
+            val cached = lastParsedStatus
+            if (cached != null && lastLine == lastRawStatusJson) {
+                return@runCatching cached
+            }
             val json = JSONObject(lastLine)
             val actuators = json.optJSONObject("actuators")
             val featuresJson = json.optJSONObject("features")
@@ -470,6 +495,7 @@ object CoreFlowManager {
             val battJson = json.optJSONObject("batteryPower")
             val hardwareJson = json.optJSONObject("hardware")
             val graphicsJson = json.optJSONObject("graphics")
+            val intelligenceJson = json.optJSONObject("daemonIntelligence")
             val memJson = json.optJSONObject("memory")
             val sessionJson = json.optJSONObject("session")
             val appsJson = json.optJSONObject("apps")
@@ -620,7 +646,7 @@ object CoreFlowManager {
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.1.5"),
+                version = json.optString("version", "6.2.0"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),
@@ -870,7 +896,17 @@ object CoreFlowManager {
                     excluded = appsJson?.optJSONArray("excluded").toStringList(),
                 ),
                 appDnaEntries = appDnaMap,
-            )
+                daemonIntelligence = DaemonIntelligence(
+                    awakeCadenceHz = intelligenceJson.optFiniteFloat("awakeCadenceHz", 1.0f).coerceIn(0.05f, 10f),
+                    suppressedFalseJanks = intelligenceJson?.optLong("suppressedFalseJanks", 0L) ?: 0L,
+                    preloaderBucket = intelligenceJson?.optString("preloaderBucket", "day").orEmpty().ifBlank { "day" },
+                    preloaderDwellFiltered = intelligenceJson?.optLong("preloaderDwellFiltered", 0L) ?: 0L,
+                    sensorHealth = intelligenceJson?.optString("sensorHealth", "healthy").orEmpty().ifBlank { "healthy" },
+                ),
+            ).also { parsed ->
+                lastRawStatusJson = lastLine
+                lastParsedStatus = parsed
+            }
         }
     }
 

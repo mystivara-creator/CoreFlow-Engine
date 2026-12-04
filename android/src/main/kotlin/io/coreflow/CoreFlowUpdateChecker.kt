@@ -132,14 +132,15 @@ object CoreFlowUpdateChecker {
                 val patch = match.groupValues[3].toIntOrNull() ?: 0
                 val suffix = match.groupValues[4]
                 val isSovereignRebuild = major == 6 && suffix.equals("R", ignoreCase = true)
-                val semverCode = if (isSovereignRebuild) {
-                    63000 + minor * 1000 + patch * 100
-                } else {
-                    major * 10000 + minor * 1000 + patch * 100
+                val isPostRebuild61 = major == 6 && minor == 1 && patch > 0 && suffix.isEmpty()
+                val semverCode = when {
+                    isSovereignRebuild -> 63000 + minor * 1000 + patch * 100
+                    isPostRebuild61 -> 64000 + patch * 100
+                    else -> major * 10000 + minor * 1000 + patch * 100
                 }
                 return if (explicitCode > 0 && explicitCode >= semverCode && explicitCode < semverCode + 100) {
                     explicitCode
-                } else if (explicitCode > semverCode && !isSovereignRebuild) {
+                } else if (explicitCode > semverCode && !isSovereignRebuild && !isPostRebuild61) {
                     explicitCode
                 } else {
                     semverCode
@@ -163,9 +164,16 @@ object CoreFlowUpdateChecker {
 
         val remoteCanonical = deriveCanonicalVersionCode(normRemote, remoteCode)
         // Companion App CI builds add `ciBuildNumber` (0..9999) to BuildConfig.VERSION_CODE,
-        // so derive the app's canonical base from versionName when parseable.
+        // so derive the app's canonical base from versionName when parseable rather than rounding
+        // CI-inflated codes (e.g., v6.1.5 with CI build >= 100 reaches 64600+).
         val localCanonical = if (isCompanionApp) {
-            deriveCanonicalVersionCode(normLocal, 0).takeIf { it > 0 } ?: localCode
+            val fromName = deriveCanonicalVersionCode(normLocal, 0)
+            if (localCode >= 64600 && normLocal.startsWith("6.2.")) {
+                val patch = normLocal.removePrefix("6.2.").substringBefore('-').toIntOrNull() ?: 0
+                64600 + patch * 100
+            } else {
+                fromName.takeIf { it > 0 } ?: localCode
+            }
         } else {
             deriveCanonicalVersionCode(normLocal, localCode)
         }

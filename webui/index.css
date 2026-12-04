@@ -304,62 +304,63 @@ html[data-theme="dark"][data-accent="amber"] {
    Material Design 3 Structural Surfaces & Elevation Containers
    ============================================================================ */
 
-/* M3 Elevated Card (Proportional Mobile-First Surface) */
+/* Concentric iOS 27 × MIUIX Elevated Card */
 .md3-card-elevated,
 .m3-card {
   background-color: var(--md-sys-color-surface-container-lowest);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 18px;
+  border-radius: 24px;
   box-shadow:
     0 1px 2px rgba(12, 18, 28, 0.04),
-    0 8px 22px -18px rgba(12, 18, 28, 0.16);
+    0 10px 26px -20px rgba(12, 18, 28, 0.16);
 }
 
 html[data-theme="dark"] .md3-card-elevated,
 html[data-theme="dark"] .m3-card {
-  background-color: var(--md-sys-color-surface-container-low);
+  background-color: #1c1c1e;
+  border-color: rgba(255, 255, 255, 0.085);
   box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.22),
-    0 10px 24px -18px rgba(0, 0, 0, 0.45);
+    0 1px 2px rgba(0, 0, 0, 0.24),
+    0 12px 28px -20px rgba(0, 0, 0, 0.50);
 }
 
-/* M3 Filled Tonal Card (Surface Container) */
+/* Filled Tonal Card (Concentric Inner Block) */
 .md3-card-filled,
 .m3-tonal-block {
   background-color: var(--md-sys-color-surface-container);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 13px;
+  border-radius: 16px;
 }
 
-/* M3 High-Emphasis Container */
+/* High-Emphasis Container */
 .md3-card-high {
   background-color: var(--md-sys-color-surface-container-high);
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 13px;
+  border-radius: 16px;
 }
 
-/* M3 Outlined Card */
+/* Outlined Card */
 .md3-card-outlined {
   background-color: transparent;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 13px;
+  border-radius: 16px;
 }
 
-/* CoreFlow Proportional Section Title & Segmented Controls */
+/* Apple iOS 27 Title-Case Section Title & Concentric Pill Segmented Controls */
 .cf-section-title {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
   color: var(--md-sys-color-on-surface-variant);
-  padding: 0 0.25rem;
+  padding: 0 0.5rem;
 }
 
 .cf-seg-bar {
   display: grid;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 13px;
+  gap: 3px;
+  padding: 3.5px;
+  border-radius: 9999px;
   background-color: var(--md-sys-color-surface-container);
   border: 1px solid var(--md-sys-color-outline-variant);
 }
@@ -369,10 +370,10 @@ html[data-theme="dark"] .m3-card {
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  min-height: 2.15rem;
-  padding: 0.3rem 0.4rem;
-  border-radius: 9px;
-  font-size: 0.72rem;
+  min-height: 2.1rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 9999px;
+  font-size: 0.74rem;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -383,9 +384,103 @@ html[data-theme="dark"] .m3-card {
 }
 
 .cf-seg-btn.is-active {
-  background-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
-  font-weight: 700;
+  background-color: #ffffff;
+  color: #11141b;
+  border-color: rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.10);
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .cf-seg-btn.is-active {
+  background-color: #3a3a3c;
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+/* Authentic Apple iOS 26/27 Liquid Glass Toggle Switch: crisp white pill at rest -> taller crystal glass on press */
+.cf-ios-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 3.4rem;
+  height: 1.78rem;
+  padding: 2.5px;
+  border-radius: 9999px;
+  border: none;
+  background-color: #e5e5ea;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  flex-shrink: 0;
+  overflow: visible;
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+html[data-theme="dark"] .cf-ios-switch {
+  background-color: #39393d;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+.cf-ios-switch[aria-checked="true"] {
+  background-color: #34c759;
+}
+
+html[data-theme="dark"] .cf-ios-switch[aria-checked="true"] {
+  background-color: #30d158;
+}
+
+.cf-ios-switch-thumb {
+  position: relative;
+  display: block;
+  width: 1.95rem;
+  height: 1.46rem;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 0.5px solid rgba(0, 0, 0, 0.04);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.08);
+  transform: translateX(0);
+  transition:
+    transform 240ms cubic-bezier(0.32, 1.18, 0.54, 1),
+    background 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.cf-ios-switch[aria-checked="true"] .cf-ios-switch-thumb {
+  transform: translateX(1.12rem);
+}
+
+/* Morphs into taller crystal-clear refracting Liquid Glass lens on active interaction */
+.cf-ios-switch:enabled:active .cf-ios-switch-thumb {
+  transform: translateX(-0.12rem) scale(1.22, 1.36);
+  background:
+    radial-gradient(82% 28% at 48% 12%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.16) 58%, transparent 100%),
+    radial-gradient(76% 24% at 54% 90%, rgba(255, 255, 255, 0.72) 0%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34) 0%,
+      rgba(255, 255, 255, 0.04) 48%,
+      rgba(255, 255, 255, 0.24) 100%
+    );
+  border: 1.25px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 5px 14px rgba(15, 23, 42, 0.22),
+    inset 0 1.2px 1.5px rgba(255, 255, 255, 0.98),
+    inset 0 -1.2px 1.5px rgba(255, 255, 255, 0.78),
+    inset 0 0 0 1.5px rgba(15, 23, 42, 0.08);
+}
+
+.cf-ios-switch[aria-checked="true"]:enabled:active .cf-ios-switch-thumb {
+  transform: translateX(1.24rem) scale(1.22, 1.36);
+  border-color: rgba(16, 212, 76, 0.94);
+  box-shadow:
+    0 5px 16px rgba(16, 185, 84, 0.34),
+    0 2px 6px rgba(0, 0, 0, 0.14),
+    inset 0 1.2px 1.6px rgba(255, 255, 255, 0.98),
+    inset 0 -1.2px 1.6px rgba(235, 255, 240, 0.84),
+    inset 0 0 4px rgba(16, 212, 76, 0.34);
 }
 
 .cf-metric-tile {
@@ -394,7 +489,7 @@ html[data-theme="dark"] .m3-card {
   justify-content: space-between;
   gap: 0.2rem;
   padding: 0.65rem 0.75rem;
-  border-radius: 12px;
+  border-radius: 15px;
   background-color: var(--md-sys-color-surface-container);
   border: 1px solid var(--md-sys-color-outline-variant);
   min-width: 0;
@@ -423,7 +518,7 @@ html[data-theme="dark"] .m3-card {
   text-overflow: ellipsis;
 }
 
-/* M3 Primary Hero Banner Surface */
+/* Primary Hero Banner Surface */
 .md3-hero-container {
   background: linear-gradient(
     135deg,
@@ -431,32 +526,231 @@ html[data-theme="dark"] .m3-card {
     var(--md-sys-color-surface-container) 100%
   );
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: 18px;
+  border-radius: 24px;
 }
 
 html[data-theme="dark"] .md3-hero-container {
   background: linear-gradient(
     135deg,
-    var(--md-sys-color-surface-container-low) 0%,
-    var(--md-sys-color-surface-container-high) 100%
+    #1c1c1e 0%,
+    #25272d 100%
   );
 }
 
 /* ============================================================================
-   Material Design 3 Navigation Architecture
+   Navigation Architecture & Scroll Edge Effect
    ============================================================================ */
 
 .md3-top-app-bar {
-  background-color: color-mix(in srgb, var(--md-sys-color-surface) 92%, transparent);
+  background-color: color-mix(in srgb, var(--md-sys-color-surface) 84%, transparent);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(26px) saturate(1.85);
+  -webkit-backdrop-filter: blur(26px) saturate(1.85);
 }
 
 .md3-bottom-nav {
   background-color: var(--md-sys-color-surface-container-low);
   border-top: 1px solid var(--md-sys-color-outline-variant);
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ============================================================================
+   Refined iOS 26/27 Floating Glass Dock (Sleek Frosted Pill + Raised Glass Tab)
+   ============================================================================ */
+
+.cf-bottom-blur-curtain {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(5.8rem + env(safe-area-inset-bottom));
+  pointer-events: none;
+  z-index: 30;
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--md-sys-color-background) 86%, transparent) 0%,
+    color-mix(in srgb, var(--md-sys-color-background) 44%, transparent) 54%,
+    transparent 100%
+  );
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  mask-image: linear-gradient(to top, #000 0%, #000 48%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 48%, transparent 100%);
+}
+
+.cf-floating-dock-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.cf-floating-dock {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 28rem;
+  display: grid;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.28rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.84);
+  box-shadow:
+    0 12px 28px -10px rgba(15, 23, 42, 0.18),
+    inset 0 0.8px 0 rgba(255, 255, 255, 0.88);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(244, 247, 252, 0.52) 100%
+  );
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+}
+
+.cf-floating-dock[data-glass="tinted"],
+.cf-floating-dock[data-glass="frosted"] {
+  border-color: rgba(255, 255, 255, 0.78);
+  background: linear-gradient(
+    180deg,
+    rgba(252, 253, 255, 0.82) 0%,
+    rgba(242, 245, 250, 0.76) 100%
+  );
+  backdrop-filter: blur(32px) saturate(1.35);
+  -webkit-backdrop-filter: blur(32px) saturate(1.35);
+}
+
+html[data-theme="dark"] .cf-floating-dock {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 14px 32px -10px rgba(0, 0, 0, 0.62),
+    inset 0 0.8px 0 rgba(255, 255, 255, 0.18);
+  background: linear-gradient(
+    180deg,
+    rgba(32, 36, 44, 0.64) 0%,
+    rgba(20, 23, 30, 0.72) 100%
+  );
+}
+
+html[data-theme="dark"] .cf-floating-dock[data-glass="tinted"],
+html[data-theme="dark"] .cf-floating-dock[data-glass="frosted"] {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(
+    180deg,
+    rgba(28, 31, 40, 0.82) 0%,
+    rgba(19, 22, 29, 0.86) 100%
+  );
+}
+
+.cf-dock-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 3.05rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #565e6b;
+  font-size: 0.64rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  transition:
+    transform 200ms cubic-bezier(0.32, 1.18, 0.54, 1),
+    background 180ms ease,
+    box-shadow 180ms ease,
+    color 150ms ease;
+}
+
+html[data-theme="dark"] .cf-dock-tab {
+  color: #8e97a6;
+}
+
+.cf-dock-tab.is-active {
+  background:
+    radial-gradient(84% 26% at 50% 8%, rgba(255, 255, 255, 0.94) 0%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.82) 0%,
+      rgba(244, 247, 252, 0.66) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 3px 10px -3px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -0.8px 0 rgba(255, 255, 255, 0.72);
+  color: #0a0c12;
+  font-weight: 600;
+}
+
+.cf-dock-tab:active {
+  transform: scale(1.06, 1.12);
+  background:
+    radial-gradient(86% 28% at 48% 10%, rgba(255, 255, 255, 0.96) 0%, transparent 100%),
+    radial-gradient(78% 24% at 52% 92%, rgba(255, 255, 255, 0.72) 0%, transparent 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.16) 52%, rgba(255, 255, 255, 0.42) 100%);
+  border-color: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 6px 16px -4px rgba(15, 23, 42, 0.22),
+    inset 0 1.2px 1.5px rgba(255, 255, 255, 1),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.80);
+}
+
+html[data-theme="dark"] .cf-dock-tab.is-active {
+  background:
+    radial-gradient(84% 26% at 50% 8%, rgba(255, 255, 255, 0.34) 0%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.18) 0%,
+      rgba(255, 255, 255, 0.11) 100%
+    );
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow:
+    0 4px 12px -4px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -0.8px 0 rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .cf-dock-tab:active {
+  transform: scale(1.06, 1.12);
+  background:
+    radial-gradient(86% 28% at 48% 10%, rgba(255, 255, 255, 0.46) 0%, transparent 100%),
+    radial-gradient(78% 24% at 52% 92%, rgba(255, 255, 255, 0.22) 0%, transparent 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 52%, rgba(255, 255, 255, 0.18) 100%);
+  border-color: rgba(255, 255, 255, 0.44);
+  box-shadow:
+    0 6px 18px -4px rgba(0, 0, 0, 0.62),
+    inset 0 1.2px 1.5px rgba(255, 255, 255, 0.52),
+    inset 0 -1px 1.5px rgba(255, 255, 255, 0.24);
+}
+
+.cf-soft-horizon {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(110% 80% at 18% 0%, rgba(34, 197, 94, 0.14) 0%, transparent 60%),
+    radial-gradient(90% 70% at 88% 0%, rgba(56, 189, 248, 0.14) 0%, transparent 58%),
+    var(--md-sys-color-surface-container-lowest);
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: 26px;
+  box-shadow:
+    0 1px 2px rgba(12, 18, 28, 0.04),
+    0 12px 28px -20px rgba(12, 18, 28, 0.20);
+}
+
+html[data-theme="dark"] .cf-soft-horizon {
+  background:
+    radial-gradient(110% 80% at 18% 0%, rgba(34, 197, 94, 0.18) 0%, transparent 60%),
+    radial-gradient(90% 70% at 88% 0%, rgba(56, 189, 248, 0.16) 0%, transparent 58%),
+    #1c1c1e;
+  border-color: rgba(255, 255, 255, 0.085);
 }
 
 /* ============================================================================
@@ -610,11 +904,6 @@ html[data-theme="dark"] .md3-hero-container {
 }
 
 @media (max-width: 768px) {
-  .md3-top-app-bar {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background-color: var(--md-sys-color-surface);
-  }
   .md3-page-stage,
   .m3-stage {
     animation: none;

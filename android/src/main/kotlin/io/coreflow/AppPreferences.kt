@@ -103,6 +103,49 @@ object AppPreferences {
             .apply()
     }
 
+    private const val KEY_PRO_MODE = "pro_mode_enabled"
+    private const val KEY_GLASS_STYLE = "hyperos_glass_style_index"
+    private const val KEY_ADVANCED_TEXTURES = "hyperos_advanced_textures"
+
+    val glassStyleLabels: List<String> = listOf(
+        "Clear",
+        "Tinted",
+    )
+
+    fun isProMode(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PRO_MODE, false)
+
+    fun setProMode(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PRO_MODE, enabled)
+            .apply()
+    }
+
+    fun getGlassStyleIndex(context: Context): Int =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_GLASS_STYLE, 0)
+            .coerceIn(0, glassStyleLabels.lastIndex)
+
+    fun setGlassStyleIndex(context: Context, index: Int) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_GLASS_STYLE, index.coerceIn(0, glassStyleLabels.lastIndex))
+            .apply()
+    }
+
+    fun getAdvancedTextures(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ADVANCED_TEXTURES, true)
+
+    fun setAdvancedTextures(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ADVANCED_TEXTURES, enabled)
+            .apply()
+    }
+
     private const val KEY_UPDATE_ETAG = "update_release_etag"
     private const val KEY_UPDATE_RELEASE_JSON = "update_release_json"
     private const val KEY_UPDATE_MANIFEST_JSON = "update_manifest_json"

@@ -1,6 +1,6 @@
 /**
  * @file main.cpp
- * @brief CFAE System Framework / CoreFlow Engine v6.1.5 — Unified Zero-Profile Autonomous Daemon.
+ * @brief CFAE System Framework / CoreFlow Engine v6.2.0 — Unified Zero-Profile Autonomous Daemon.
  *
  * Pillars:
  *  1. Sovereign Tamper Guard (0444 lease lock, Reclaim-First + 3x/5s circuit breaker, IPC broadcast)
@@ -81,7 +81,7 @@ namespace {
 constexpr char kStateDir[] = "/data/adb/coreflow";
 constexpr char kRamStatusDir[] = "/dev/.coreflow";
 constexpr char kPidPath[] = "/data/adb/coreflow/coreflowd.pid";
-constexpr char kVersion[] = "6.1.5";
+constexpr char kVersion[] = "6.2.0";
 
 void emit_log(bool is_error, const std::string& message) {
     if (is_error) std::cerr << message << "\n";
@@ -1302,6 +1302,12 @@ std::string build_readonly_status_json() {
     data.battery = HardwareLongevityManager::probe_battery_telemetry();
     data.low_battery_eco = compute_low_battery_eco(data.battery);
     data.autonomous_regime = compute_autonomous_regime(data);
+    v6::GraphicsApiProbe gprobe;
+    gprobe.discover(data.topo.gpu.model);
+    data.graphics = gprobe.sample(false, ForegroundGraphicsApi::Unknown, false);
+    data.sensor_health = (!std::isfinite(data.soc_temp) || data.soc_temp < 0.0f)
+                             ? "degraded_thermal"
+                             : (!data.battery.available ? "degraded_battery" : "healthy");
     data.baseline_nodes = count_journal_entries();
     data.recovery_pending = !journal_clear();
     data.conflicting_modules_json = read_conflicting_modules_json();
@@ -2006,7 +2012,7 @@ int main(int argc, char* argv[]) {
         return sim_mode ? virtual_clock_ms : epoch_now_ms();
     };
 
-    // CFAE System Framework / CoreFlow Engine v6.1.5 Runtime Composition
+    // CFAE System Framework / CoreFlow Engine v6.2.0 Runtime Composition
     DaemonConfig config = load_active_config();
     HardwareProbe probe(sysfs_root, procfs_root);
     HardwareTopology topo = probe.discover();
@@ -2177,8 +2183,8 @@ int main(int argc, char* argv[]) {
     decision_journal.record(
         clock_epoch_ms(), "context", "Boot",
         boot_dec.boot_settle_active
-            ? "CFAE System Framework v6.1.5 initialized in BOOT_SETTLE sanctuary (Zero-Profile Autonomous)"
-            : "CFAE System Framework v6.1.5 initialized (Zero-Profile Autonomous)",
+            ? "CFAE System Framework v6.2.0 initialized in BOOT_SETTLE sanctuary (Zero-Profile Autonomous)"
+            : "CFAE System Framework v6.2.0 initialized (Zero-Profile Autonomous)",
         "verified", -1.0, 0.0, 1.0);
     live_status.episodes = decision_journal.recent(16U);
     uint64_t last_sysfs_active_ms = 0U;
@@ -2434,6 +2440,8 @@ int main(int argc, char* argv[]) {
     int fg_timer_fd = -1;
     int thermal_timer_fd = -1;
     bool timers_in_screen_off = false;
+    bool awake_idle_cool_active = false;
+    bool active_fg_idle_cool = false;
     uint32_t active_thermal_interval_ms = 0U;
     uint64_t last_status_write_ms = 0U;
     ContextMode prev_published_mode = live_status.ctx.mode;
@@ -2449,16 +2457,19 @@ int main(int argc, char* argv[]) {
         const uint32_t target_thermal_ms = is_screen_off
             ? std::max(base_ms, charging_or_warm ? 4000u : 10000u)
             : (awake_idle_cool ? std::max(base_ms, 3000u) : base_ms);
+        const bool target_fg_idle_cool = !is_screen_off && awake_idle_cool;
         live_status.awake_cadence_hz = target_thermal_ms > 0u
             ? (1000.0 / static_cast<double>(target_thermal_ms))
             : 1.0;
         if (!fire_fg_now && !fire_thermal_now &&
             is_screen_off == timers_in_screen_off &&
-            target_thermal_ms == active_thermal_interval_ms) {
+            target_thermal_ms == active_thermal_interval_ms &&
+            target_fg_idle_cool == active_fg_idle_cool) {
             return;
         }
         timers_in_screen_off = is_screen_off;
         active_thermal_interval_ms = target_thermal_ms;
+        active_fg_idle_cool = target_fg_idle_cool;
         if (fg_timer_fd >= 0) {
             itimerspec fts{};
             if (!is_screen_off) {
@@ -2488,13 +2499,14 @@ int main(int argc, char* argv[]) {
         if (config.inspection_mode || live_status.thermal_emergency) return;
         last_touch_event_ms = now_ms;
         last_awake_activity_ms = now_ms;
+        awake_idle_cool_active = false;
         if (last_screen_off) {
             last_screen_off = probe.is_screen_off(topo);
             if (last_screen_off) return;
             // Instant wake-up: re-arm 200 ms foreground timer and base thermal timer within 50 ms.
             update_timer_cadence(false, false, true, true, false);
-        } else if (active_thermal_interval_ms > std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u)) {
-            // Instant <5ms snap-back from 0.33 Hz awake-idle cadence to 1 Hz active cadence on touch.
+        } else if (active_fg_idle_cool || active_thermal_interval_ms > std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u)) {
+            // Instant <5ms snap-back from 0.33 Hz awake-idle cadence to active 200 ms foreground cadence on touch.
             update_timer_cadence(false, false, true, false, false);
         }
         const uint64_t ctx_clock_override = sim_mode ? now_ms : 0ULL;
@@ -2846,7 +2858,12 @@ int main(int argc, char* argv[]) {
                 live_status.battery.charging || live_status.thermal_guard || live_status.thermal_emergency ||
                 (std::isfinite(soc_temp) && soc_temp >= 45.0f) ||
                 (std::isfinite(batt_temp) && batt_temp >= 39.0f);
-            update_timer_cadence(screen_off, charging_or_warm, prev_screen_off && !screen_off, false);
+            if (screen_off) {
+                awake_idle_cool_active = false;
+            }
+            update_timer_cadence(
+                screen_off, charging_or_warm, prev_screen_off && !screen_off, false,
+                !screen_off && awake_idle_cool_active);
             if (!sim_mode) {
                 const bool now_bypass = longevity.is_bypass_active();
                 const bool status_urgent =
@@ -3328,6 +3345,7 @@ int main(int argc, char* argv[]) {
             const bool awake_idle_cool =
                 !awake_busy && now_ms >= last_awake_activity_ms &&
                 (now_ms - last_awake_activity_ms) >= 10'000ULL;
+            awake_idle_cool_active = awake_idle_cool;
             update_timer_cadence(false, live_status.battery.charging, false, false, awake_idle_cool);
         }
 
@@ -3969,7 +3987,7 @@ int main(int argc, char* argv[]) {
         update_timer_cadence(last_screen_off, live_status.battery.charging, false, false);
 
         (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
-        emit_log(false, "[CFAE] CoreFlow Engine v6.1.5 Unified Autonomous Daemon started (mode=autonomous" +
+        emit_log(false, "[CFAE] CoreFlow Engine v6.2.0 Unified Autonomous Daemon started (mode=autonomous" +
                  std::string(", storage=") + HardwareProbe::storage_type_name(topo.primary_storage) +
                  ", hz=" + std::to_string(topo.refresh_hz) +
                  ", framePacing=" + (frame_pacing.supported() ? "yes" : "no") +
@@ -4023,6 +4041,6 @@ int main(int argc, char* argv[]) {
         (void)::unlink(ram_status_path.c_str());
     }
     clear_pid(pid_lock);
-    emit_log(false, "[CFAE] CoreFlow Engine v6.1.5 Unified Autonomous Daemon stopped; OEM baseline restored.");
+    emit_log(false, "[CFAE] CoreFlow Engine v6.2.0 Unified Autonomous Daemon stopped; OEM baseline restored.");
     return 0;
 }
