@@ -101,7 +101,7 @@ fun LiveFeedTab(
     val redInk = IosPalette.red(dark)
     val tealInk = IosPalette.teal(dark)
     val purpleInk = IosPalette.purple(dark)
-    val secondaryInk = IosPalette.secondary(dark)
+    val secondaryInk = IosPalette.gray(dark)
     val episodes = status?.episodes.orEmpty()
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val pullState = rememberPullToRefreshState()

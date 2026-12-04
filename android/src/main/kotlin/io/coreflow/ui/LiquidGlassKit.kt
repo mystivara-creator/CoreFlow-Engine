@@ -1752,6 +1752,13 @@ internal fun IosLiquidGlassSwitch(
                 val trackCenterX = totalW * 0.5f
                 val trackCenterY = totalH * 0.5f
                 val shadowRadiusPx = 6.0.dp.toPx()
+                val thumbBaseW = 16.0.dp.toPx()
+                val thumbMorphW = 7.0.dp.toPx()
+                val thumbVelW = 2.2.dp.toPx()
+                val thumbBaseH = 10.2.dp.toPx()
+                val thumbMorphH = 7.3.dp.toPx()
+                val restTravel = (trackHalfW - thumbBaseW - 2.0.dp.toPx()).coerceAtLeast(1f)
+                val activeTravelDelta = 2.6.dp.toPx()
                 onDrawBehind {
                     val thumbFraction = thumbFractionState.value
                     val liquidMorph = liquidMorphState.value
@@ -1762,10 +1769,9 @@ internal fun IosLiquidGlassSwitch(
                     smoothedVel[0] = (smoothedVel[0] * 0.72f + (deltaFrac * 18f).coerceIn(-1f, 1f) * 0.28f).coerceIn(-1f, 1f)
                     val velImpulse = smoothedVel[0] * liquidMorph
 
-                    val thumbHalfW = (16.0.dp + 7.0.dp * liquidMorph + abs(velImpulse) * 2.2.dp).toPx()
-                    val thumbHalfH = (10.2.dp + 7.3.dp * liquidMorph).toPx()
-                    val restTravel = (trackHalfW - 16.0.dp.toPx() - 2.0.dp.toPx()).coerceAtLeast(1f)
-                    val activeTravel = restTravel + 2.6.dp.toPx() * liquidMorph
+                    val thumbHalfW = thumbBaseW + thumbMorphW * liquidMorph + thumbVelW * abs(velImpulse)
+                    val thumbHalfH = thumbBaseH + thumbMorphH * liquidMorph
+                    val activeTravel = restTravel + activeTravelDelta * liquidMorph
                     val thumbCenterX = trackCenterX - activeTravel + (activeTravel * 2f) * thumbFraction
 
                     shader.setFloatUniform("iResolution", totalW, totalH)
