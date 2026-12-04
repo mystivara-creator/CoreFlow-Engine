@@ -215,6 +215,94 @@ int main() {
         assert(live_hz.has_value() && *live_hz == 120U);
     }
 
+    // 5. Umbrella Kernel detection:
+    //    5a) Stock kernel must remain fail-closed (not detected).
+    assert(!topo.umbrella.detected);
+    assert(topo.umbrella.source == "none");
+    assert(topo.umbrella.schema_version == 0U);
+
+    //    5b) Primary sysfs capability contract v1 (/sys/kernel/umbrella/{version,capabilities})
+    {
+        const fs::path umb_root = root / "umbrella_sysfs";
+        const fs::path usys = umb_root / "sys";
+        const fs::path uproc = umb_root / "proc";
+        write_file(uproc / "sys/kernel/osrelease", "6.6.144-Umbrella-Mystivara\n");
+        write_file(uproc / "version",
+                   "Linux version 6.6.144-Umbrella-Mystivara (Umbrella@Mystivara) #1 SMP PREEMPT\n");
+        write_file(usys / "kernel/umbrella/version", "1\n");
+        write_file(usys / "kernel/umbrella/capabilities",
+                   "schema_version=1\n"
+                   "kernel_provider=umbrella\n"
+                   "kmi_safe=1\n"
+                   "uclamp_task=1\n"
+                   "uclamp_task_group=1\n"
+                   "schedstats=1\n"
+                   "psi=1\n"
+                   "lru_gen=1\n"
+                   "tcp_bbr=1\n"
+                   "ufs_hcd=1\n"
+                   "zram_writeback=1\n"
+                   "bypass_charging_gki=0\n"
+                   "frame_p99_native_gki=0\n"
+                   "memory_bus_devfreq_gki=0\n");
+
+        HardwareProbe uprobe(usys.string(), uproc.string());
+        const HardwareTopology utopo = uprobe.discover();
+        assert(utopo.umbrella.detected);
+        assert(utopo.umbrella.source == "sysfs");
+        assert(utopo.umbrella.schema_version == 1U);
+        assert(utopo.umbrella.kernel_provider == "umbrella");
+        assert(utopo.umbrella.kmi_safe);
+        assert(utopo.umbrella.uclamp_task);
+        assert(utopo.umbrella.uclamp_task_group);
+        assert(utopo.umbrella.schedstats);
+        assert(utopo.umbrella.psi);
+        assert(utopo.umbrella.lru_gen);
+        assert(utopo.umbrella.tcp_bbr);
+        assert(utopo.umbrella.ufs_hcd);
+        assert(utopo.umbrella.zram_writeback);
+        assert(!utopo.umbrella.bypass_charging_gki);
+        assert(!utopo.umbrella.frame_p99_native_gki);
+        assert(!utopo.umbrella.memory_bus_devfreq_gki);
+    }
+
+    //    5c) Secondary identity fallback (osrelease / /proc/version without sysfs node)
+    {
+        const fs::path umb_id_root = root / "umbrella_identity";
+        const fs::path usys = umb_id_root / "sys";
+        const fs::path uproc = umb_id_root / "proc";
+        fs::create_directories(usys);
+        write_file(uproc / "sys/kernel/osrelease", "6.6.144-Umbrella-Mystivara\n");
+        write_file(uproc / "version",
+                   "Linux version 6.6.144-Umbrella-Mystivara (Umbrella@Mystivara) #1 SMP PREEMPT\n");
+
+        HardwareProbe uprobe(usys.string(), uproc.string());
+        const HardwareTopology utopo = uprobe.discover();
+        assert(utopo.umbrella.detected);
+        assert(utopo.umbrella.source == "proc_version");
+        assert(utopo.umbrella.schema_version == 0U);
+        assert(utopo.umbrella.kernel_provider == "umbrella");
+        // Fail-closed: capability flags remain false without sysfs contract
+        assert(!utopo.umbrella.kmi_safe);
+        assert(!utopo.umbrella.tcp_bbr);
+    }
+
+    //    5d) Malformed/zero sysfs version without provider must remain fail-closed
+    {
+        const fs::path bad_root = root / "umbrella_malformed";
+        const fs::path bsys = bad_root / "sys";
+        const fs::path bproc = bad_root / "proc";
+        write_file(bproc / "sys/kernel/osrelease", "6.6.118-android15-8\n");
+        write_file(bsys / "kernel/umbrella/version", "0\n");
+        write_file(bsys / "kernel/umbrella/capabilities", "kmi_safe=1\n");
+
+        HardwareProbe bprobe(bsys.string(), bproc.string());
+        const HardwareTopology btopo = bprobe.discover();
+        assert(!btopo.umbrella.detected);
+        assert(btopo.umbrella.source == "none");
+        assert(!btopo.umbrella.kmi_safe);
+    }
+
     fs::remove_all(root);
     std::cout << "v5 HardwareProbe tests passed\n";
     return 0;

@@ -598,7 +598,7 @@ export const App: React.FC = () => {
       } else {
         setStatus((prev) => ({ ...prev, running: true, pid: 1428, inspectionMode: false }));
       }
-      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.0 Unified Autonomous daemon started.');
+      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.1 Unified Autonomous daemon started.');
       setFeedback(isId ? 'Daemon CoreFlow aktif.' : 'CoreFlow daemon started.');
     } catch (err) {
       setErrorMsg(`Unable to start daemon: ${String(err)}`);
@@ -2314,6 +2314,51 @@ export const App: React.FC = () => {
                       </div>
                     </div>
                   </div>
+
+                  {status.hardware.umbrellaKernel.detected && (
+                    <div
+                      className="rounded-xl p-3 text-xs space-y-1.5"
+                      style={{ background: 'var(--md-sys-color-primary-container)', color: 'var(--md-sys-color-on-primary-container)' }}
+                    >
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span>
+                          Umbrella Kernel {status.hardware.umbrellaKernel.schemaVersion > 0 ? `· Contract v${status.hardware.umbrellaKernel.schemaVersion}` : ''}
+                        </span>
+                        <span className="font-mono text-[10px] opacity-85">
+                          {status.hardware.umbrellaKernel.source === 'sysfs' ? 'sysfs' : 'identity'}
+                          {status.hardware.umbrellaKernel.kmiSafe ? ' · KMI-safe' : ''}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[10.5px] opacity-90 truncate">
+                        {status.hardware.kernelVersion}
+                      </div>
+                      {status.hardware.umbrellaKernel.source === 'sysfs' && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {status.hardware.umbrellaKernel.capabilities.uclampTask && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">UClamp</span>
+                          )}
+                          {status.hardware.umbrellaKernel.capabilities.psi && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">PSI</span>
+                          )}
+                          {status.hardware.umbrellaKernel.capabilities.schedstats && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">Schedstat</span>
+                          )}
+                          {status.hardware.umbrellaKernel.capabilities.lruGen && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">MGLRU</span>
+                          )}
+                          {status.hardware.umbrellaKernel.capabilities.tcpBbr && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">BBR</span>
+                          )}
+                          {status.hardware.umbrellaKernel.capabilities.ufsHcd && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">UFS</span>
+                          )}
+                          {status.hardware.umbrellaKernel.capabilities.zramWriteback && (
+                            <span className="rounded-md px-1.5 py-0.5 font-mono text-[10px] bg-black/10">ZRAM-WB</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {status.actuators.semanticKnobsDiscovered > 0 && (
                     <div className="rounded-xl p-3 text-xs space-y-2" style={{ background: 'var(--md-sys-color-surface-container)' }}>

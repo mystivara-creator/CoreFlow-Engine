@@ -128,9 +128,29 @@ struct MemorySnapshot {
     }
 };
 
+struct UmbrellaKernelInfo {
+    bool detected{false};
+    std::string source{"none"};        // "sysfs", "proc_version", or "none"
+    uint32_t schema_version{0};        // Contract version from /sys/kernel/umbrella/version
+    std::string kernel_provider;       // e.g. "umbrella"
+    bool kmi_safe{false};
+    bool uclamp_task{false};
+    bool uclamp_task_group{false};
+    bool schedstats{false};
+    bool psi{false};
+    bool lru_gen{false};
+    bool tcp_bbr{false};
+    bool ufs_hcd{false};
+    bool zram_writeback{false};
+    bool bypass_charging_gki{false};
+    bool frame_p99_native_gki{false};
+    bool memory_bus_devfreq_gki{false};
+};
+
 struct HardwareTopology {
     std::string soc_model{"Unknown SoC"};
     std::string kernel_version{"Unknown"};
+    UmbrellaKernelInfo umbrella;
     uint64_t total_ram_bytes{0};
     uint64_t zram_bytes{0};
     bool zram_active{false};

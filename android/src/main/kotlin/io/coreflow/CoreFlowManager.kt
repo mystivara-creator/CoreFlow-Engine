@@ -96,6 +96,25 @@ object CoreFlowManager {
         val avgCapacityScale: Float = 1f,
     )
 
+    data class UmbrellaKernelInfo(
+        val detected: Boolean = false,
+        val source: String = "none",
+        val schemaVersion: Int = 0,
+        val provider: String = "",
+        val kmiSafe: Boolean = false,
+        val uclampTask: Boolean = false,
+        val uclampTaskGroup: Boolean = false,
+        val schedstats: Boolean = false,
+        val psi: Boolean = false,
+        val lruGen: Boolean = false,
+        val tcpBbr: Boolean = false,
+        val ufsHcd: Boolean = false,
+        val zramWriteback: Boolean = false,
+        val bypassChargingGki: Boolean = false,
+        val frameP99NativeGki: Boolean = false,
+        val memoryBusDevfreqGki: Boolean = false,
+    )
+
     data class HardwareInfo(
         val socModel: String = "Unknown SoC",
         val kernelVersion: String = "",
@@ -105,6 +124,7 @@ object CoreFlowManager {
         val cpuClusters: Int = 0,
         val mglruAvailable: Boolean = false,
         val cgroupV2Available: Boolean = false,
+        val umbrellaKernel: UmbrellaKernelInfo = UmbrellaKernelInfo(),
     )
 
     data class GraphicsTelemetry(
@@ -646,7 +666,7 @@ object CoreFlowManager {
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.2.0"),
+                version = json.optString("version", "6.2.1"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),
@@ -855,6 +875,28 @@ object CoreFlowManager {
                     cpuClusters = hardwareJson?.optInt("cpuClusters", 0) ?: 0,
                     mglruAvailable = hardwareJson?.optBoolean("mglruAvailable", false) ?: false,
                     cgroupV2Available = hardwareJson?.optBoolean("cgroupV2Available", false) ?: false,
+                    umbrellaKernel = run {
+                        val umb = hardwareJson?.optJSONObject("umbrellaKernel")
+                        val caps = umb?.optJSONObject("capabilities")
+                        UmbrellaKernelInfo(
+                            detected = umb?.optBoolean("detected", false) ?: false,
+                            source = umb?.optString("source", "none").orEmpty().ifBlank { "none" },
+                            schemaVersion = umb?.optInt("schemaVersion", 0) ?: 0,
+                            provider = umb?.optString("provider", "").orEmpty(),
+                            kmiSafe = umb?.optBoolean("kmiSafe", false) ?: false,
+                            uclampTask = caps?.optBoolean("uclampTask", false) ?: false,
+                            uclampTaskGroup = caps?.optBoolean("uclampTaskGroup", false) ?: false,
+                            schedstats = caps?.optBoolean("schedstats", false) ?: false,
+                            psi = caps?.optBoolean("psi", false) ?: false,
+                            lruGen = caps?.optBoolean("lruGen", false) ?: false,
+                            tcpBbr = caps?.optBoolean("tcpBbr", false) ?: false,
+                            ufsHcd = caps?.optBoolean("ufsHcd", false) ?: false,
+                            zramWriteback = caps?.optBoolean("zramWriteback", false) ?: false,
+                            bypassChargingGki = caps?.optBoolean("bypassChargingGki", false) ?: false,
+                            frameP99NativeGki = caps?.optBoolean("frameP99NativeGki", false) ?: false,
+                            memoryBusDevfreqGki = caps?.optBoolean("memoryBusDevfreqGki", false) ?: false,
+                        )
+                    },
                 ),
                 graphics = GraphicsTelemetry(
                     gpuVendor = graphicsJson?.optString("gpuVendor", "Unknown").orEmpty().ifBlank { "Unknown" },
@@ -1382,6 +1424,11 @@ object CoreFlowManager {
             val summary = buildString {
                 appendLine("CoreFlow Engine v${status.version} — Device Health Self-Audit")
                 appendLine("SoC: ${status.hardware.socModel} | Kernel: ${status.hardware.kernelVersion}")
+                if (status.hardware.umbrellaKernel.detected) {
+                    val u = status.hardware.umbrellaKernel
+                    val contractTag = if (u.schemaVersion > 0) "contract v${u.schemaVersion}" else "identity"
+                    appendLine("Umbrella Kernel: Detected (${u.source}, $contractTag, kmiSafe=${u.kmiSafe})")
+                }
                 appendLine("Result: ${if (passedAll) "PASS (All ${checks.size} checks healthy)" else "ATTENTION"}")
                 appendLine()
                 for (c in checks) {

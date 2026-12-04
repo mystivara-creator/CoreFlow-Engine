@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.2.0 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.2.1 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -104,6 +104,29 @@ export interface CoreFlowActuatorStats {
   oemYieldedPaths: string[];
 }
 
+export interface UmbrellaKernelCapabilities {
+  uclampTask: boolean;
+  uclampTaskGroup: boolean;
+  schedstats: boolean;
+  psi: boolean;
+  lruGen: boolean;
+  tcpBbr: boolean;
+  ufsHcd: boolean;
+  zramWriteback: boolean;
+  bypassChargingGki: boolean;
+  frameP99NativeGki: boolean;
+  memoryBusDevfreqGki: boolean;
+}
+
+export interface UmbrellaKernelInfo {
+  detected: boolean;
+  source: 'sysfs' | 'proc_version' | 'none';
+  schemaVersion: number;
+  provider: string;
+  kmiSafe: boolean;
+  capabilities: UmbrellaKernelCapabilities;
+}
+
 export interface CoreFlowHardwareInfo {
   socModel: string;
   kernelVersion: string;
@@ -115,6 +138,7 @@ export interface CoreFlowHardwareInfo {
   cpuClusters: number;
   mglruAvailable: boolean;
   cgroupV2Available: boolean;
+  umbrellaKernel: UmbrellaKernelInfo;
 }
 
 export interface CpuClusterSnapshot {
@@ -607,7 +631,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.2.0',
+    version: typeof raw.version === 'string' ? raw.version : '6.2.1',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -812,6 +836,33 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       cpuClusters: isFiniteNum(hw.cpuClusters) ? hw.cpuClusters : 0,
       mglruAvailable: hw.mglruAvailable === true,
       cgroupV2Available: hw.cgroupV2Available === true,
+      umbrellaKernel: (() => {
+        const umb = isRecord(hw.umbrellaKernel) ? hw.umbrellaKernel : {};
+        const caps = isRecord(umb.capabilities) ? umb.capabilities : {};
+        const rawSource = typeof umb.source === 'string' ? umb.source : 'none';
+        const source: UmbrellaKernelInfo['source'] =
+          rawSource === 'sysfs' || rawSource === 'proc_version' ? rawSource : 'none';
+        return {
+          detected: umb.detected === true,
+          source,
+          schemaVersion: isFiniteNum(umb.schemaVersion) ? umb.schemaVersion : 0,
+          provider: typeof umb.provider === 'string' ? umb.provider : '',
+          kmiSafe: umb.kmiSafe === true,
+          capabilities: {
+            uclampTask: caps.uclampTask === true,
+            uclampTaskGroup: caps.uclampTaskGroup === true,
+            schedstats: caps.schedstats === true,
+            psi: caps.psi === true,
+            lruGen: caps.lruGen === true,
+            tcpBbr: caps.tcpBbr === true,
+            ufsHcd: caps.ufsHcd === true,
+            zramWriteback: caps.zramWriteback === true,
+            bypassChargingGki: caps.bypassChargingGki === true,
+            frameP99NativeGki: caps.frameP99NativeGki === true,
+            memoryBusDevfreqGki: caps.memoryBusDevfreqGki === true,
+          },
+        };
+      })(),
     },
     graphics: (() => {
       const gfx = isRecord(raw.graphics) ? raw.graphics : {};
@@ -942,7 +993,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.2.0',
+    version: '6.2.1',
     running: true,
     pid: 1428,
     profile: 'autonomous',
@@ -1064,6 +1115,26 @@ export function createPreviewStatus(): CoreFlowV5Status {
       cpuClusters: 3,
       mglruAvailable: true,
       cgroupV2Available: true,
+      umbrellaKernel: {
+        detected: false,
+        source: 'none',
+        schemaVersion: 0,
+        provider: '',
+        kmiSafe: false,
+        capabilities: {
+          uclampTask: false,
+          uclampTaskGroup: false,
+          schedstats: false,
+          psi: false,
+          lruGen: false,
+          tcpBbr: false,
+          ufsHcd: false,
+          zramWriteback: false,
+          bypassChargingGki: false,
+          frameP99NativeGki: false,
+          memoryBusDevfreqGki: false,
+        },
+      },
     },
     graphics: {
       gpuVendor: 'Qualcomm',
