@@ -398,12 +398,12 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
         float2 grad = float2(gx, gy);
         float2 normal = grad / max(length(grad), 0.0001);
 
-        // Pronounced iOS 26/27 optical glass bevel + strong 3D convex center magnification
-        float bevelWidth = clamp(radius * 0.48, 12.0, 30.0);
+        // Pronounced iOS 26/27 optical glass bevel + clean 3D convex center magnification
+        float bevelWidth = clamp(radius * 0.42, 10.0, 26.0);
         float edgeT = clamp(1.0 - (depth / bevelWidth), 0.0, 1.0);
         float curve = pow(edgeT, 1.85);
 
-        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.095 * (1.0 - uFrosted));
+        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.075 * (1.0 - uFrosted));
         float2 refractOffset = normal * (curve * uRefraction) + convexPull * (1.0 - edgeT * 0.36);
 
         float2 minB = float2(1.0, 1.0);
@@ -447,7 +447,7 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
 
         // Glass wall refractive depth shadow right inside the outer bezel (creates tangible 3D bulge)
         float innerWall = smoothstep(0.46, 0.79, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT));
-        float wallAmt = innerWall * (1.0 - 0.55 * uFrosted) * (uIsDark > 0.5 ? 0.14 : 0.075);
+        float wallAmt = innerWall * (1.0 - 0.55 * uFrosted) * (uIsDark > 0.5 ? 0.14 : 0.115);
         rgb = max(rgb - half3(half(wallAmt), half(wallAmt), half(wallAmt)), half3(0.0, 0.0, 0.0));
 
         // Apple iOS 26/27 Dual-Corner Diagonal Fresnel Specular Catchlights + Upper Studio Arch + Caustic Rim
@@ -521,6 +521,7 @@ internal fun HyperOsFloatingPillNavBar(
     advancedTextures: Boolean,
     isFrostedGlass: Boolean,
     onSelect: (Int) -> Unit,
+    isPagerScrollingProvider: () -> Boolean = { false },
     showSearchOrb: Boolean = false,
     isSearchActive: Boolean = false,
     searchQuery: String = "",
@@ -536,13 +537,14 @@ internal fun HyperOsFloatingPillNavBar(
     val inactiveInk = if (dark) Color(0xFFA0A0A8) else Color(0xFF56565B)
     val dockHeight = 58.dp
     val indicatorBaseHeight = 50.dp
+    val dockHeightPx = with(density) { dockHeight.toPx() }
     val dockInsetPx = with(density) { 4.dp.toPx() }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-            .padding(horizontal = if (showSearchOrb && !isSearchActive) 14.dp else 16.dp, vertical = 10.dp),
+            .padding(horizontal = 15.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
@@ -580,7 +582,14 @@ internal fun HyperOsFloatingPillNavBar(
                 var tapMorphToken by remember { mutableIntStateOf(0) }
                 var tapMorphActive by remember { mutableStateOf(false) }
 
-                val dockCompositeLayer = rememberGraphicsLayer()
+                val tabItemsLayer = rememberGraphicsLayer()
+
+                var latchedShowSearchOrb by remember { mutableStateOf(showSearchOrb) }
+                LaunchedEffect(showSearchOrb, isScrubbing) {
+                    if (!isScrubbing) {
+                        latchedShowSearchOrb = showSearchOrb
+                    }
+                }
 
                 // Per-tab interaction sources so touch-down immediately blooms the Liquid Glass lens
                 val tabInteractions = remember(tabs.size) { List(tabs.size) { MutableInteractionSource() } }
@@ -593,25 +602,36 @@ internal fun HyperOsFloatingPillNavBar(
                 LaunchedEffect(tapMorphToken) {
                     if (tapMorphToken > 0) {
                         tapMorphActive = true
-                        delay(320L)
+                        delay(210L)
                         tapMorphActive = false
                     }
                 }
 
                 val maxSlot = (tabs.size - 1).coerceAtLeast(0).toFloat()
-                val initialSlot = tabs.indexOfFirst { it.index == selectedIndex }.coerceAtLeast(0).toFloat()
-                val slotAnim = remember { Animatable(initialSlot.coerceIn(0f, maxSlot)) }
-                LaunchedEffect(maxSlot, pagerProgressProvider) {
+                val selectedSlot = tabs.indexOfFirst { it.index == selectedIndex }.coerceAtLeast(0).toFloat().coerceIn(0f, maxSlot)
+                val latestSelectedSlotState = rememberUpdatedState(selectedSlot)
+                val latestPagerProgressProvider by rememberUpdatedState(pagerProgressProvider)
+                val latestIsPagerScrollingProvider by rememberUpdatedState(isPagerScrollingProvider)
+                val slotAnim = remember { Animatable(selectedSlot) }
+                LaunchedEffect(maxSlot) {
                     snapshotFlow {
-                        Triple(dragSlotFloat, isScrubbing, pagerProgressProvider().coerceIn(0f, maxSlot))
-                    }.collectLatest { (dragVal, scrubbing, pagerVal) ->
-                        val target = (dragVal ?: pagerVal).coerceIn(0f, maxSlot)
-                        if (scrubbing && dragVal != null) {
+                        val dragVal = dragSlotFloat
+                        val scrubbing = isScrubbing
+                        val pagerScrolling = latestIsPagerScrollingProvider()
+                        val pagerVal = latestPagerProgressProvider().coerceIn(0f, maxSlot)
+                        val selVal = latestSelectedSlotState.value
+                        when {
+                            scrubbing && dragVal != null -> true to dragVal.coerceIn(0f, maxSlot)
+                            pagerScrolling -> true to pagerVal
+                            else -> false to selVal
+                        }
+                    }.collectLatest { (instantSnap, target) ->
+                        if (instantSnap) {
                             slotAnim.snapTo(target)
                         } else {
                             slotAnim.animateTo(
                                 targetValue = target,
-                                animationSpec = spring(dampingRatio = 0.74f, stiffness = 560f),
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 780f),
                             )
                         }
                     }
@@ -623,7 +643,7 @@ internal fun HyperOsFloatingPillNavBar(
                     label = "floatingGlassDropletMorph",
                 )
                 val orbProgress by animateFloatAsState(
-                    targetValue = if (showSearchOrb) 1f else 0f,
+                    targetValue = if (latchedShowSearchOrb) 1f else 0f,
                     animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
                     label = "detachedSearchOrbMorph",
                 )
@@ -643,10 +663,10 @@ internal fun HyperOsFloatingPillNavBar(
                     )
                 }
 
-                // Active Layer-3 Magnifying Droplet: razor-clear 0.6.dp blur so tab icons & labels stay crisp + 28.dp Snell refraction + 4.2.dp prism
-                val dropletBlurPx = with(density) { 0.6.dp.toPx() }
-                val dropletRefractPx = with(density) { 28.dp.toPx() }
-                val dropletChromaPx = with(density) { 4.2.dp.toPx() }
+                // Active Layer-3 Magnifying Droplet: ultra-clear 0.35.dp blur so icons & labels remain crystal sharp
+                val dropletBlurPx = with(density) { 0.35.dp.toPx() }
+                val dropletRefractPx = with(density) { 10.dp.toPx() }
+                val dropletChromaPx = with(density) { 2.2.dp.toPx() }
                 val dropletRenderEffect = remember(dropletSizePx, dropletBlurPx, dropletRefractPx, dropletChromaPx, dark) {
                     buildHyperOsGlassRenderEffect(
                         sizePx = dropletSizePx,
@@ -720,20 +740,13 @@ internal fun HyperOsFloatingPillNavBar(
                         val slotWidthPx = ((constraints.maxWidth.toFloat() - dockInsetPx * 2f) / slotCount).coerceAtLeast(1f)
                         val dockShellHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
-                        // Composited Dock Shell (Layer 1 + Resting Pill + Tab Items) recorded into dockCompositeLayer when droplet lifts
+                        val latestTabs by rememberUpdatedState(tabs)
+                        val latestSlotWidthPx by rememberUpdatedState(slotWidthPx)
+                        val latestMaxSlot by rememberUpdatedState(maxSlot)
+                        val latestOnSelect by rememberUpdatedState(onSelect)
+
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .drawWithContent {
-                                    if (advancedTextures && dropletMorph > 0.01f) {
-                                        dockCompositeLayer.record {
-                                            this@drawWithContent.drawContent()
-                                        }
-                                        drawLayer(dockCompositeLayer)
-                                    } else {
-                                        drawContent()
-                                    }
-                                },
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             // LAYER 1: Floating Liquid Glass Pill Dock Background
@@ -798,42 +811,55 @@ internal fun HyperOsFloatingPillNavBar(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = 4.dp)
-                                    .pointerInput(tabs, slotWidthPx, pagerProgressProvider) {
-                                        detectHorizontalDragGestures(
-                                            onDragStart = { startOffset ->
-                                                isScrubbing = true
-                                                val pos = ((startOffset.x / slotWidthPx) - 0.5f).coerceIn(0f, maxSlot)
-                                                dragSlotFloat = pos
-                                                val idx = pos.roundToInt().coerceIn(0, tabs.lastIndex)
-                                                lastScrubSlot = idx
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onSelect(tabs[idx].index)
-                                            },
-                                            onHorizontalDrag = { change, dragAmount ->
-                                                change.consume()
-                                                val cur = dragSlotFloat ?: pagerProgressProvider()
-                                                val next = (cur + dragAmount / slotWidthPx).coerceIn(0f, maxSlot)
-                                                dragSlotFloat = next
-                                                val idx = next.roundToInt().coerceIn(0, tabs.lastIndex)
-                                                if (idx != lastScrubSlot) {
+                                    .pointerInput(Unit) {
+                                        try {
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { startOffset ->
+                                                    isScrubbing = true
+                                                    val sw = latestSlotWidthPx.coerceAtLeast(1f)
+                                                    val currentTabs = latestTabs
+                                                    val pos = ((startOffset.x / sw) - 0.5f).coerceIn(0f, latestMaxSlot)
+                                                    dragSlotFloat = pos
+                                                    val idx = pos.roundToInt().coerceIn(0, currentTabs.lastIndex)
                                                     lastScrubSlot = idx
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onSelect(tabs[idx].index)
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                val finalIdx = (dragSlotFloat ?: pagerProgressProvider()).roundToInt().coerceIn(0, tabs.lastIndex)
-                                                onSelect(tabs[finalIdx].index)
-                                                isScrubbing = false
-                                                dragSlotFloat = null
-                                                lastScrubSlot = -1
-                                            },
-                                            onDragCancel = {
-                                                isScrubbing = false
-                                                dragSlotFloat = null
-                                                lastScrubSlot = -1
-                                            },
-                                        )
+                                                    latestOnSelect(currentTabs[idx].index)
+                                                },
+                                                onHorizontalDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    val sw = latestSlotWidthPx.coerceAtLeast(1f)
+                                                    val currentTabs = latestTabs
+                                                    val cur = dragSlotFloat ?: latestPagerProgressProvider()
+                                                    val next = (cur + dragAmount / sw).coerceIn(0f, latestMaxSlot)
+                                                    dragSlotFloat = next
+                                                    val idx = next.roundToInt().coerceIn(0, currentTabs.lastIndex)
+                                                    if (idx != lastScrubSlot) {
+                                                        lastScrubSlot = idx
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        latestOnSelect(currentTabs[idx].index)
+                                                    }
+                                                },
+                                                onDragEnd = {
+                                                    val currentTabs = latestTabs
+                                                    val finalIdx = (dragSlotFloat ?: latestPagerProgressProvider())
+                                                        .roundToInt()
+                                                        .coerceIn(0, currentTabs.lastIndex)
+                                                    latestOnSelect(currentTabs[finalIdx].index)
+                                                    isScrubbing = false
+                                                    dragSlotFloat = null
+                                                    lastScrubSlot = -1
+                                                },
+                                                onDragCancel = {
+                                                    isScrubbing = false
+                                                    dragSlotFloat = null
+                                                    lastScrubSlot = -1
+                                                },
+                                            )
+                                        } finally {
+                                            isScrubbing = false
+                                            dragSlotFloat = null
+                                            lastScrubSlot = -1
+                                        }
                                     },
                             ) {
                                 // Subtle resting glass selection pill (fades out cleanly as Layer-3 lens blooms)
@@ -854,25 +880,22 @@ internal fun HyperOsFloatingPillNavBar(
                                         val h = size.height
                                         val r = CornerRadius(h / 2f, h / 2f)
                                         val fillFade = 1f - 0.88f * dropletMorph
-                                        val lightBaseTop = if (isFrostedGlass) 0.72f else 0.42f
-                                        val lightBaseMid = if (isFrostedGlass) 0.48f else 0.20f
-                                        val lightBaseBot = if (isFrostedGlass) 0.60f else 0.32f
                                         drawRoundRect(
                                             brush = Brush.verticalGradient(
                                                 0.00f to if (dark) {
                                                     Color.White.copy(alpha = 0.14f * fillFade)
                                                 } else {
-                                                    Color.White.copy(alpha = lightBaseTop * fillFade)
+                                                    Color(0xFF0A1020).copy(alpha = 0.068f * fillFade)
                                                 },
                                                 0.50f to if (dark) {
                                                     Color.White.copy(alpha = 0.08f * fillFade)
                                                 } else {
-                                                    Color.White.copy(alpha = lightBaseMid * fillFade)
+                                                    Color(0xFF0A1020).copy(alpha = 0.045f * fillFade)
                                                 },
                                                 1.00f to if (dark) {
                                                     Color.White.copy(alpha = 0.11f * fillFade)
                                                 } else {
-                                                    Color(0xFFEFF1F5).copy(alpha = lightBaseBot * fillFade)
+                                                    Color(0xFF0A1020).copy(alpha = 0.060f * fillFade)
                                                 },
                                             ),
                                             cornerRadius = r,
@@ -880,7 +903,7 @@ internal fun HyperOsFloatingPillNavBar(
                                         if (fillFade > 0.04f) {
                                             drawRoundRect(
                                                 brush = Brush.linearGradient(
-                                                    0.00f to Color.White.copy(alpha = (if (dark) 0.42f else 0.96f) * fillFade),
+                                                    0.00f to Color.White.copy(alpha = (if (dark) 0.42f else 0.92f) * fillFade),
                                                     0.42f to Color.White.copy(alpha = (if (dark) 0.08f else 0.30f) * fillFade),
                                                     1.00f to Color.White.copy(alpha = (if (dark) 0.24f else 0.84f) * fillFade),
                                                     start = Offset(0f, 0f),
@@ -895,12 +918,22 @@ internal fun HyperOsFloatingPillNavBar(
                                     }
                                 }
 
-                                // Foreground Tab Items (iOS 26/27 Blue active ink + dynamic optical magnification under Layer 3)
+                                // Foreground Tab Items (recorded cleanly into tabItemsLayer without Layer-1 background)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(dockHeight)
-                                        .align(Alignment.Center),
+                                        .align(Alignment.Center)
+                                        .drawWithContent {
+                                            if (advancedTextures && dropletMorph > 0.01f) {
+                                                tabItemsLayer.record {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                                drawLayer(tabItemsLayer)
+                                            } else {
+                                                drawContent()
+                                            }
+                                        },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     tabs.forEachIndexed { slotIdx, tab ->
@@ -982,8 +1015,8 @@ internal fun HyperOsFloatingPillNavBar(
                                             Spacer(Modifier.height(2.dp))
                                             Text(
                                                 text = tab.label,
-                                                fontSize = if (showSearchOrb) 9.5.sp else 10.sp,
-                                                letterSpacing = if (showSearchOrb) (-0.15).sp else 0.sp,
+                                                fontSize = if (latchedShowSearchOrb) 9.5.sp else 10.sp,
+                                                letterSpacing = if (latchedShowSearchOrb) (-0.15).sp else 0.sp,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 color = contentTint,
                                                 maxLines = 1,
@@ -997,7 +1030,7 @@ internal fun HyperOsFloatingPillNavBar(
                         }
 
                         // LAYER 3 (Non-clickable Sibling Above Tab Row): True 3D Magnifying Liquid Glass Droplet
-                        // Refracts BOTH page backdrop (overhangs) AND dockCompositeLayer (tab icons + labels)!
+                        // Refracts BOTH page backdrop (overhangs) AND tabItemsLayer (transparent Tab Row)!
                         if (dropletMorph > 0.01f) {
                             Box(
                                 modifier = Modifier
@@ -1016,15 +1049,15 @@ internal fun HyperOsFloatingPillNavBar(
                                         .size(width = slotWidthDp, height = indicatorBaseHeight)
                                         .graphicsLayer {
                                             alpha = dropletMorph
-                                            scaleX = 1f + 0.16f * dropletMorph
-                                            scaleY = 1f + 0.22f * dropletMorph
+                                            scaleX = 1f + 0.14f * dropletMorph
+                                            scaleY = 1f + 0.18f * dropletMorph
                                             transformOrigin = TransformOrigin.Center
                                         }
                                         .shadow(
-                                            elevation = 14.dp * dropletMorph,
+                                            elevation = 10.dp * dropletMorph,
                                             shape = pillShape,
-                                            ambientColor = Color.Black.copy(alpha = if (dark) 0.48f else 0.14f),
-                                            spotColor = Color.Black.copy(alpha = if (dark) 0.56f else 0.18f),
+                                            ambientColor = Color.Black.copy(alpha = if (dark) 0.50f else 0.16f),
+                                            spotColor = Color.Black.copy(alpha = if (dark) 0.58f else 0.22f),
                                         )
                                         .clip(pillShape),
                                 ) {
@@ -1050,36 +1083,47 @@ internal fun HyperOsFloatingPillNavBar(
                                                             drawLayer(backdropLayer)
                                                         }
                                                     }
-                                                    if (dockCompositeLayer.size.width > 0 && dockCompositeLayer.size.height > 0) {
+                                                    drawRect(
+                                                        color = if (dark) {
+                                                            Color(0xFF14161C).copy(alpha = 0.10f)
+                                                        } else {
+                                                            Color.White.copy(alpha = 0.10f)
+                                                        },
+                                                    )
+                                                    if (tabItemsLayer.size.width > 0 && tabItemsLayer.size.height > 0) {
                                                         translate(
-                                                            left = -localX,
-                                                            top = -localY,
+                                                            left = -(slotAnim.value * slotWidthPx),
+                                                            top = -((dockHeightPx - size.height) * 0.5f),
                                                         ) {
-                                                            drawLayer(dockCompositeLayer)
+                                                            drawLayer(tabItemsLayer)
                                                         }
                                                     }
                                                 },
                                         )
                                     }
 
-                                    // Razor-sharp optical Fresnel rim + internal studio catchlights on top of the lens
+                                    // Razor-sharp optical Fresnel rim + Light-mode glass silhouette + studio catchlights
                                     Canvas(modifier = Modifier.fillMaxSize()) {
                                         val w = size.width
                                         val h = size.height
                                         val r = CornerRadius(h / 2f, h / 2f)
-                                        val washTop = if (advancedTextures) {
-                                            if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.16f)
-                                        } else {
-                                            if (dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.22f)
-                                        }
                                         drawRoundRect(
                                             brush = Brush.verticalGradient(
-                                                0.00f to washTop,
-                                                0.45f to Color.Transparent,
-                                                1.00f to Color.White.copy(alpha = if (dark) 0.05f else 0.10f),
+                                                0.00f to Color.White.copy(alpha = if (dark) 0.04f else 0.03f),
+                                                0.26f to Color.Transparent,
+                                                1.00f to Color.Transparent,
                                             ),
                                             cornerRadius = r,
                                         )
+                                        if (!dark) {
+                                            drawRoundRect(
+                                                color = Color(0xFF0A1020).copy(alpha = 0.11f),
+                                                topLeft = Offset(0.5f, 0.5f),
+                                                size = Size((w - 1f).coerceAtLeast(1f), (h - 1f).coerceAtLeast(1f)),
+                                                cornerRadius = r,
+                                                style = Stroke(width = 0.85.dp.toPx()),
+                                            )
+                                        }
                                         val inset = 1.4.dp.toPx()
                                         drawRoundRect(
                                             brush = Brush.linearGradient(
@@ -1116,7 +1160,7 @@ internal fun HyperOsFloatingPillNavBar(
                     }
 
                     // Detached 58.dp Circular Liquid Glass Search Orb (Apps tab only)
-                    if (showSearchOrb || orbProgress > 0.01f) {
+                    if (latchedShowSearchOrb || orbProgress > 0.01f) {
                         Row(
                             modifier = Modifier
                                 .width((dockHeight + 10.dp) * orbProgress)

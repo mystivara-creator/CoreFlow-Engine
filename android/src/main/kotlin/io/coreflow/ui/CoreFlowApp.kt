@@ -238,6 +238,9 @@ fun CoreFlowApp(
             if (selectedTab == 4) {
                 neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
             }
+            if (selectedTab == 3 || selectedTab == 4) {
+                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+            }
             delay(360L)
             isManualRefreshing = false
         }
@@ -344,6 +347,17 @@ fun CoreFlowApp(
         }
     }
 
+    LaunchedEffect(startupLoading) {
+        if (!startupLoading && installedApps.isEmpty() && !appsLoading) {
+            delay(650L)
+            if (installedApps.isEmpty() && !appsLoading) {
+                appsLoading = true
+                installedApps = AppCatalog.loadLaunchableApps(context)
+                appsLoading = false
+            }
+        }
+    }
+
     LaunchedEffect(selectedTab) {
         if (selectedTab != 3 && isAppSearchActive) {
             isAppSearchActive = false
@@ -359,8 +373,12 @@ fun CoreFlowApp(
             }
         }
         if (selectedTab == 4) {
-            neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
-            graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+            if (neuralModelInfo == null) {
+                neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+            }
+            if (graphicsStackState == null) {
+                graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
+            }
         }
     }
 
@@ -508,6 +526,18 @@ fun CoreFlowApp(
             pageCount = { navTabs.size },
         )
 
+        fun selectTab(tabIndex: Int) {
+            if (selectedTab != tabIndex) {
+                selectedTab = tabIndex
+            }
+            val targetPage = navTabs.indexOfFirst { it.index == tabIndex }.coerceIn(0, navTabs.lastIndex)
+            if (pagerState.currentPage != targetPage || pagerState.currentPageOffsetFraction != 0f) {
+                scope.launch {
+                    pagerState.scrollToPage(targetPage)
+                }
+            }
+        }
+
         LaunchedEffect(proMode) {
             if (!proMode && selectedTab == 2) {
                 selectedTab = 0
@@ -528,10 +558,7 @@ fun CoreFlowApp(
         LaunchedEffect(selectedTab) {
             val targetPage = navTabs.indexOfFirst { it.index == selectedTab }.coerceIn(0, navTabs.lastIndex)
             if (pagerState.currentPage != targetPage) {
-                pagerState.animateScrollToPage(
-                    page = targetPage,
-                    animationSpec = tween(durationMillis = 320, easing = IosPushPopEasing),
-                )
+                pagerState.scrollToPage(targetPage)
             }
         }
 
@@ -540,6 +567,9 @@ fun CoreFlowApp(
                 (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                     .coerceIn(0f, (navTabs.size - 1).coerceAtLeast(0).toFloat())
             }
+        }
+        val isPagerScrollingProvider = remember(pagerState) {
+            { pagerState.isScrollInProgress }
         }
         val backdropLayer = rememberGraphicsLayer()
         var contentPosInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -577,7 +607,8 @@ fun CoreFlowApp(
                         contentPosInRoot = contentPosInRoot,
                         advancedTextures = advancedTextures,
                         isFrostedGlass = isFrostedGlass,
-                        onSelect = { selectedTab = it },
+                        onSelect = { selectTab(it) },
+                        isPagerScrollingProvider = isPagerScrollingProvider,
                         showSearchOrb = selectedTab == 3,
                         isSearchActive = isAppSearchActive,
                         searchQuery = appSearchQuery,
@@ -630,7 +661,7 @@ fun CoreFlowApp(
                             for (tab in navTabs) {
                                 NavigationBarItem(
                                     selected = selectedTab == tab.index,
-                                    onClick = { selectedTab = tab.index },
+                                    onClick = { selectTab(tab.index) },
                                     icon = tab.icon,
                                     label = tab.label,
                                 )
@@ -645,7 +676,7 @@ fun CoreFlowApp(
                 // Layer 0: Swipeable Tab Pager recorded in a single pass for real GPU glass blur
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 0,
+                    beyondViewportPageCount = 1,
                     key = { page -> navTabs.getOrNull(page)?.index ?: page },
                     modifier = Modifier
                         .fillMaxSize()
@@ -730,10 +761,10 @@ fun CoreFlowApp(
                             if (!prompt.isNullOrBlank()) {
                                 activeDialoguePrompt = prompt
                             }
-                            selectedTab = 2
+                            selectTab(2)
                         },
                         updateReport = updateReport,
-                        onOpenUpdateCenter = { selectedTab = 4 },
+                        onOpenUpdateCenter = { selectTab(4) },
                         proMode = proMode,
                         onOpenStudio = { showStudioScreen = true },
                         onToggleProMode = { enabled ->

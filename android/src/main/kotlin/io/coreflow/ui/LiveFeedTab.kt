@@ -54,6 +54,7 @@ import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowOnnxNlu
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Card
@@ -129,6 +130,7 @@ fun LiveFeedTab(
                 Lifecycle.Event.ON_START -> {
                     openJob?.cancel()
                     openJob = scope.launch {
+                        delay(180L)
                         val ready = withContext(Dispatchers.IO) { CoreFlowOnnxNlu.open(context) }
                         onnxNluReady = ready && CoreFlowOnnxNlu.isLoaded
                     }

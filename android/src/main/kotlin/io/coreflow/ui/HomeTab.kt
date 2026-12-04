@@ -725,10 +725,10 @@ fun HomeTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         MetricPill(
-                            label = "SoC Temp",
+                            label = "Temp",
                             value = status?.socTempCelsius?.takeIf { it >= 0f }
                                 ?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--",
                             accent = tempColor,
@@ -870,7 +870,7 @@ fun HomeTab(
                                 text = strings.dialogueQuickCardTitle,
                                 style = MiuixTheme.textStyles.body1,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(3.dp))
@@ -1291,7 +1291,7 @@ internal fun MetricPill(
         modifier = modifier
             .clip(RoundedCornerShape(15.dp))
             .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
-            .padding(horizontal = 10.dp, vertical = 9.dp),
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
@@ -1308,7 +1308,8 @@ internal fun MetricPill(
             }
             Text(
                 text = label,
-                fontSize = 10.sp,
+                fontSize = 9.5.sp,
+                letterSpacing = (-0.1).sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 softWrap = false,
