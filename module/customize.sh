@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# CFAE System Framework / CoreFlow Engine v6.2.0 — Sovereign Preflight, Hard-Block & Atomic Upgrade Installer.
+# CFAE System Framework / CoreFlow Engine v6.2.1 — Sovereign Preflight, Hard-Block & Atomic Upgrade Installer.
 # All runtime capability discovery, hardware calibration, and kernel actuation remain owned by coreflowd.
 
 PATH="/system/bin:/system/xbin:/sbin:/vendor/bin:$PATH"
@@ -257,7 +257,7 @@ detect_conflicting_modules() {
 # ---------------------------------------------------------------------------
 ui ""
 ui "+======================================================+"
-ui "|       CFAE SYSTEM FRAMEWORK  v6.2.0 (REBUILD)      |"
+ui "|       CFAE SYSTEM FRAMEWORK  v6.2.1 (REBUILD)      |"
 ui "|      SOVEREIGN AUTONOMOUS ANDROID SYSTEM ENGINE      |"
 ui "|              by mystivara-creator                    |"
 ui "+======================================================+"
@@ -275,7 +275,7 @@ LIVE_MOD="${COREFLOW_LIVE_MOD_DIR:-/data/adb/modules/cfae_framework}"
 mkdir -p "$STATE_DIR" || die "Cannot prepare runtime state directory."
 chmod 0700 "$STATE_DIR" 2>/dev/null
 
-PREFLIGHT_REPORT="CFAE System Framework / CoreFlow Engine v6.2.0 — read-only installer preflight"
+PREFLIGHT_REPORT="CFAE System Framework / CoreFlow Engine v6.2.1 — read-only installer preflight"
 
 # Detect previous installation version for transparent upgrade reporting
 PREV_VERSION=""
@@ -333,9 +333,9 @@ status_line "INFO" "Device   : $BRAND $MODEL ($DEVICE)"
 status_line "INFO" "Kernel   : $KERNEL_RELEASE"
 status_line "INFO" "Root/MAC : $ROOT_MANAGER · SELinux $SELINUX_STATE"
 if [ -n "$PREV_VERSION" ]; then
-    status_line "UPGRADE" "Detected existing installation: $PREV_VERSION -> v6.2.0"
+    status_line "UPGRADE" "Detected existing installation: $PREV_VERSION -> v6.2.1"
 else
-    status_line "INSTALL" "Fresh installation of CFAE System Framework v6.2.0"
+    status_line "INSTALL" "Fresh installation of CFAE System Framework v6.2.1"
 fi
 
 # ---------------------------------------------------------------------------
@@ -446,6 +446,8 @@ REFRESH_HZ="?"
 P1_UCLAMP="deferred"
 P3_MGLRU="deferred"
 P2_CGROUP="deferred"
+UMBRELLA_DETECTED="false"
+UMBRELLA_SCHEMA=""
 
 if [ "$NATIVE_PROBE_STATUS" = "PASS" ] && [ -n "$CAP_JSON" ]; then
     SOC_TMP="$(json_str "$CAP_JSON" "socModel")"
@@ -458,6 +460,8 @@ if [ "$NATIVE_PROBE_STATUS" = "PASS" ] && [ -n "$CAP_JSON" ]; then
     UCL_TMP="$(json_val "$CAP_JSON" "perThreadUclampSupported")"
     MGL_TMP="$(json_val "$CAP_JSON" "mglruAvailable")"
     CG2_TMP="$(json_val "$CAP_JSON" "cgroupV2Available")"
+    UMB_TMP="$(json_val "$CAP_JSON" "umbrellaKernelDetected")"
+    UMB_SCH="$(json_val "$CAP_JSON" "schemaVersion")"
 
     [ -n "$SOC_TMP" ] && SOC_MODEL="$SOC_TMP"
     [ -n "$GPU_TMP" ] && GPU_MODEL="$GPU_TMP"
@@ -469,11 +473,38 @@ if [ "$NATIVE_PROBE_STATUS" = "PASS" ] && [ -n "$CAP_JSON" ]; then
     [ -n "$UCL_TMP" ] && P1_UCLAMP="$UCL_TMP"
     [ -n "$MGL_TMP" ] && P3_MGLRU="$MGL_TMP"
     [ -n "$CG2_TMP" ] && P2_CGROUP="$CG2_TMP"
+    [ "$UMB_TMP" = "true" ] && UMBRELLA_DETECTED="true"
+    [ -n "$UMB_SCH" ] && [ "$UMB_SCH" != "0" ] && UMBRELLA_SCHEMA="$UMB_SCH"
 
     status_line "PROBE" "SoC: $SOC_MODEL | GPU: $GPU_MODEL | Clusters: $CPU_CLUSTERS"
     status_line "PROBE" "Storage: $STORAGE_TYPE | RAM: ${RAM_GB} GB | ZRAM: ${ZRAM_GB} GB | Panel: ${REFRESH_HZ} Hz"
 else
     status_line "DEFER" "Native probe deferred to post-boot daemon startup"
+fi
+
+# Fallback read-only Umbrella Kernel check when native probe is deferred
+if [ "$UMBRELLA_DETECTED" != "true" ]; then
+    if [ -r "/sys/kernel/umbrella/version" ] && [ ! -L "/sys/kernel/umbrella/version" ]; then
+        UMB_VER_FILE="$(head -n 1 /sys/kernel/umbrella/version 2>/dev/null | tr -dc '0-9')"
+        if [ -n "$UMB_VER_FILE" ] && [ "$UMB_VER_FILE" != "0" ]; then
+            UMBRELLA_DETECTED="true"
+            UMBRELLA_SCHEMA="$UMB_VER_FILE"
+        fi
+    else
+        case "$KERNEL_RELEASE" in
+            *[Uu]mbrella-[Mm]ystivara*|*-[Uu]mbrella*)
+                UMBRELLA_DETECTED="true"
+                ;;
+        esac
+    fi
+fi
+
+if [ "$UMBRELLA_DETECTED" = "true" ]; then
+    if [ -n "$UMBRELLA_SCHEMA" ]; then
+        status_line "UMBRELLA" "Umbrella Kernel detected (sysfs contract v$UMBRELLA_SCHEMA · Mystivara synergy ready)"
+    else
+        status_line "UMBRELLA" "Umbrella Kernel detected ($KERNEL_RELEASE · Mystivara synergy ready)"
+    fi
 fi
 
 # 4-Pillar Readiness Breakdown
@@ -549,7 +580,7 @@ elif [ -f "$DEFAULT_CONF" ] && [ ! -L "$DEFAULT_CONF" ]; then
     TMP_CONF="$USER_CONF.tmp.$$"
     rm -f "$TMP_CONF"
     if cp -f "$DEFAULT_CONF" "$TMP_CONF" && chmod 0600 "$TMP_CONF" && mv -f "$TMP_CONF" "$USER_CONF"; then
-        status_line "INIT" "Initialized default v6.2.0 configuration ($USER_CONF)"
+        status_line "INIT" "Initialized default v6.2.1 configuration ($USER_CONF)"
     else
         rm -f "$TMP_CONF"
         status_line "WARN" "Could not initialize default config; daemon will use compiled defaults"
@@ -635,12 +666,12 @@ if [ -d "$LIVE_MOD" ] && [ "$MODPATH" != "$LIVE_MOD" ]; then
                     START_ATTEMPT=$((START_ATTEMPT + 1))
                 done
                 if [ "$DAEMON_READY" -eq 1 ]; then
-                    status_line "LIVE" "CFAE System Framework v6.2.0 daemon restarted & verified via --status"
+                    status_line "LIVE" "CFAE System Framework v6.2.1 daemon restarted & verified via --status"
                 else
-                    status_line "WARN" "Live restart unconfirmed; reboot once to activate v6.2.0"
+                    status_line "WARN" "Live restart unconfirmed; reboot once to activate v6.2.1"
                 fi
             else
-                status_line "WARN" "Live service.sh unavailable; reboot once to activate v6.2.0"
+                status_line "WARN" "Live service.sh unavailable; reboot once to activate v6.2.1"
             fi
         fi
     fi
@@ -650,7 +681,7 @@ fi
 
 ui ""
 ui "+======================================================+"
-ui "|  CFAE System Framework v6.2.0 — Install Complete   |"
+ui "|  CFAE System Framework v6.2.1 — Install Complete   |"
 ui "+------------------------------------------------------+"
 ui "|  WebUI   : KernelSU / APatch (or KsuWebUI on Magisk) |"
 ui "|  Report  : $STATE_DIR/install-preflight.log"

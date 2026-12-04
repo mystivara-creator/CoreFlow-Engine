@@ -58,7 +58,7 @@ test('buildSafeSetConfigArg allowlists only safe keys and single-quoted values',
 test('parseV5Status parses live daemon payload and rejects malformed schema', () => {
   const sample = createPreviewStatus();
   const parsed = parseV5Status(sample);
-  assert.equal(parsed.version, '6.2.0');
+  assert.equal(parsed.version, '6.2.1');
   assert.equal(parsed.profile, 'autonomous');
   assert.equal(parsed.effectiveProfile, 'autonomous');
   assert.equal(parsed.autonomousRegime, 'interactive_scroll');
@@ -103,6 +103,41 @@ test('parseV5Status parses live daemon payload and rejects malformed schema', ()
   assert.equal(settling.bootSettleActive, true);
   assert.equal(settling.bootSettleDurationSec, 22.5);
   assert.equal(settling.bootRampProgress, 0.0);
+  assert.equal(parsed.hardware.umbrellaKernel.detected, false);
+  assert.equal(parsed.hardware.umbrellaKernel.source, 'none');
+  const umbrellaParsed = parseV5Status({
+    ...sample,
+    hardware: {
+      ...sample.hardware,
+      kernelVersion: '6.6.144-Umbrella-Mystivara',
+      umbrellaKernel: {
+        detected: true,
+        source: 'sysfs',
+        schemaVersion: 1,
+        provider: 'umbrella',
+        kmiSafe: true,
+        capabilities: {
+          uclampTask: true,
+          uclampTaskGroup: true,
+          schedstats: true,
+          psi: true,
+          lruGen: true,
+          tcpBbr: true,
+          ufsHcd: true,
+          zramWriteback: true,
+          bypassChargingGki: false,
+          frameP99NativeGki: false,
+          memoryBusDevfreqGki: false,
+        },
+      },
+    },
+  });
+  assert.equal(umbrellaParsed.hardware.umbrellaKernel.detected, true);
+  assert.equal(umbrellaParsed.hardware.umbrellaKernel.source, 'sysfs');
+  assert.equal(umbrellaParsed.hardware.umbrellaKernel.schemaVersion, 1);
+  assert.equal(umbrellaParsed.hardware.umbrellaKernel.kmiSafe, true);
+  assert.equal(umbrellaParsed.hardware.umbrellaKernel.capabilities.tcpBbr, true);
+  assert.equal(umbrellaParsed.hardware.umbrellaKernel.capabilities.bypassChargingGki, false);
   assert.throws(() => parseV5Status(null));
   assert.throws(() => parseV5Status({ running: true }));
 });

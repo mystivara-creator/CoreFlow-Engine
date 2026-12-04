@@ -229,6 +229,130 @@ fs::path find_governor_tunable(const fs::path& policy_dir, const std::string& go
     return {};
 }
 
+bool parse_umbrella_bool(std::string_view value) noexcept {
+    if (value == "1" || value == "true" || value == "TRUE" || value == "True") {
+        return true;
+    }
+    return false;
+}
+
+bool matches_umbrella_identity(std::string_view text) {
+    if (text.empty()) return false;
+    const std::string lower = to_lower_copy(std::string(text));
+    if (lower.find("umbrella-mystivara") != std::string::npos ||
+        lower.find("umbrella@mystivara") != std::string::npos) {
+        return true;
+    }
+    const auto check_bounded_prefix = [&](std::string_view marker) {
+        size_t pos = lower.find(marker);
+        while (pos != std::string::npos) {
+            const size_t after = pos + marker.size();
+            if (after == lower.size()) return true;
+            const unsigned char ch = static_cast<unsigned char>(lower[after]);
+            if (!std::isalnum(ch)) return true;
+            pos = lower.find(marker, pos + 1U);
+        }
+        return false;
+    };
+    return check_bounded_prefix("-umbrella") || check_bounded_prefix("(umbrella");
+}
+
+UmbrellaKernelInfo discover_umbrella_kernel(const fs::path& sys,
+                                            const fs::path& proc,
+                                            std::string_view osrelease) {
+    UmbrellaKernelInfo info{};
+
+    // 1. Primary authoritative probe: read-only sysfs capability contract v1
+    //    (/sys/kernel/umbrella/version and /sys/kernel/umbrella/capabilities)
+    const fs::path umbrella_dir = sys / "kernel/umbrella";
+    uint64_t version_from_node = 0U;
+    uint64_t version_from_caps = 0U;
+    bool has_version_node = false;
+    {
+        const std::string ver_str = read_first_line(umbrella_dir / "version");
+        if (!ver_str.empty() && parse_u64(ver_str, version_from_node) &&
+            version_from_node > 0U && version_from_node <= 65535U) {
+            has_version_node = true;
+        }
+    }
+
+    const std::string caps_raw = read_bounded(umbrella_dir / "capabilities", kSmallReadLimit);
+    if (!caps_raw.empty()) {
+        std::istringstream ss(caps_raw);
+        std::string line;
+        size_t line_count = 0U;
+        while (std::getline(ss, line) && line_count < 64U) {
+            ++line_count;
+            const std::string trimmed = trim_copy(std::move(line));
+            if (trimmed.empty() || trimmed[0] == '#') continue;
+            const auto eq = trimmed.find('=');
+            if (eq == std::string::npos || eq == 0U) continue;
+            const std::string key = to_lower_copy(trim_copy(trimmed.substr(0, eq)));
+            const std::string val = trim_copy(trimmed.substr(eq + 1U));
+            if (key == "schema_version") {
+                uint64_t parsed = 0U;
+                if (parse_u64(val, parsed) && parsed > 0U && parsed <= 65535U) {
+                    version_from_caps = parsed;
+                }
+            } else if (key == "kernel_provider") {
+                info.kernel_provider = val;
+            } else if (key == "kmi_safe") {
+                info.kmi_safe = parse_umbrella_bool(val);
+            } else if (key == "uclamp_task") {
+                info.uclamp_task = parse_umbrella_bool(val);
+            } else if (key == "uclamp_task_group") {
+                info.uclamp_task_group = parse_umbrella_bool(val);
+            } else if (key == "schedstats") {
+                info.schedstats = parse_umbrella_bool(val);
+            } else if (key == "psi") {
+                info.psi = parse_umbrella_bool(val);
+            } else if (key == "lru_gen") {
+                info.lru_gen = parse_umbrella_bool(val);
+            } else if (key == "tcp_bbr") {
+                info.tcp_bbr = parse_umbrella_bool(val);
+            } else if (key == "ufs_hcd") {
+                info.ufs_hcd = parse_umbrella_bool(val);
+            } else if (key == "zram_writeback") {
+                info.zram_writeback = parse_umbrella_bool(val);
+            } else if (key == "bypass_charging_gki") {
+                info.bypass_charging_gki = parse_umbrella_bool(val);
+            } else if (key == "frame_p99_native_gki") {
+                info.frame_p99_native_gki = parse_umbrella_bool(val);
+            } else if (key == "memory_bus_devfreq_gki") {
+                info.memory_bus_devfreq_gki = parse_umbrella_bool(val);
+            }
+        }
+    }
+
+    const bool provider_matches = to_lower_copy(info.kernel_provider) == "umbrella";
+    const uint64_t resolved_version = has_version_node ? version_from_node : version_from_caps;
+    if (resolved_version > 0U || provider_matches) {
+        info.detected = true;
+        info.source = "sysfs";
+        info.schema_version = static_cast<uint32_t>(resolved_version);
+        if (info.kernel_provider.empty()) {
+            info.kernel_provider = "umbrella";
+        }
+        return info;
+    }
+
+    // Reset any partial/unvalidated capability state before checking fallback identity
+    info = UmbrellaKernelInfo{};
+
+    // 2. Secondary fallback: Umbrella kernel release/banner identity
+    //    (e.g. 6.6.144-Umbrella-Mystivara or (Umbrella@Mystivara) in /proc/version).
+    //    Capability flags remain fail-closed (false) when sysfs contract is absent.
+    const std::string proc_version = read_first_line(proc / "version");
+    if (matches_umbrella_identity(osrelease) || matches_umbrella_identity(proc_version)) {
+        info.detected = true;
+        info.source = "proc_version";
+        info.schema_version = 0U;
+        info.kernel_provider = "umbrella";
+    }
+
+    return info;
+}
+
 } // namespace
 
 HardwareProbe::HardwareProbe(std::string sysfs_root, std::string procfs_root) noexcept
@@ -258,9 +382,10 @@ HardwareTopology HardwareProbe::discover() const noexcept {
     const fs::path sys(sysfs_root_);
     const fs::path proc(procfs_root_);
 
-    // 1. Kernel version & SoC model
+    // 1. Kernel version, Umbrella Kernel capability contract & SoC model
     const auto kver = read_first_line(proc / "sys/kernel/osrelease");
     if (!kver.empty()) topo.kernel_version = kver;
+    topo.umbrella = discover_umbrella_kernel(sys, proc, kver);
 
     auto soc = read_first_line(sys / "devices/soc0/machine");
     if (soc.empty()) soc = read_first_line(sys / "devices/soc0/soc_id");
