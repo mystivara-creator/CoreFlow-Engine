@@ -120,6 +120,7 @@ fun CoreFlowApp(
     var updateReport by remember { mutableStateOf<CoreFlowUpdateChecker.UpdateCheckReport?>(null) }
     var updateBusy by remember { mutableStateOf(false) }
     var neuralModelInfo by remember { mutableStateOf(CoreFlowManager.InstalledNeuralModelInfo()) }
+    var neuralModelLoaded by remember { mutableStateOf(false) }
     var graphicsStackState by remember { mutableStateOf<io.coreflow.GraphicsApiController.GraphicsStackState?>(null) }
     var startupLoading by remember { mutableStateOf(true) }
     var startupStatusLabel by remember { mutableStateOf("") }
@@ -128,11 +129,17 @@ fun CoreFlowApp(
 
     LaunchedEffect(pendingTab, pendingDialoguePrompt) {
         if (pendingTab != null || pendingDialoguePrompt != null) {
+            val needsLiveTab = pendingTab == 2 || !pendingDialoguePrompt.isNullOrBlank()
+            if (needsLiveTab && !proMode) {
+                proMode = true
+                AppPreferences.setProMode(context, true)
+            }
             pendingTab?.let { if (it in 0..4) selectedTab = it }
             if (!pendingDialoguePrompt.isNullOrBlank()) {
                 activeDialoguePrompt = pendingDialoguePrompt
             }
             showAboutScreen = false
+            showStudioScreen = false
             onConsumeDeepLink()
         }
     }
@@ -237,6 +244,7 @@ fun CoreFlowApp(
             refreshStatus()
             if (selectedTab == 4) {
                 neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+                neuralModelLoaded = true
             }
             if (selectedTab == 3 || selectedTab == 4) {
                 graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
@@ -373,8 +381,9 @@ fun CoreFlowApp(
             }
         }
         if (selectedTab == 4) {
-            if (neuralModelInfo == null) {
+            if (!neuralModelLoaded) {
                 neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+                neuralModelLoaded = true
             }
             if (graphicsStackState == null) {
                 graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
@@ -761,7 +770,13 @@ fun CoreFlowApp(
                             if (!prompt.isNullOrBlank()) {
                                 activeDialoguePrompt = prompt
                             }
-                            selectTab(2)
+                            if (proMode) {
+                                selectTab(2)
+                            } else {
+                                proMode = true
+                                AppPreferences.setProMode(context, true)
+                                selectedTab = 2
+                            }
                         },
                         updateReport = updateReport,
                         onOpenUpdateCenter = { selectTab(4) },

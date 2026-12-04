@@ -1,6 +1,9 @@
 package io.coreflow.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.RuntimeShader
 import android.os.Build
 import android.os.PowerManager
@@ -521,14 +524,17 @@ fun HomeTab(
                         IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
                         Spacer(Modifier.height(11.dp))
 
+                        val smoothEnabled = status?.features?.frameSmoothness ?: true
+                        val smoothActive = isActive && smoothEnabled
                         LiteProtectionRow(
                             title = if (strings.isIndonesian) "Kelancaran Layar & Sentuhan" else "Display & Touch Fluidity",
                             detail = when {
                                 !isActive -> if (strings.isIndonesian) "Menggunakan pengaturan bawaan pabrik" else "Using stock factory behavior"
+                                !smoothEnabled -> if (strings.isIndonesian) "Dimatikan di Kontrol · Menggunakan pengaturan bawaan" else "Disabled in Control · Using stock behavior"
                                 isGamingNow -> if (strings.isIndonesian) "Mode Gaming · Frame & respons sentuhan diprioritaskan" else "Gaming Mode · Prioritizing steady frames & touch"
                                 else -> if (strings.isIndonesian) "$refreshHz Hz · Menjaga guliran tetap halus" else "$refreshHz Hz · Keeping scrolling fluid"
                             },
-                            active = isActive,
+                            active = smoothActive,
                             accent = blueInk,
                         )
 
@@ -1407,25 +1413,54 @@ private fun Modifier.coreFlowSoftHorizonBackdrop(
     var isResumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
-    DisposableEffect(lifecycleOwner) {
+    var powerSaveMode by remember(context) {
+        mutableStateOf(
+            runCatching {
+                (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+            }.getOrDefault(false),
+        )
+    }
+    DisposableEffect(context, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, _ ->
             isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    val allowMotion = remember(context, isResumed) {
-        if (!isResumed) {
-            false
-        } else {
-            val powerSave = runCatching {
+            powerSaveMode = runCatching {
                 (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
             }.getOrDefault(false)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                powerSaveMode = runCatching {
+                    (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+                }.getOrDefault(false)
+            }
+        }
+        val registered = runCatching {
+            val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                context.registerReceiver(receiver, filter)
+            }
+            true
+        }.getOrDefault(false)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (registered) {
+                runCatching { context.unregisterReceiver(receiver) }
+            }
+        }
+    }
+
+    val allowMotion = remember(context, isResumed, powerSaveMode) {
+        if (!isResumed || powerSaveMode) {
+            false
+        } else {
             val animScale = runCatching {
                 Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
             }.getOrDefault(1f)
-            !powerSave && animScale > 0f
+            animScale > 0f
         }
     }
 

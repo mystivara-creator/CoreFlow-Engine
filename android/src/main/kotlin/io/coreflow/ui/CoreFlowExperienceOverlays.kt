@@ -958,6 +958,9 @@ fun CoreFlowStudioScreen(
         suppressedJanks,
         preloaderBucket,
         dwellFiltered,
+        status?.mode,
+        status?.uclampSupported,
+        status?.oemYieldedNodes,
     ) {
         if (isIndonesian) {
             listOf(

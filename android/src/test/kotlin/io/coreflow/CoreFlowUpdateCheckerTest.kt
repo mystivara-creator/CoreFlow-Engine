@@ -305,5 +305,33 @@ class CoreFlowUpdateCheckerTest {
                 isCompanionApp = true,
             ),
         )
+        // v6.1.5 with CI_BUILD_NUMBER >= 100 reaches versionCode 64620+ and must still see v6.2.0 update
+        assertTrue(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.2.0",
+                remoteCode = 64600,
+                localVersion = "6.1.5",
+                localCode = 64620,
+                isCompanionApp = true,
+            ),
+        )
+        assertTrue(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.2.1",
+                remoteCode = 64700,
+                localVersion = "6.2.0",
+                localCode = 64720,
+                isCompanionApp = true,
+            ),
+        )
+        assertFalse(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.1.5",
+                remoteCode = 64500,
+                localVersion = "6.2.0",
+                localCode = 64720,
+                isCompanionApp = true,
+            ),
+        )
     }
 }

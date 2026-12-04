@@ -2441,6 +2441,7 @@ int main(int argc, char* argv[]) {
     int thermal_timer_fd = -1;
     bool timers_in_screen_off = false;
     bool awake_idle_cool_active = false;
+    bool active_fg_idle_cool = false;
     uint32_t active_thermal_interval_ms = 0U;
     uint64_t last_status_write_ms = 0U;
     ContextMode prev_published_mode = live_status.ctx.mode;
@@ -2456,16 +2457,19 @@ int main(int argc, char* argv[]) {
         const uint32_t target_thermal_ms = is_screen_off
             ? std::max(base_ms, charging_or_warm ? 4000u : 10000u)
             : (awake_idle_cool ? std::max(base_ms, 3000u) : base_ms);
+        const bool target_fg_idle_cool = !is_screen_off && awake_idle_cool;
         live_status.awake_cadence_hz = target_thermal_ms > 0u
             ? (1000.0 / static_cast<double>(target_thermal_ms))
             : 1.0;
         if (!fire_fg_now && !fire_thermal_now &&
             is_screen_off == timers_in_screen_off &&
-            target_thermal_ms == active_thermal_interval_ms) {
+            target_thermal_ms == active_thermal_interval_ms &&
+            target_fg_idle_cool == active_fg_idle_cool) {
             return;
         }
         timers_in_screen_off = is_screen_off;
         active_thermal_interval_ms = target_thermal_ms;
+        active_fg_idle_cool = target_fg_idle_cool;
         if (fg_timer_fd >= 0) {
             itimerspec fts{};
             if (!is_screen_off) {
@@ -2501,8 +2505,8 @@ int main(int argc, char* argv[]) {
             if (last_screen_off) return;
             // Instant wake-up: re-arm 200 ms foreground timer and base thermal timer within 50 ms.
             update_timer_cadence(false, false, true, true, false);
-        } else if (active_thermal_interval_ms > std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u)) {
-            // Instant <5ms snap-back from 0.33 Hz awake-idle cadence to 1 Hz active cadence on touch.
+        } else if (active_fg_idle_cool || active_thermal_interval_ms > std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u)) {
+            // Instant <5ms snap-back from 0.33 Hz awake-idle cadence to active 200 ms foreground cadence on touch.
             update_timer_cadence(false, false, true, false, false);
         }
         const uint64_t ctx_clock_override = sim_mode ? now_ms : 0ULL;
