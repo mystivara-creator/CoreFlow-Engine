@@ -117,6 +117,21 @@ void probe_sibling_usb_bypass_node(const fs::path& supply_root,
     }
 }
 
+void probe_qcom_battery_bypass_node(const fs::path& sys_root,
+                                    DiscoveredBatteryPaths& item) {
+    if (!item.bypass_node.empty()) return;
+    const auto resolved = canonical_under(sys_root / "class/qcom-battery", sys_root);
+    if (resolved.empty()) return;
+    const fs::path p = resolved / "input_suspend";
+    if (!regular_non_symlink(p)) return;
+    if (::access(p.c_str(), R_OK | W_OK) != 0) return;
+    const std::string val = line(p.string());
+    if (val != "0" && val != "1") return;
+    item.bypass_node = p.string();
+    item.bypass_enable_val = "1";
+    item.bypass_disable_val = "0";
+}
+
 DiscoveredBatteryPaths find_unambiguous_battery_supply(const fs::path& sys_root) {
     const fs::path supply_root = sys_root / "class/power_supply";
     std::error_code ec;
@@ -160,6 +175,7 @@ DiscoveredBatteryPaths find_unambiguous_battery_supply(const fs::path& sys_root)
         if (regular_non_symlink(capacity_path)) item.capacity_node = capacity_path.string();
         probe_bypass_node(resolved, item);
         probe_sibling_usb_bypass_node(supply_root, sys_root, item);
+        probe_qcom_battery_bypass_node(sys_root, item);
         item.valid = true;
         matches.push_back(std::move(item));
     }
