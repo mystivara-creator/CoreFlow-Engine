@@ -660,8 +660,9 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
     }
 
-    // 4b. Safe Devfreq Memory Bus Discovery (DDR / LLCC / GPUBW / MEMLAT / DRAM)
+    // 4b. Safe Devfreq & Qualcomm bus_dcvs Memory Bus Discovery (DDR / LLCC / GPUBW / MEMLAT / DRAM)
     {
+        std::set<std::string> seen_bus_min_freq;
         for (const auto& entry : child_dirs(sys / "class/devfreq", 48U)) {
             if (topo.memory_bus_nodes.size() >= 8U) break;
             const auto resolved = canonical_under(entry, sys);
@@ -693,12 +694,64 @@ HardwareTopology HardwareProbe::discover() const noexcept {
             if (!is_regular_writable(min_freq)) continue;
             const auto opps = parse_u64_list_sorted(read_first_line(resolved / "available_frequencies"));
             if (opps.size() < 2U) continue;
+            if (!seen_bus_min_freq.insert(min_freq.string()).second) continue;
             MemoryBusNodeInfo bus{};
             bus.name = dev_name;
             bus.device_path = resolved.string();
             bus.min_freq_path = min_freq.string();
             bus.opps_hz = opps;
             topo.memory_bus_nodes.push_back(std::move(bus));
+        }
+
+        // Qualcomm SM6475 / GKI 6.6 bus_dcvs driver (/sys/devices/system/cpu/bus_dcvs/{DDR,LLCC})
+        const fs::path bus_dcvs_root = sys / "devices/system/cpu/bus_dcvs";
+        for (const auto& domain_entry : child_dirs(bus_dcvs_root, 16U)) {
+            if (topo.memory_bus_nodes.size() >= 8U) break;
+            const std::string domain_name = domain_entry.filename().string();
+            const std::string domain_lower = to_lower_copy(domain_name);
+            if (domain_lower != "ddr" && domain_lower != "llcc") continue;
+
+            const auto resolved_domain = canonical_under(domain_entry, sys);
+            if (resolved_domain.empty()) continue;
+
+            const auto domain_opps =
+                parse_u64_list_sorted(read_first_line(resolved_domain / "available_frequencies"));
+
+            auto try_add_dcvs_node = [&](const fs::path& node_dir, const std::string& label) -> bool {
+                const fs::path min_freq = node_dir / "min_freq";
+                if (!is_regular_writable(min_freq)) return false;
+                uint64_t cur_val = 0U;
+                if (!parse_u64(read_first_line(min_freq), cur_val) || cur_val == 0U) return false;
+                auto opps = parse_u64_list_sorted(read_first_line(node_dir / "available_frequencies"));
+                if (opps.size() < 2U) opps = domain_opps;
+                if (opps.size() < 2U) return false;
+                if (!seen_bus_min_freq.insert(min_freq.string()).second) return false;
+                MemoryBusNodeInfo bus{};
+                bus.name = label;
+                bus.device_path = node_dir.string();
+                bus.min_freq_path = min_freq.string();
+                bus.opps_hz = std::move(opps);
+                topo.memory_bus_nodes.push_back(std::move(bus));
+                return true;
+            };
+
+            // Prefer direct domain min_freq if exposed; otherwise pick the first active voter
+            if (try_add_dcvs_node(resolved_domain, "bus_dcvs/" + domain_name)) continue;
+
+            for (const auto& voter_entry : child_dirs(resolved_domain, 16U)) {
+                const auto resolved_voter = canonical_under(voter_entry, sys);
+                if (resolved_voter.empty()) continue;
+                const std::string voter_name = voter_entry.filename().string();
+                const std::string voter_lower = to_lower_copy(voter_name);
+                if (voter_lower.find("thermal") != std::string::npos ||
+                    voter_lower.find("volt") != std::string::npos ||
+                    voter_lower.find("debug") != std::string::npos) {
+                    continue;
+                }
+                if (try_add_dcvs_node(resolved_voter, "bus_dcvs/" + domain_name + "/" + voter_name)) {
+                    break;
+                }
+            }
         }
     }
 
