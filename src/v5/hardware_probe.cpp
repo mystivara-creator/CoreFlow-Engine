@@ -787,7 +787,14 @@ HardwareTopology HardwareProbe::discover() const noexcept {
     // 6. VM & MGLRU nodes
     {
         const fs::path vm_root = proc / "sys/vm";
-        if (is_regular_writable(vm_root / "swappiness")) topo.vm.swappiness_path = (vm_root / "swappiness").string();
+        if (is_regular_writable(vm_root / "swappiness")) {
+            topo.vm.swappiness_path = (vm_root / "swappiness").string();
+            uint64_t swap_val = 0U;
+            if (parse_u64(read_first_line(vm_root / "swappiness"), swap_val) &&
+                swap_val >= 1U && swap_val <= 200U) {
+                topo.vm.baseline_swappiness = static_cast<uint32_t>(swap_val);
+            }
+        }
         if (is_regular_writable(vm_root / "page-cluster")) topo.vm.page_cluster_path = (vm_root / "page-cluster").string();
         if (is_regular_writable(vm_root / "vfs_cache_pressure")) topo.vm.vfs_cache_pressure_path = (vm_root / "vfs_cache_pressure").string();
         if (is_regular_writable(vm_root / "compaction_proactiveness")) topo.vm.compaction_proactiveness_path = (vm_root / "compaction_proactiveness").string();

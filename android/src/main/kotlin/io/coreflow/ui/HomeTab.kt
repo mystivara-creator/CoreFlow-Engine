@@ -98,6 +98,8 @@ fun HomeTab(
     proMode: Boolean = false,
     onOpenStudio: () -> Unit = {},
     onToggleProMode: (Boolean) -> Unit = {},
+    onSkipLearning: () -> Unit = {},
+    onRestartLearning: () -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val blueInk = IosPalette.blue(dark)
@@ -150,6 +152,18 @@ fun HomeTab(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
+                }
+            }
+
+            if (status != null && (status.systemLearning.active || status.systemLearning.steps.isNotEmpty())) {
+                item {
+                    SystemLearningCard(
+                        learning = status.systemLearning,
+                        isIndonesian = strings.isIndonesian,
+                        busy = busy,
+                        onSkip = onSkipLearning,
+                        onRestart = onRestartLearning,
+                    )
                 }
             }
 

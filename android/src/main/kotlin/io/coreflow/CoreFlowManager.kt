@@ -389,6 +389,42 @@ object CoreFlowManager {
         val sensorHealth: String = "healthy",
     )
 
+    data class SystemLearningStep(
+        val id: String,
+        val status: String = "pending",
+        val progressPct: Int = 0,
+        val detail: String = "",
+    )
+
+    data class SystemSelfEvaluation(
+        val enabled: Boolean = true,
+        val evalCount: Int = 0,
+        val lastEvalEpochMs: Long = 0L,
+        val healthScore: Int = 100,
+        val driftDetected: Boolean = false,
+        val summary: String = "",
+    )
+
+    data class SystemLearningStatus(
+        val active: Boolean = false,
+        val phase: String = "active_self_evaluating",
+        val trigger: String = "completed",
+        val previousVersion: String = "",
+        val currentVersion: String = "",
+        val startedEpochMs: Long = 0L,
+        val elapsedSec: Long = 0L,
+        val activeObservedSec: Long = 0L,
+        val minWindowSec: Long = 86400L,
+        val maxWindowSec: Long = 172800L,
+        val remainingSec: Long = 0L,
+        val overallProgressPct: Int = 100,
+        val completedSteps: Int = 6,
+        val totalSteps: Int = 6,
+        val currentStepId: String = "autonomous_readiness",
+        val selfEvaluation: SystemSelfEvaluation = SystemSelfEvaluation(),
+        val steps: List<SystemLearningStep> = emptyList(),
+    )
+
     data class DaemonStatus(
         val version: String,
         val isRunning: Boolean,
@@ -462,6 +498,7 @@ object CoreFlowManager {
         val apps: AppRules = AppRules(),
         val appDnaEntries: Map<String, AppDnaSummary> = emptyMap(),
         val daemonIntelligence: DaemonIntelligence = DaemonIntelligence(),
+        val systemLearning: SystemLearningStatus = SystemLearningStatus(),
     ) {
         val activePillars: Int
             get() {
@@ -478,6 +515,7 @@ object CoreFlowManager {
             "thermal_emergency" -> if (isIndonesian) "Darurat Termal" else "Thermal Emergency"
             "thermal_guard" -> "Thermal Guard"
             "boot_settle" -> if (isIndonesian) "Tenang Pasca-Boot" else "Boot Settle"
+            "system_learning" -> if (isIndonesian) "Mengamati Sistem (1-2 Hari)" else "Observing System (1-2 Days)"
             "excluded_oem" -> if (isIndonesian) "Stock OEM (Dikecualikan)" else "Stock OEM (Excluded)"
             "screen_off" -> if (isIndonesian) "Layar Mati" else "Screen Off"
             "gaming_3d" -> if (isIndonesian) "3D Gaming Otomatis" else "Auto 3D Gaming"
@@ -666,7 +704,7 @@ object CoreFlowManager {
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.2.1"),
+                version = json.optString("version", "6.2.2"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),
@@ -945,6 +983,52 @@ object CoreFlowManager {
                     preloaderDwellFiltered = intelligenceJson?.optLong("preloaderDwellFiltered", 0L) ?: 0L,
                     sensorHealth = intelligenceJson?.optString("sensorHealth", "healthy").orEmpty().ifBlank { "healthy" },
                 ),
+                systemLearning = run {
+                    val sl = json.optJSONObject("systemLearning")
+                    val se = sl?.optJSONObject("selfEvaluation")
+                    val stepsArr = sl?.optJSONArray("steps")
+                    val stepsList = buildList {
+                        if (stepsArr != null) {
+                            for (i in 0 until stepsArr.length()) {
+                                val st = stepsArr.optJSONObject(i) ?: continue
+                                add(
+                                    SystemLearningStep(
+                                        id = st.optString("id", "unknown"),
+                                        status = st.optString("status", "pending"),
+                                        progressPct = st.optInt("progressPct", 0).coerceIn(0, 100),
+                                        detail = st.optString("detail", ""),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    SystemLearningStatus(
+                        active = sl?.optBoolean("active", false) ?: false,
+                        phase = sl?.optString("phase", "active_self_evaluating").orEmpty().ifBlank { "active_self_evaluating" },
+                        trigger = sl?.optString("trigger", "completed").orEmpty().ifBlank { "completed" },
+                        previousVersion = sl?.optString("previousVersion", "").orEmpty(),
+                        currentVersion = sl?.optString("currentVersion", json.optString("version", "")).orEmpty(),
+                        startedEpochMs = sl?.optLong("startedEpochMs", 0L) ?: 0L,
+                        elapsedSec = sl?.optLong("elapsedSec", 0L) ?: 0L,
+                        activeObservedSec = sl?.optLong("activeObservedSec", 0L) ?: 0L,
+                        minWindowSec = sl?.optLong("minWindowSec", 86400L) ?: 86400L,
+                        maxWindowSec = sl?.optLong("maxWindowSec", 172800L) ?: 172800L,
+                        remainingSec = sl?.optLong("remainingSec", 0L) ?: 0L,
+                        overallProgressPct = sl?.optInt("overallProgressPct", 100)?.coerceIn(0, 100) ?: 100,
+                        completedSteps = sl?.optInt("completedSteps", stepsList.count { it.status == "completed" }) ?: 0,
+                        totalSteps = (sl?.optInt("totalSteps", maxOf(6, stepsList.size)) ?: 6).coerceAtLeast(1),
+                        currentStepId = sl?.optString("currentStepId", "autonomous_readiness").orEmpty(),
+                        selfEvaluation = SystemSelfEvaluation(
+                            enabled = se?.optBoolean("enabled", true) ?: true,
+                            evalCount = se?.optInt("evalCount", 0) ?: 0,
+                            lastEvalEpochMs = se?.optLong("lastEvalEpochMs", 0L) ?: 0L,
+                            healthScore = se?.optInt("healthScore", 100)?.coerceIn(0, 100) ?: 100,
+                            driftDetected = se?.optBoolean("driftDetected", false) ?: false,
+                            summary = se?.optString("summary", "").orEmpty(),
+                        ),
+                        steps = stepsList,
+                    )
+                },
             ).also { parsed ->
                 lastRawStatusJson = lastLine
                 lastParsedStatus = parsed
@@ -1218,6 +1302,20 @@ object CoreFlowManager {
     suspend fun rollbackBaseline(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --rollback-baseline")
+            Unit
+        }
+    }
+
+    suspend fun skipSystemLearning(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --learning-skip")
+            Unit
+        }
+    }
+
+    suspend fun restartSystemLearning(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --learning-restart")
             Unit
         }
     }

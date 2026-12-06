@@ -1,7 +1,7 @@
 id=cfae_framework
 name=CoreFlow Engine (CFAE)
-version=v6.2.1
-versionCode=64700
+version=v6.2.2
+versionCode=64800
 author=mystivara-creator
-description=CFAE System Framework / CoreFlow Engine v6.2.1: 100% Zero-Profile Unified Autonomous Engine, Umbrella Kernel Synergy, Hybrid CFW2/ONNX Neural AI, Proactive 38C Cool-Glide, Sovereign Tamper Guard (0444 lock), CFDNA2 Context Learning & Boot-Calm Sanctuary.
+description=Autonomous Android performance, thermal, and memory optimizer that learns your device and daily habits before tuning the system smoothly and safely.
 updateJson=https://github.com/mystivara-creator/CoreFlow-Engine/releases/latest/download/update.json

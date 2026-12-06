@@ -107,6 +107,7 @@ int main() {
     assert(topo.storage_queues.size() == 1U);
     assert(topo.storage_queues[0].baseline_read_ahead_kb == 512U);
     assert(!topo.vm.mglru_min_ttl_path.empty());
+    assert(topo.vm.baseline_swappiness == 100U);
 
     assert(!probe.is_screen_off(topo));
     write_file(bl / "brightness", "0\n");
