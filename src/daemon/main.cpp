@@ -2338,6 +2338,9 @@ int main(int argc, char* argv[]) {
     };
 
     (void)frame_bridge.start([&](const FrameEvent& ev) {
+        if (boot_dec.boot_settle_active || system_learner.is_observing() || config.inspection_mode) {
+            return;
+        }
         if (ev.kind != FrameEventKind::FrameTimelineWindow || ev.frame_count == 0U || ev.missed_frames == 0U) {
             return;
         }
@@ -3613,6 +3616,14 @@ int main(int argc, char* argv[]) {
                         config.enable_thermal_pacing,
                         build_envelope_telemetry(), now_ms);
                     longevity.monitor_battery_thermals(soc_temp);
+                } else {
+                    thermal_envelope.apply(
+                        topo, ContextMode::Excluded, live_status.ctx.effective_profile,
+                        1.0, false, false,
+                        build_envelope_telemetry(), now_ms);
+                    if (baseline.has_active_mutations()) {
+                        (void)baseline.rollback_all();
+                    }
                 }
             } else {
                 // Phase 3 (Exponential Soft-Start Ramp) & Steady Active Operation:

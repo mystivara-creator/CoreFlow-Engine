@@ -482,9 +482,9 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
         if (in != nullptr && !in->soc_model.empty()) {
             std::ostringstream d;
             d << in->soc_model;
-            if (in->umbrella_detected) d << " · Umbrella Kernel";
-            if (in->zram_bytes > 0ULL) d << " · ZRAM " << format_gb(in->zram_bytes);
-            if (in->baseline_swappiness > 0U) d << " · OEM swappiness " << in->baseline_swappiness;
+            if (in->umbrella_detected) d << " | Umbrella Kernel";
+            if (in->zram_bytes > 0ULL) d << " | ZRAM " << format_gb(in->zram_bytes);
+            if (in->baseline_swappiness > 0U) d << " | OEM swappiness " << in->baseline_swappiness;
             st.detail = d.str();
         } else {
             st.detail = hw_ready ? "Hardware topology & OEM sysfs baselines mapped"
@@ -560,7 +560,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
             st.status = done ? LearningStepStatus::Completed
                              : (mem_samples_ > 0ULL ? LearningStepStatus::InProgress : LearningStepStatus::Pending);
             st.progress_pct = done ? 100U : static_cast<uint32_t>(std::clamp(std::lround(pct * 100.0), 0L, 99L));
-            st.detail = "Observed " + std::to_string(mem_samples_) + " samples · avg health " +
+            st.detail = "Observed " + std::to_string(mem_samples_) + " samples | avg health " +
                         std::to_string(static_cast<int>(std::lround(baseline_avg_mem_health_))) + "%";
         }
     }
@@ -584,7 +584,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
             st.status = done ? LearningStepStatus::Completed
                              : (s.elapsed_sec > 0ULL || apps > 0U ? LearningStepStatus::InProgress : LearningStepStatus::Pending);
             st.progress_pct = done ? 100U : static_cast<uint32_t>(std::clamp(std::lround(pct * 100.0), 0L, 99L));
-            st.detail = std::to_string(apps) + " apps · " + std::to_string(buckets_seen) + "/4 time periods · " +
+            st.detail = std::to_string(apps) + " apps | " + std::to_string(buckets_seen) + "/4 time periods | " +
                         format_hours(s.elapsed_sec) + " / 24-48h";
         }
     }
