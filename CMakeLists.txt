@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(CoreFlowEngine VERSION 6.2.1 LANGUAGES CXX)
+project(CoreFlowEngine VERSION 6.2.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,6 +61,7 @@ set(COREFLOW_V5_SOURCES
     src/v6/app_dna_store.cpp
     src/v6/schedstat_sensor.cpp
     src/v6/vmstat_thrashing_sensor.cpp
+    src/v6/system_observation_learner.cpp
     src/kernel/baseline_store.cpp
     src/kernel/mutation_coordinator.cpp
     src/kernel/mount_topology.cpp
@@ -218,6 +219,12 @@ if(CORE_FLOW_BUILD_TESTS)
         target_link_libraries(test_v6_p99_and_edp_knee PRIVATE pthread)
     endif()
     add_test(NAME V6P99AndEdpKneeTest COMMAND test_v6_p99_and_edp_knee)
+
+    add_executable(test_v6_system_observation_learner
+        tests/test_v6_system_observation_learner.cpp
+        src/v6/system_observation_learner.cpp
+    )
+    add_test(NAME V6SystemObservationLearnerTest COMMAND test_v6_system_observation_learner)
 
     # Foundational Infrastructure & Safety Tests
     add_executable(test_mount_topology

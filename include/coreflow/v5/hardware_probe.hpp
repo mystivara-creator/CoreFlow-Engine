@@ -78,6 +78,7 @@ struct StorageQueueInfo {
 
 struct VmNodesInfo {
     std::string swappiness_path;
+    uint32_t baseline_swappiness{0};
     std::string page_cluster_path;
     std::string vfs_cache_pressure_path;
     std::string mglru_enabled_path;

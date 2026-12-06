@@ -41,6 +41,7 @@ import { execNativeKsuShell, hasNativeKernelSuBridge } from './bridge/daemonBrid
 import { BaselineGuardianCard } from './components/BaselineGuardianCard';
 import { LiveReactionStream } from './components/LiveReactionStream';
 import { PixelHeader } from './components/PixelHeader';
+import { SystemLearningCard } from './components/SystemLearningCard';
 import {
   AppDnaEntrySummary,
   buildSafeSetConfigArg,
@@ -598,7 +599,7 @@ export const App: React.FC = () => {
       } else {
         setStatus((prev) => ({ ...prev, running: true, pid: 1428, inspectionMode: false }));
       }
-      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.1 Unified Autonomous daemon started.');
+      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.2 Unified Autonomous daemon started.');
       setFeedback(isId ? 'Daemon CoreFlow aktif.' : 'CoreFlow daemon started.');
     } catch (err) {
       setErrorMsg(`Unable to start daemon: ${String(err)}`);
@@ -717,6 +718,68 @@ export const App: React.FC = () => {
       setFeedback(isId ? 'Baseline OEM berhasil dipulihkan.' : 'OEM baseline restored cleanly.');
     } catch (err) {
       setErrorMsg(`Restore failed: ${String(err)}`);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const handleLearningSkip = async () => {
+    setRestoring(true);
+    try {
+      if (isNativeBridge) {
+        await execChecked(`${RESOLVE_BIN}; "$BIN" --learning-skip`);
+        await refreshNative();
+      } else {
+        setStatus((prev) => ({
+          ...prev,
+          systemLearning: {
+            ...prev.systemLearning,
+            active: false,
+            phase: 'active_self_evaluating',
+            overallProgressPct: 100,
+            completedSteps: prev.systemLearning.totalSteps,
+          },
+        }));
+      }
+      setFeedback(
+        isId
+          ? 'Observasi dilewati. Optimasi otonom & evaluasi mandiri kini aktif.'
+          : 'Observation skipped. Autonomous optimization & self-evaluation active.'
+      );
+    } catch (err) {
+      setErrorMsg(`Learning skip failed: ${String(err)}`);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const handleLearningRestart = async () => {
+    setRestoring(true);
+    try {
+      if (isNativeBridge) {
+        await execChecked(`${RESOLVE_BIN}; "$BIN" --learning-restart`);
+        await refreshNative();
+      } else {
+        setStatus((prev) => ({
+          ...prev,
+          systemLearning: {
+            ...prev.systemLearning,
+            active: true,
+            phase: 'observing',
+            trigger: 'manual_restart',
+            overallProgressPct: 16,
+            completedSteps: 1,
+            remainingSec: 86400,
+          },
+        }));
+      }
+      setFeedback(
+        isId
+          ? 'Daemon mulai mengamati ulang sistem Anda selama 1–2 hari penuh.'
+          : 'Daemon restarted 1–2 day zero-mutation system observation.'
+      );
+    } catch (err) {
+      setErrorMsg(`Learning restart failed: ${String(err)}`);
     } finally {
       setRestoring(false);
     }
@@ -873,6 +936,13 @@ export const App: React.FC = () => {
         {/* ========================= TAB 1: HOME ========================= */}
         {activeTab === 'home' && !proMode && (
           <div className="space-y-4">
+            <SystemLearningCard
+              learning={status.systemLearning}
+              isId={isId}
+              busy={restoring}
+              onSkip={() => void handleLearningSkip()}
+              onRestart={() => void handleLearningRestart()}
+            />
             {/* Lite Mode: Authentic HyperOS 4 Soft-Glass Live Engine Hero */}
             <section className="cf-soft-horizon space-y-4 p-4 sm:p-5">
               <div className="flex items-center justify-between gap-2">
@@ -1092,6 +1162,13 @@ export const App: React.FC = () => {
 
         {activeTab === 'home' && proMode && (
           <div className="space-y-4">
+            <SystemLearningCard
+              learning={status.systemLearning}
+              isId={isId}
+              busy={restoring}
+              onSkip={() => void handleLearningSkip()}
+              onRestart={() => void handleLearningRestart()}
+            />
             {/* Hero Status Card */}
             <section className="md3-card-elevated space-y-3.5 p-4">
               <div className="flex items-start justify-between gap-2">

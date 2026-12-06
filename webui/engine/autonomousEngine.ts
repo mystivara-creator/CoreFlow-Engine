@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.2.1 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.2.2 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -321,6 +321,7 @@ export interface CoreFlowV5Status {
   hardware: CoreFlowHardwareInfo;
   graphics: GraphicsTelemetry;
   daemonIntelligence: DaemonIntelligenceTelemetry;
+  systemLearning: SystemLearningTelemetry;
   memory: MemorySnapshot;
   cpuClusters: CpuClusterSnapshot[];
   thermalZones: ThermalZoneSnapshot[];
@@ -328,6 +329,42 @@ export interface CoreFlowV5Status {
   batteryPower: BatteryPowerTelemetry;
   session: SessionSummary;
   history: HistorySample[];
+}
+
+export interface SystemLearningStep {
+  id: string;
+  status: 'pending' | 'in_progress' | 'completed';
+  progressPct: number;
+  detail: string;
+}
+
+export interface SystemSelfEvaluation {
+  enabled: boolean;
+  evalCount: number;
+  lastEvalEpochMs: number;
+  healthScore: number;
+  driftDetected: boolean;
+  summary: string;
+}
+
+export interface SystemLearningTelemetry {
+  active: boolean;
+  phase: 'observing' | 'active_self_evaluating';
+  trigger: string;
+  previousVersion: string;
+  currentVersion: string;
+  startedEpochMs: number;
+  elapsedSec: number;
+  activeObservedSec: number;
+  minWindowSec: number;
+  maxWindowSec: number;
+  remainingSec: number;
+  overallProgressPct: number;
+  completedSteps: number;
+  totalSteps: number;
+  currentStepId: string;
+  selfEvaluation: SystemSelfEvaluation;
+  steps: SystemLearningStep[];
 }
 
 export interface ReactionLogEvent {
@@ -355,6 +392,8 @@ export function formatAutonomousRegime(regime: string, isId: boolean): string {
       return 'Thermal Guard';
     case 'boot_settle':
       return isId ? 'Tenang Pasca-Boot' : 'Boot Settle';
+    case 'system_learning':
+      return isId ? 'Mengamati Sistem (1-2 Hari)' : 'Observing System (1-2 Days)';
     case 'excluded_oem':
       return isId ? 'Stock OEM (Dikecualikan)' : 'Stock OEM (Excluded)';
     case 'screen_off':
@@ -631,7 +670,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.2.1',
+    version: typeof raw.version === 'string' ? raw.version : '6.2.2',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -893,6 +932,48 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         sensorHealth: typeof di.sensorHealth === 'string' && di.sensorHealth.length > 0 ? di.sensorHealth : 'healthy',
       };
     })(),
+    systemLearning: (() => {
+      const sl = isRecord(raw.systemLearning) ? raw.systemLearning : {};
+      const se = isRecord(sl.selfEvaluation) ? sl.selfEvaluation : {};
+      const stepsRaw = Array.isArray(sl.steps) ? sl.steps : [];
+      const steps: SystemLearningStep[] = stepsRaw
+        .filter((item): item is Record<string, unknown> => isRecord(item))
+        .map((item) => {
+          const st = item.status === 'completed' || item.status === 'in_progress' ? item.status : 'pending';
+          return {
+            id: typeof item.id === 'string' ? item.id : 'unknown',
+            status: st,
+            progressPct: isFiniteNum(item.progressPct) ? Math.max(0, Math.min(100, Math.round(item.progressPct))) : 0,
+            detail: typeof item.detail === 'string' ? item.detail : '',
+          };
+        });
+      return {
+        active: sl.active === true,
+        phase: sl.phase === 'observing' ? 'observing' : 'active_self_evaluating',
+        trigger: typeof sl.trigger === 'string' ? sl.trigger : 'completed',
+        previousVersion: typeof sl.previousVersion === 'string' ? sl.previousVersion : '',
+        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.2'),
+        startedEpochMs: isFiniteNum(sl.startedEpochMs) ? sl.startedEpochMs : 0,
+        elapsedSec: isFiniteNum(sl.elapsedSec) ? Math.max(0, Math.round(sl.elapsedSec)) : 0,
+        activeObservedSec: isFiniteNum(sl.activeObservedSec) ? Math.max(0, Math.round(sl.activeObservedSec)) : 0,
+        minWindowSec: isFiniteNum(sl.minWindowSec) ? Math.max(3600, Math.round(sl.minWindowSec)) : 86400,
+        maxWindowSec: isFiniteNum(sl.maxWindowSec) ? Math.max(3600, Math.round(sl.maxWindowSec)) : 172800,
+        remainingSec: isFiniteNum(sl.remainingSec) ? Math.max(0, Math.round(sl.remainingSec)) : 0,
+        overallProgressPct: isFiniteNum(sl.overallProgressPct) ? Math.max(0, Math.min(100, Math.round(sl.overallProgressPct))) : 100,
+        completedSteps: isFiniteNum(sl.completedSteps) ? Math.max(0, Math.round(sl.completedSteps)) : steps.filter((x) => x.status === 'completed').length,
+        totalSteps: isFiniteNum(sl.totalSteps) ? Math.max(1, Math.round(sl.totalSteps)) : Math.max(6, steps.length),
+        currentStepId: typeof sl.currentStepId === 'string' ? sl.currentStepId : 'autonomous_readiness',
+        selfEvaluation: {
+          enabled: se.enabled !== false,
+          evalCount: isFiniteNum(se.evalCount) ? Math.max(0, Math.round(se.evalCount)) : 0,
+          lastEvalEpochMs: isFiniteNum(se.lastEvalEpochMs) ? se.lastEvalEpochMs : 0,
+          healthScore: isFiniteNum(se.healthScore) ? Math.max(0, Math.min(100, Math.round(se.healthScore))) : 100,
+          driftDetected: se.driftDetected === true,
+          summary: typeof se.summary === 'string' ? se.summary : '',
+        },
+        steps,
+      };
+    })(),
     memory: {
       totalBytes: isFiniteNum(mem.totalBytes) ? mem.totalBytes : (isFiniteNum(hw.ramBytes) ? hw.ramBytes : 0),
       availableBytes: isFiniteNum(mem.availableBytes) ? mem.availableBytes : 0,
@@ -993,7 +1074,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.2.1',
+    version: '6.2.2',
     running: true,
     pid: 1428,
     profile: 'autonomous',
@@ -1157,6 +1238,39 @@ export function createPreviewStatus(): CoreFlowV5Status {
       preloaderBucket: 'day',
       preloaderDwellFiltered: 14,
       sensorHealth: 'healthy',
+    },
+    systemLearning: {
+      active: false,
+      phase: 'active_self_evaluating',
+      trigger: 'completed',
+      previousVersion: '',
+      currentVersion: '6.2.2',
+      startedEpochMs: now - 36 * 3600 * 1000,
+      elapsedSec: 36 * 3600,
+      activeObservedSec: 8 * 3600,
+      minWindowSec: 86400,
+      maxWindowSec: 172800,
+      remainingSec: 0,
+      overallProgressPct: 100,
+      completedSteps: 6,
+      totalSteps: 6,
+      currentStepId: 'autonomous_readiness',
+      selfEvaluation: {
+        enabled: true,
+        evalCount: 4,
+        lastEvalEpochMs: now - 1800 * 1000,
+        healthScore: 94,
+        driftDetected: false,
+        summary: 'Healthy (score 94/100): mem 86%, 4 effective causal domains, 18 apps profiled',
+      },
+      steps: [
+        { id: 'hardware_baseline', status: 'completed', progressPct: 100, detail: 'Snapdragon 8 Gen 3 · ZRAM 4.0 GB · OEM swappiness 100' },
+        { id: 'thermal_characterization', status: 'completed', progressPct: 100, detail: 'Calibrated (78% conf, ~1850 mW sustainable)' },
+        { id: 'silicon_edp_profiling', status: 'completed', progressPct: 100, detail: 'EDP knee profiled (6 bins, 85% conf)' },
+        { id: 'memory_storage_baseline', status: 'completed', progressPct: 100, detail: 'Baseline mem health 86% (1420 active observations)' },
+        { id: 'usage_app_dna', status: 'completed', progressPct: 100, detail: '18 apps learned across 4/4 daily periods' },
+        { id: 'autonomous_readiness', status: 'completed', progressPct: 100, detail: 'Autonomous engine active with continuous 6h self-evaluation' },
+      ],
     },
     memory: {
       totalBytes: 12 * 1024 * 1024 * 1024,

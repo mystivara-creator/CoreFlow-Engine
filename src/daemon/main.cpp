@@ -1,6 +1,6 @@
 /**
  * @file main.cpp
- * @brief CFAE System Framework / CoreFlow Engine v6.2.1 — Unified Zero-Profile Autonomous Daemon.
+ * @brief CFAE System Framework / CoreFlow Engine v6.2.2 — Unified Zero-Profile Autonomous Daemon.
  *
  * Pillars:
  *  1. Sovereign Tamper Guard (0444 lease lock, Reclaim-First + 3x/5s circuit breaker, IPC broadcast)
@@ -38,6 +38,7 @@
 #include "coreflow/v6/oem_collaboration_map.hpp"
 #include "coreflow/v6/schedstat_sensor.hpp"
 #include "coreflow/v6/semantic_knob_engine.hpp"
+#include "coreflow/v6/system_observation_learner.hpp"
 #include "coreflow/v6/vmstat_thrashing_sensor.hpp"
 #include "coreflow-engine/src/bridge.rs.h"
 
@@ -81,7 +82,7 @@ namespace {
 constexpr char kStateDir[] = "/data/adb/coreflow";
 constexpr char kRamStatusDir[] = "/dev/.coreflow";
 constexpr char kPidPath[] = "/data/adb/coreflow/coreflowd.pid";
-constexpr char kVersion[] = "6.2.1";
+constexpr char kVersion[] = "6.2.2";
 
 void emit_log(bool is_error, const std::string& message) {
     if (is_error) std::cerr << message << "\n";
@@ -794,6 +795,8 @@ struct RuntimeStatusData {
     std::string sensor_health{"healthy"};
     // Phase 3: Online Silicon EDP Knee Discovery (`silicon_edp.map`, CFEDP2)
     v6::EdpSnapshot silicon_edp{};
+    // Multi-Day System Observation & Continuous Self-Evaluation (`system_learning.cfsl`, CFSL1)
+    v6::SystemLearningSnapshot system_learning{};
     std::vector<v6::AppDnaEntry> app_dna_entries{};
     std::vector<HistoryPoint> history{};
 };
@@ -811,6 +814,7 @@ std::string compute_autonomous_regime(const RuntimeStatusData& s) {
     if (s.thermal_emergency) return "thermal_emergency";
     if (s.thermal_guard) return "thermal_guard";
     if (s.boot_settle_active) return "boot_settle";
+    if (s.system_learning.active) return "system_learning";
     if (s.ctx.mode == ContextMode::Excluded) return "excluded_oem";
     if (s.ctx.mode == ContextMode::ScreenOff) return "screen_off";
     if (s.ctx.mode == ContextMode::Gaming) return "gaming_3d";
@@ -1018,6 +1022,44 @@ std::string build_status_json(const RuntimeStatusData& s) {
         ? (s.session.scale_sum / static_cast<double>(s.session.scale_samples))
         : s.capacity_scale;
 
+    const auto serialize_system_learning = [](const v6::SystemLearningSnapshot& sl) -> std::string {
+        std::ostringstream o;
+        o << "{\"active\":" << (sl.active ? "true" : "false")
+          << ",\"phase\":" << json_str(sl.phase)
+          << ",\"trigger\":" << json_str(sl.trigger)
+          << ",\"previousVersion\":" << json_str(sl.previous_version)
+          << ",\"currentVersion\":" << json_str(sl.current_version.empty() ? std::string(kVersion) : sl.current_version)
+          << ",\"startedEpochMs\":" << sl.started_epoch_ms
+          << ",\"elapsedSec\":" << sl.elapsed_sec
+          << ",\"activeObservedSec\":" << sl.active_observed_sec
+          << ",\"minWindowSec\":" << sl.min_window_sec
+          << ",\"maxWindowSec\":" << sl.max_window_sec
+          << ",\"remainingSec\":" << sl.remaining_sec
+          << ",\"overallProgressPct\":" << sl.overall_progress_pct
+          << ",\"completedSteps\":" << sl.completed_steps
+          << ",\"totalSteps\":" << sl.total_steps
+          << ",\"currentStepId\":" << json_str(sl.current_step_id)
+          << ",\"selfEvaluation\":{"
+          << "\"enabled\":" << (sl.self_evaluation.enabled ? "true" : "false")
+          << ",\"evalCount\":" << sl.self_evaluation.eval_count
+          << ",\"lastEvalEpochMs\":" << sl.self_evaluation.last_eval_epoch_ms
+          << ",\"healthScore\":" << sl.self_evaluation.health_score
+          << ",\"driftDetected\":" << (sl.self_evaluation.drift_detected ? "true" : "false")
+          << ",\"summary\":" << json_str(sl.self_evaluation.summary)
+          << "},\"steps\":[";
+        for (size_t i = 0U; i < sl.steps.size(); ++i) {
+            if (i != 0U) o << ',';
+            const auto& st = sl.steps[i];
+            o << "{\"id\":" << json_str(st.id)
+              << ",\"status\":" << json_str(v6::SystemObservationLearner::step_status_str(st.status))
+              << ",\"progressPct\":" << st.progress_pct
+              << ",\"detail\":" << json_str(st.detail)
+              << "}";
+        }
+        o << "]}";
+        return o.str();
+    };
+
     std::ostringstream out;
     out << "{\"version\":" << json_str(kVersion)
         << ",\"running\":" << (s.running ? "true" : "false")
@@ -1030,6 +1072,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"mode\":" << json_str(s.thermal_emergency ? "THERMAL_EMERGENCY"
                                     : s.thermal_guard ? "THERMAL_GUARD"
                                     : s.boot_settle_active ? "BOOT_SETTLE"
+                                    : s.system_learning.active ? "LEARNING"
                                     : ContextEngine::mode_name(s.ctx.mode))
         << ",\"bootSettleActive\":" << (s.boot_settle_active ? "true" : "false")
         << ",\"bootSettleDurationSec\":" << safe_num(s.boot_settle_duration_sec)
@@ -1226,6 +1269,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"preloaderDwellFiltered\":" << s.preloader_dwell_filtered
         << ",\"sensorHealth\":" << json_str(s.sensor_health)
         << "}"
+        << ",\"systemLearning\":" << serialize_system_learning(s.system_learning)
         << ",\"memory\":{"
         << "\"totalBytes\":" << s.memory.total_bytes
         << ",\"availableBytes\":" << s.memory.available_bytes
@@ -1957,10 +2001,32 @@ int main(int argc, char* argv[]) {
         if (cmd == "--stop" || cmd == "--rollback-baseline") {
             return stop_daemon();
         }
+        if (cmd == "--learning-skip") {
+            (void)ensure_secure_state_dir();
+            HardwareProbe probe_cli;
+            const auto topo_cli = probe_cli.discover();
+            const std::string rom_cli = v6::OemCollaborationMap::discover_rom_fingerprint("/proc");
+            const bool ok = v6::SystemObservationLearner::write_skip_command(
+                kStateDir, kVersion, topo_cli.kernel_version, rom_cli, epoch_now_ms());
+            const pid_t pid = daemon_pid();
+            if (pid > 0) (void)::kill(pid, SIGHUP);
+            return ok ? 0 : 1;
+        }
+        if (cmd == "--learning-restart") {
+            (void)ensure_secure_state_dir();
+            HardwareProbe probe_cli;
+            const auto topo_cli = probe_cli.discover();
+            const std::string rom_cli = v6::OemCollaborationMap::discover_rom_fingerprint("/proc");
+            const bool ok = v6::SystemObservationLearner::write_restart_command(
+                kStateDir, kVersion, topo_cli.kernel_version, rom_cli, epoch_now_ms());
+            const pid_t pid = daemon_pid();
+            if (pid > 0) (void)::kill(pid, SIGHUP);
+            return ok ? 0 : 1;
+        }
         if (cmd == "--daemon" || cmd == "-d") {
             fork_daemon = true;
         } else {
-            std::cerr << "Usage: coreflowd [--daemon|--status|--capabilities|--atlas|--episodes|--journal|--diag|--recover-only|--stop|--rollback-baseline|--set-config key=value ...|--resolve-tamper <node> <RESYNC|ENFORCE>]\n";
+            std::cerr << "Usage: coreflowd [--daemon|--status|--capabilities|--atlas|--episodes|--journal|--diag|--recover-only|--stop|--rollback-baseline|--learning-skip|--learning-restart|--set-config key=value ...|--resolve-tamper <node> <RESYNC|ENFORCE>]\n";
             return 2;
         }
     } else if (argc != 1) {
@@ -2039,7 +2105,7 @@ int main(int argc, char* argv[]) {
         return sim_mode ? virtual_clock_ms : epoch_now_ms();
     };
 
-    // CFAE System Framework / CoreFlow Engine v6.2.1 Runtime Composition
+    // CFAE System Framework / CoreFlow Engine v6.2.2 Runtime Composition
     DaemonConfig config = load_active_config();
     HardwareProbe probe(sysfs_root, procfs_root);
     HardwareTopology topo = probe.discover();
@@ -2061,6 +2127,9 @@ int main(int argc, char* argv[]) {
     causal_verifier.initialize(state_dir, topo.kernel_version, rom_fp);
     v6::EdpKneeCalibrator edp_calibrator;
     edp_calibrator.initialize(state_dir, topo.kernel_version, rom_fp);
+    v6::SystemObservationLearner system_learner;
+    const bool skip_initial_obs = sim_mode || (std::getenv("COREFLOW_SKIP_SYSTEM_LEARNING") != nullptr);
+    system_learner.initialize(state_dir, kVersion, topo.kernel_version, rom_fp, clock_epoch_ms(), skip_initial_obs);
     v6::ChassisTempFuser chassis_fuser;
     StorageMemoryActuator storage_memory(baseline, procfs_root, &oem_map, &causal_verifier);
     ThermalEnvelopeActuator thermal_envelope(baseline, &oem_map, &causal_verifier);
@@ -2199,6 +2268,7 @@ int main(int argc, char* argv[]) {
     });
     live_status.boot_settle_active = boot_dec.boot_settle_active;
     live_status.boot_settle_duration_sec = boot_dec.settle_duration_sec;
+    live_status.system_learning = system_learner.snapshot();
     live_status.boot_settle_exit_reason = boot_dec.exit_reason;
     live_status.boot_ramp_progress = boot_dec.ramp_alpha;
     live_status.autonomous_regime = compute_autonomous_regime(live_status);
@@ -2210,8 +2280,8 @@ int main(int argc, char* argv[]) {
     decision_journal.record(
         clock_epoch_ms(), "context", "Boot",
         boot_dec.boot_settle_active
-            ? "CFAE System Framework v6.2.1 initialized in BOOT_SETTLE sanctuary (Zero-Profile Autonomous)"
-            : "CFAE System Framework v6.2.1 initialized (Zero-Profile Autonomous)",
+            ? "CFAE System Framework v6.2.2 initialized in BOOT_SETTLE sanctuary (Zero-Profile Autonomous)"
+            : "CFAE System Framework v6.2.2 initialized (Zero-Profile Autonomous)",
         "verified", -1.0, 0.0, 1.0);
     live_status.episodes = decision_journal.recent(16U);
     uint64_t last_sysfs_active_ms = 0U;
@@ -2263,8 +2333,8 @@ int main(int argc, char* argv[]) {
         return recent_touch ||
                live_status.gpu_busy_pct.value_or(0.0) >= 25.0 ||
                live_status.cpu_util_pct >= 35.0 ||
-               live_status.runqueue_delay_ms >= 0.5 ||
-               live_status.starvation_pressure > 0.05;
+               live_status.runqueue_delay_ms >= 2.0 ||
+               live_status.starvation_pressure >= 0.15;
     };
 
     (void)frame_bridge.start([&](const FrameEvent& ev) {
@@ -2480,11 +2550,14 @@ int main(int argc, char* argv[]) {
                                           bool fire_fg_now, bool fire_thermal_now,
                                           bool awake_idle_cool = false) {
         if (sim_mode) return;
+        const bool obs_mode = system_learner.is_observing();
         const uint32_t base_ms = std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u);
         const uint32_t target_thermal_ms = is_screen_off
             ? std::max(base_ms, charging_or_warm ? 4000u : 10000u)
-            : (awake_idle_cool ? std::max(base_ms, 3000u) : base_ms);
-        const bool target_fg_idle_cool = !is_screen_off && awake_idle_cool;
+            : (awake_idle_cool
+                   ? std::max(base_ms, 3000u)
+                   : (obs_mode ? std::max(base_ms, 2000u) : base_ms));
+        const bool target_fg_idle_cool = !is_screen_off && (awake_idle_cool || obs_mode);
         live_status.awake_cadence_hz = target_thermal_ms > 0u
             ? (1000.0 / static_cast<double>(target_thermal_ms))
             : 1.0;
@@ -2500,11 +2573,18 @@ int main(int argc, char* argv[]) {
         if (fg_timer_fd >= 0) {
             itimerspec fts{};
             if (!is_screen_off) {
-                const long fg_ns = awake_idle_cool ? 500'000'000L : 200'000'000L;
-                fts.it_interval.tv_sec = 0;
-                fts.it_interval.tv_nsec = fg_ns;
-                fts.it_value.tv_sec = 0;
-                fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : fg_ns;
+                if (obs_mode) {
+                    fts.it_interval.tv_sec = 1;
+                    fts.it_interval.tv_nsec = 0;
+                    fts.it_value.tv_sec = fire_fg_now ? 0 : 1;
+                    fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : 0;
+                } else {
+                    const long fg_ns = awake_idle_cool ? 500'000'000L : 200'000'000L;
+                    fts.it_interval.tv_sec = 0;
+                    fts.it_interval.tv_nsec = fg_ns;
+                    fts.it_value.tv_sec = 0;
+                    fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : fg_ns;
+                }
             }
             (void)::timerfd_settime(fg_timer_fd, 0, &fts, nullptr);
         }
@@ -2539,6 +2619,9 @@ int main(int argc, char* argv[]) {
         const uint64_t ctx_clock_override = sim_mode ? now_ms : 0ULL;
         feedforward_freeze_until_ms = std::max<uint64_t>(feedforward_freeze_until_ms, now_ms + uint64_t{700});
         context_engine.notify_touch(now_ms);
+        if (system_learner.is_observing()) {
+            return;
+        }
         if (boot_dec.boot_settle_active) {
             // Touch-Aware Soft Bypass during BOOT_SETTLE: light per-TID UI/SF UClamp ONLY for real apps
             // (never system launchers), keeping 0 sysfs writes and 0 storage preread.
@@ -2611,6 +2694,12 @@ int main(int argc, char* argv[]) {
         live_status.semantic_stats = semantic_knobs.stats();
         live_status.semantic_knob_leaves = collect_semantic_leaves();
         live_status.oem_yielded_paths = oem_map.permanently_yielded_paths();
+        system_learner.reload_from_disk(kVersion, topo.kernel_version, rom_fp, clock_epoch_ms());
+        live_status.system_learning = system_learner.snapshot();
+        if (system_learner.is_observing()) {
+            thread_scheduler.reset_all();
+            (void)baseline.rollback_all();
+        }
         live_status.ctx.effective_profile = context_engine.profile();
         live_status.autonomous_regime = compute_autonomous_regime(live_status);
         if (!sim_mode) {
@@ -3422,16 +3511,19 @@ int main(int argc, char* argv[]) {
             // when there is no active touch, GPU/CPU load, or schedstat starvation (Gaming exempt).
             if (fps_sample.jank_ratio >= 0.08 && !is_jank_corroborated(now_ms)) {
                 live_status.jank_ratio = -1.0;
+                live_status.p99_frame_time_ms = 0.0;
+                live_status.p99_deadline_util = -1.0;
+                live_status.p99_available = false;
                 ++live_status.suppressed_false_janks;
             } else {
                 live_status.jank_ratio = fps_sample.jank_ratio;
+                live_status.p99_frame_time_ms = fps_sample.p99_frame_time_ms;
+                live_status.p99_deadline_util = fps_sample.p99_deadline_util;
+                live_status.p99_available = fps_sample.p99_available;
             }
             live_status.frame_budget_ms = (topo.refresh_hz > 0U)
                 ? (1000.0 / static_cast<double>(std::clamp(topo.refresh_hz, 30U, 240U)))
                 : fps_sample.frame_budget_ms;
-            live_status.p99_frame_time_ms = fps_sample.p99_frame_time_ms;
-            live_status.p99_deadline_util = fps_sample.p99_deadline_util;
-            live_status.p99_available = fps_sample.p99_available;
             if (fps_sample.quarantined_fixed_hz && !frame_pacing_quarantine_logged) {
                 frame_pacing_quarantine_logged = true;
                 decision_journal.record(
@@ -3495,12 +3587,14 @@ int main(int argc, char* argv[]) {
         }
 
         if (!config.inspection_mode) {
-            if (boot_dec.boot_settle_active) {
-                // Phase 1 (BOOT_SETTLE — Zero-Write Passive Sanctuary):
-                // 0 sysfs mutations, 0 LaunchBurst/preread I/O, 0 boost UClamp.
-                // Exception 1: Touch-Aware Soft Bypass on real non-launcher apps (light per-TID UClamp only).
-                // Exception 2: Emergency thermal guard cooling path remains active if boot overheats.
-                if (boot_dec.allow_touch_soft_uclamp && !live_status.ctx.app_excluded) {
+            if (boot_dec.boot_settle_active || system_learner.is_observing()) {
+                // Phase 1 (BOOT_SETTLE) or Multi-Day System Observation Learning Sanctuary:
+                // 0 sysfs mutations, 0 LaunchBurst/preread I/O, 0 boost UClamp so the daemon observes
+                // the device's true OEM behavior and user habits before taking active control.
+                // Exception 1: Touch-Aware Soft Bypass on real non-launcher apps (BOOT_SETTLE only).
+                // Exception 2: Emergency thermal guard cooling path remains active if device overheats.
+                if (boot_dec.boot_settle_active && !system_learner.is_observing() &&
+                    boot_dec.allow_touch_soft_uclamp && !live_status.ctx.app_excluded) {
                     const auto& sf_tids = sf_tids_tick;
                     ThreadDemandContext soft_demand = build_thread_demand(now_ms);
                     soft_demand.symbiotic_cpu_scale = 0.88;
@@ -3763,6 +3857,48 @@ int main(int argc, char* argv[]) {
                 }
             }
         }
+        {
+            v6::SystemObservationInput obs_in{};
+            obs_in.now_epoch_ms = clock_epoch_ms();
+            obs_in.tick_delta_sec = static_cast<uint64_t>(std::max(1.0, std::round(elapsed)));
+            obs_in.screen_off = screen_off;
+            obs_in.boot_settle_active = boot_dec.boot_settle_active;
+            obs_in.soc_model = topo.soc_model;
+            obs_in.kernel_version = topo.kernel_version;
+            obs_in.umbrella_detected = topo.umbrella.detected;
+            obs_in.zram_bytes = topo.zram_bytes;
+            obs_in.baseline_swappiness = topo.vm.baseline_swappiness;
+            obs_in.baseline_nodes_snapshotted = static_cast<uint32_t>(live_status.baseline_nodes);
+            obs_in.thermal_model_valid = live_status.thermal_model.valid;
+            obs_in.thermal_model_confidence = live_status.thermal_model.confidence;
+            obs_in.thermal_model_steps = live_status.thermal_model.steps;
+            obs_in.sustainable_power_mw = live_status.thermal_model.sustainable_w * 1000.0;
+            obs_in.thermal_headroom_mw = live_status.thermal_model.headroom_w * 1000.0;
+            obs_in.thermal_guard = effective_thermal_guard;
+            obs_in.edp_calibrated = live_status.silicon_edp.calibrated;
+            obs_in.edp_confidence = live_status.silicon_edp.confidence;
+            obs_in.edp_populated_bins = live_status.silicon_edp.populated_bins;
+            obs_in.edp_samples = live_status.silicon_edp.total_samples;
+            obs_in.memory_health_pct = live_status.storage_stats.memory_health_pct;
+            obs_in.refault_file_per_sec = live_status.refault_file_per_sec;
+            obs_in.direct_reclaim_per_sec = live_status.direct_reclaim_per_sec;
+            obs_in.direct_reclaim_storm = live_status.direct_reclaim_storm;
+            obs_in.swap_used_pct = last_mem_snap.valid ? (last_mem_snap.swap_used_ratio() * 100.0) : 0.0;
+            obs_in.app_dna_learned = live_status.app_dna_learned;
+            obs_in.time_bucket_index = current_time_bucket();
+            obs_in.measured_fps = live_status.measured_fps;
+            obs_in.suppressed_false_janks = live_status.suppressed_false_janks;
+            obs_in.causal_effective_count = live_status.causal_effective_count;
+            obs_in.causal_bypassed_count = live_status.causal_bypassed_count;
+            if (system_learner.observe_tick(obs_in)) {
+                decision_journal.record(
+                    obs_in.now_epoch_ms, "learning", "SystemLearningComplete",
+                    "Completed multi-day observation phase; activating autonomous optimization & continuous self-evaluation",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+            }
+            live_status.system_learning = system_learner.snapshot();
+            live_status.autonomous_regime = compute_autonomous_regime(live_status);
+        }
         record_history_and_publish(false);
     };
 
@@ -3904,8 +4040,8 @@ int main(int argc, char* argv[]) {
                 return;
             }
             last_fg = fg;
-            if (boot_dec.boot_settle_active) {
-                // Phase 1 (BOOT_SETTLE): observe foreground package only; 0 sysfs writes, 0 preread, 0 learning.
+            if (boot_dec.boot_settle_active || system_learner.is_observing()) {
+                // Phase 1 (BOOT_SETTLE) or System Observation phase: observe foreground package only; 0 sysfs writes.
                 live_status.ctx.foreground_pid = fg.pid;
                 live_status.ctx.foreground_package = fg.package_name;
                 return;
@@ -4014,7 +4150,7 @@ int main(int argc, char* argv[]) {
         update_timer_cadence(last_screen_off, live_status.battery.charging, false, false);
 
         (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
-        emit_log(false, "[CFAE] CoreFlow Engine v6.2.1 Unified Autonomous Daemon started (mode=autonomous" +
+        emit_log(false, "[CFAE] CoreFlow Engine v6.2.2 Unified Autonomous Daemon started (mode=autonomous" +
                  std::string(", storage=") + HardwareProbe::storage_type_name(topo.primary_storage) +
                  ", hz=" + std::to_string(topo.refresh_hz) +
                  ", framePacing=" + (frame_pacing.supported() ? "yes" : "no") +
@@ -4068,6 +4204,6 @@ int main(int argc, char* argv[]) {
         (void)::unlink(ram_status_path.c_str());
     }
     clear_pid(pid_lock);
-    emit_log(false, "[CFAE] CoreFlow Engine v6.2.1 Unified Autonomous Daemon stopped; OEM baseline restored.");
+    emit_log(false, "[CFAE] CoreFlow Engine v6.2.2 Unified Autonomous Daemon stopped; OEM baseline restored.");
     return 0;
 }

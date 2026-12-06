@@ -782,6 +782,46 @@ fun CoreFlowApp(
                         onOpenUpdateCenter = { selectTab(4) },
                         proMode = proMode,
                         onOpenStudio = { showStudioScreen = true },
+                        onSkipLearning = {
+                            scope.launch {
+                                busyAction = true
+                                CoreFlowManager.skipSystemLearning()
+                                    .onSuccess {
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) {
+                                                "Observasi dilewati · optimasi otonom & evaluasi mandiri aktif"
+                                            } else {
+                                                "Observation skipped · autonomous optimization active"
+                                            },
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to skip observation")
+                                    }
+                                busyAction = false
+                            }
+                        },
+                        onRestartLearning = {
+                            scope.launch {
+                                busyAction = true
+                                CoreFlowManager.restartSystemLearning()
+                                    .onSuccess {
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) {
+                                                "Daemon mulai mengamati ulang sistem selama 1–2 hari penuh"
+                                            } else {
+                                                "Daemon restarted 1–2 day zero-mutation system observation"
+                                            },
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to restart observation")
+                                    }
+                                busyAction = false
+                            }
+                        },
                         onToggleProMode = { enabled ->
                             proMode = enabled
                             AppPreferences.setProMode(context, enabled)

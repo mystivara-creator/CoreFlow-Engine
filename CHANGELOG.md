@@ -2,6 +2,16 @@
 
 # CFAE System Framework Release History
 
+## v6.2.2 — 1-2 Day System Observation Sanctuary, Continuous Self-Evaluation & Umbrella ZRAM/Jank Hardening
+- **Multi-Day System Observation & Continuous Self-Evaluation (`SystemObservationLearner`, `CFSL1`):**
+  - Automatically enters a zero-mutation 24–48 hour observation sanctuary on fresh install, version upgrade, kernel change, or ROM change so the daemon calibrates Thermal Model, Silicon EDP knee, OEM baselines, memory/ZRAM patterns, and App DNA before actively mutating sysfs/cgroup nodes.
+  - Deep-sleep safe (`CLOCK_MONOTONIC` timers, zero wakelocks) with reduced awake polling cadence during observation (`2000ms` telemetry, `1000ms` foreground).
+  - Runs autonomous 6-hour self-evaluation cycles after activation (`healthScore`, `driftDetected`, summary) and supports `--learning-skip` / `--learning-restart` via CLI (`SIGHUP`).
+- **WebUI & Android Companion Step-by-Step Learning Trail:** Added `SystemLearningCard` in both WebUI (`webui/components/SystemLearningCard.tsx`) and Android Companion (`SystemLearningCard.kt`) showing live 6-step progress, plain-language explanations for each step, and post-graduation self-evaluation status (`versionCode = 64800`).
+- **Umbrella Kernel / ZRAM Swappiness & Jank Corroboration Fixes:**
+  - `HardwareProbe` now snapshots OEM `baseline_swappiness` (`1..200`); `StorageMemoryActuator` anchors ZRAM swappiness to OEM baseline and prioritizes dominant file-refault storms over `pswpin` when ZRAM still has free headroom (`swap_used < 75%`).
+  - Tightened `is_jank_corroborated` schedstat thresholds (`runqueue_delay_ms >= 2.0`, `starvation_pressure >= 0.15`) and suppressed uncorroborated `p99` metrics alongside `jank_ratio` to prevent false `FrameJankRescue` boosts on idle/static screens.
+
 ## v6.2.1 — Umbrella Kernel Detection & Mystivara Capability Contract v1
 - **Native Umbrella Kernel Detection (`HardwareProbe`):** Added fail-closed read-only runtime detection of **Umbrella Kernel** (`mystivara-creator/Umbrella-Project`):
   - **Primary (`sysfs`):** Reads `/sys/kernel/umbrella/version` (`0444`) and `/sys/kernel/umbrella/capabilities` (`0444`) to parse the full v1 capability contract (`schema_version`, `kernel_provider`, `kmi_safe`, `uclamp_task`, `uclamp_task_group`, `schedstats`, `psi`, `lru_gen`, `tcp_bbr`, `ufs_hcd`, `zram_writeback`, plus explicit fail-closed GKI flags `bypass_charging_gki`, `frame_p99_native_gki`, and `memory_bus_devfreq_gki`).

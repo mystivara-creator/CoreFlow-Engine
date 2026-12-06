@@ -511,23 +511,40 @@ void StorageMemoryActuator::apply(
 
         if (!topo.vm.swappiness_path.empty()) {
             // Demand-driven directional swappiness:
-            // - High file refaults with low ZRAM swap-in -> nudge swappiness UP (+15) so cold anon
-            //   pages spill to fast ZRAM instead of evicting hot foreground executable file pages.
-            // - High pswpin (>= 500/s ZRAM ping-pong) -> nudge swappiness DOWN (-15) to curb swap storm.
+            // - Anchor ZRAM baseline to OEM swappiness (when probed) so modern ZRAM+MGLRU kernels
+            //   (e.g. OEM 95..140) are never dragged down to 60..70 and starved of file page cache.
+            // - When file working-set refaults dominate ZRAM swap-in while ZRAM still has headroom
+            //   (swap_used < 75%), push swappiness UP (stronger during direct-reclaim storms) so
+            //   cold anonymous pages spill to fast ZRAM instead of evicting hot foreground file pages.
+            // - Only when ZRAM swap-in dominates without a file-refault storm (pswpin >= 500/s)
+            //   nudge swappiness DOWN (-15) to curb ZRAM ping-pong.
             const bool need_swap_adapt = !calm_mode || avail_ratio < 0.30 || mem_psi >= 5.0 || thrashing >= 0.20;
             if (need_swap_adapt) {
-                const double base_swap = topo.zram_active ? (45.0 + 25.0 * std::min(zram_ratio, 1.0)) : 35.0;
+                const double formula_base = topo.zram_active ? (45.0 + 25.0 * std::min(zram_ratio, 1.0)) : 35.0;
+                const double base_swap = (topo.zram_active && topo.vm.baseline_swappiness > 0U)
+                    ? std::clamp(static_cast<double>(topo.vm.baseline_swappiness), formula_base, 140.0)
+                    : formula_base;
                 const double scarcity = std::clamp((0.40 - avail_ratio) / 0.30, 0.0, 1.0);
+                const bool zram_has_headroom = topo.zram_active && swap_used < 0.75;
+                const bool file_refault_dominant = zram_has_headroom &&
+                                                   refault_file_ps >= 250.0 &&
+                                                   refault_file_ps >= pswpin_ps * 1.5;
                 double thrash_delta = 0.0;
-                if (pswpin_ps >= 500.0) {
+                if (file_refault_dominant) {
+                    const double severity = std::clamp((refault_file_ps - 250.0) / 1500.0, 0.0, 1.0);
+                    thrash_delta = severity * (reclaim_storm ? 30.0 : 15.0);
+                } else if (pswpin_ps >= 500.0) {
                     thrash_delta = -std::clamp((pswpin_ps - 500.0) / 2000.0, 0.0, 1.0) * 15.0;
-                } else if (refault_file_ps >= 250.0 && topo.zram_active) {
-                    thrash_delta = std::clamp((refault_file_ps - 250.0) / 1500.0, 0.0, 1.0) * 15.0;
                 }
+                const long max_swap = topo.zram_active
+                    ? (file_refault_dominant && reclaim_storm
+                           ? std::max<long>(120L, std::min<long>(static_cast<long>(base_swap) + 35L, 160L))
+                           : std::max<long>(100L, std::min<long>(static_cast<long>(base_swap) + 20L, 140L)))
+                    : 80L;
                 const double adapted_swap = base_swap + scarcity * (topo.zram_active ? 35.0 : 25.0) +
                                             mem_psi_norm * 15.0 + thrash_delta;
                 const uint32_t swap_val = static_cast<uint32_t>(
-                    std::clamp(std::lround(adapted_swap / 5.0) * 5L, 30L, topo.zram_active ? 100L : 80L));
+                    std::clamp(std::lround(adapted_swap / 5.0) * 5L, 30L, max_swap));
                 (void)write_managed_node(topo.vm.swappiness_path, std::to_string(swap_val), now_ms, 0.0, false, 5.0);
             } else {
                 rollback_managed_node(topo.vm.swappiness_path);

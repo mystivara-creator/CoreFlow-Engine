@@ -291,6 +291,25 @@ int main() {
         assert(act.stats().background_isolated);
         assert(read_file(bg_io) != "default 100");
         assert(read_file(bg_uclamp) != "max");
+
+        // Dominant file-refault direct-reclaim storm with OEM ZRAM baseline (95) & abundant free ZRAM:
+        // even when pswpin >= 500/s, file refaults (49k/s) dominate -> swappiness MUST rise above OEM baseline,
+        // never drop to 60 and starve executable/UI file cache.
+        HardwareTopology umbrella_topo = topo;
+        umbrella_topo.vm.baseline_swappiness = 95U;
+        StorageMemoryTelemetry umbrella_storm = calm_tel;
+        umbrella_storm.memory.available_bytes = 2500ULL * 1024ULL * 1024ULL;
+        umbrella_storm.memory.swap_total_bytes = 8ULL * 1024ULL * 1024ULL * 1024ULL;
+        umbrella_storm.memory.swap_free_bytes = 6300ULL * 1024ULL * 1024ULL; // ~21% used -> ample ZRAM headroom
+        umbrella_storm.mem_psi = 8.8;
+        umbrella_storm.thrashing_pressure = 0.93;
+        umbrella_storm.refault_file_per_sec = 49670.0;
+        umbrella_storm.direct_reclaim_per_sec = 4556.0;
+        umbrella_storm.pswpin_per_sec = 1000.0;
+        umbrella_storm.direct_reclaim_storm = true;
+        act.apply(umbrella_topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1040000, umbrella_storm);
+        const uint64_t umbrella_swap = std::stoull(read_file(swappiness));
+        assert(umbrella_swap >= 120U && umbrella_swap <= 160U);
     }
 
     (void)baseline.rollback_all();
