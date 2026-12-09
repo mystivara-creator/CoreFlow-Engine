@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +67,7 @@ fun BenchmarkCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     var targetIdx by remember { mutableIntStateOf(0) } // 0 = Camera, 1 = Foreground App
     var running by remember { mutableStateOf(false) }
     var progressMsg by remember { mutableStateOf<String?>(null) }
