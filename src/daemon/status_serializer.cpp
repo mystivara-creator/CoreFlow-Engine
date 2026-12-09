@@ -804,13 +804,22 @@ void print_diag() {
 #ifdef COREFLOW_ENABLE_TEST_HOOKS
 std::string build_sim_ready_json(const RuntimeStatusData& s) {
     std::ostringstream out;
+    size_t unified_rl_clusters = 0U;
+    for (const auto& c : s.topo.cpu_clusters) {
+        if (!c.rate_limit_path.empty() && c.up_rate_limit_path.empty()) {
+            ++unified_rl_clusters;
+        }
+    }
     out << "{\"socModel\":" << json_str(s.topo.soc_model)
         << ",\"gpuModel\":" << json_str(s.topo.gpu.model)
         << ",\"isKgsl\":" << (s.topo.gpu.is_kgsl ? "true" : "false")
         << ",\"isMtkGed\":" << (s.topo.gpu.is_mtk_ged ? "true" : "false")
+        << ",\"gpuMinFreqPath\":" << (!s.topo.gpu.devfreq_min_freq_path.empty() ? "true" : "false")
         << ",\"storageType\":" << json_str(HardwareProbe::storage_type_name(s.topo.primary_storage))
         << ",\"refreshHz\":" << s.topo.refresh_hz
         << ",\"cpuClusters\":" << s.topo.cpu_clusters.size()
+        << ",\"unifiedRateLimitClusters\":" << unified_rl_clusters
+        << ",\"memoryBusNodes\":" << s.topo.memory_bus_nodes.size()
         << ",\"mglruAvailable\":" << (!s.topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
         << ",\"cgroupV2Available\":" << (!s.topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
         << ",\"bypassSupported\":" << (s.battery.bypass_supported ? "true" : "false")

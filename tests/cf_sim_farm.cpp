@@ -387,6 +387,9 @@ ArchetypeResult run_archetype(const std::string& bin_path, ArchetypeConfig cfg) 
     const std::string ready_json = line.substr(6U);
     const bool ready_is_kgsl = json_get_bool(ready_json, "isKgsl");
     const bool ready_is_mtk_ged = json_get_bool(ready_json, "isMtkGed");
+    const bool ready_gpu_min_freq = json_get_bool(ready_json, "gpuMinFreqPath");
+    const uint64_t ready_unified_rl = json_get_u64(ready_json, "unifiedRateLimitClusters");
+    const uint64_t ready_mem_bus = json_get_u64(ready_json, "memoryBusNodes");
     const std::string ready_storage = json_get_string(ready_json, "storageType");
     const bool ready_mglru = json_get_bool(ready_json, "mglruAvailable");
     const bool ready_bypass_sup = json_get_bool(ready_json, "bypassSupported");
@@ -400,6 +403,20 @@ ArchetypeResult run_archetype(const std::string& bin_path, ArchetypeConfig cfg) 
             break;
         case ArchetypeId::MediaTekDimensity:
             if (!ready_is_mtk_ged) fail("Expected MediaTek GED GPU discovery (isMtkGed=true)");
+            if (!ready_gpu_min_freq) fail("Expected MediaTek gpu_min_clock floor discovery");
+            if (ready_mem_bus < 1U) fail("Expected MediaTek dvfsrc-vcore memory bus discovery");
+            break;
+        case ArchetypeId::SamsungExynosSdhms:
+            if (!ready_gpu_min_freq) fail("Expected Exynos/Xclipse devfreq GPU min_freq discovery");
+            if (ready_mem_bus < 1U) fail("Expected Exynos devfreq_mif memory bus discovery");
+            break;
+        case ArchetypeId::GoogleTensorLtpo:
+            if (ready_unified_rl != 3U) {
+                fail("Expected Google Tensor sched_pixel unified rate_limit_us on all 3 clusters (got " +
+                     std::to_string(ready_unified_rl) + ")");
+            }
+            if (!ready_gpu_min_freq) fail("Expected Tensor Mali devfreq GPU min_freq discovery");
+            if (ready_mem_bus < 1U) fail("Expected Tensor devfreq_mif memory bus discovery");
             break;
         case ArchetypeId::Budget4GbEmmcLegacy:
             if (ready_storage != "eMMC") fail("Expected eMMC storage discovery, got: " + ready_storage);
