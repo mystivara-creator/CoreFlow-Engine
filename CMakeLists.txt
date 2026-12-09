@@ -78,6 +78,7 @@ add_executable(coreflowd
     src/daemon/telemetry_samplers.cpp
     src/daemon/daemon_process.cpp
     src/daemon/status_serializer.cpp
+    src/daemon/cli_commands.cpp
     ${COREFLOW_V5_SOURCES}
 )
 target_link_libraries(coreflowd PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m)
@@ -320,6 +321,7 @@ if(CORE_FLOW_BUILD_TESTS)
             src/daemon/telemetry_samplers.cpp
             src/daemon/daemon_process.cpp
             src/daemon/status_serializer.cpp
+            src/daemon/cli_commands.cpp
             ${COREFLOW_V5_SOURCES}
         )
         target_link_libraries(coreflowd_sim PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m pthread)
