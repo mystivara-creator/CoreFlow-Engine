@@ -6,7 +6,7 @@ package io.coreflow.shizuku;
  * commands on non-root devices.
  */
 interface ICoreFlowShellService {
-    String exec(String command);
-    int getUid();
+    String exec(String command) = 1;
+    int getUid() = 2;
     void destroy() = 16777114;
 }

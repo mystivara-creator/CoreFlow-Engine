@@ -71,20 +71,29 @@ void AppDnaStore::initialize(const std::string& state_dir) noexcept {
 
     std::string header;
     if (!std::getline(in, header)) return;
+    const bool is_v3 = (header.rfind("CFDNA3", 0) == 0);
     const bool is_v2 = (header.rfind("CFDNA2", 0) == 0);
     const bool is_v1 = (header.rfind("CFDNA1", 0) == 0);
-    if (!is_v2 && !is_v1) return;
+    if (!is_v3 && !is_v2 && !is_v1) return;
 
     std::string line;
     while (std::getline(in, line) && entries_.size() < kMaxEntries) {
         if (line.empty()) continue;
         std::istringstream ss(line);
         AppDnaEntry e{};
-        if (is_v2) {
+        if (is_v3) {
+            if (!(ss >> e.package_name >> e.uclamp_bias >> e.avg_thermal_slope >> e.avg_jank_ratio >>
+                  e.avg_power_mw >> e.efficiency_weight >> e.natural_fps_cap >> e.thermal_sensitivity_cpm >>
+                  e.launch_count >> e.sample_count >> e.last_seen_ms)) {
+                continue;
+            }
+        } else if (is_v2) {
             if (!(ss >> e.package_name >> e.uclamp_bias >> e.avg_thermal_slope >> e.avg_jank_ratio >>
                   e.avg_power_mw >> e.efficiency_weight >> e.launch_count >> e.sample_count >> e.last_seen_ms)) {
                 continue;
             }
+            e.natural_fps_cap = 0.0;
+            e.thermal_sensitivity_cpm = std::max(0.0, e.avg_thermal_slope);
         } else {
             if (!(ss >> e.package_name >> e.uclamp_bias >> e.avg_thermal_slope >> e.avg_jank_ratio >>
                   e.launch_count >> e.sample_count >> e.last_seen_ms)) {
@@ -92,6 +101,8 @@ void AppDnaStore::initialize(const std::string& state_dir) noexcept {
             }
             e.avg_power_mw = 0.0;
             e.efficiency_weight = 1.0;
+            e.natural_fps_cap = 0.0;
+            e.thermal_sensitivity_cpm = std::max(0.0, e.avg_thermal_slope);
         }
         if (!is_valid_pkg_token(e.package_name)) continue;
         if (!std::isfinite(e.uclamp_bias)) e.uclamp_bias = 1.0;
@@ -104,8 +115,13 @@ void AppDnaStore::initialize(const std::string& state_dir) noexcept {
         e.avg_power_mw = std::clamp(e.avg_power_mw, 0.0, 30000.0);
         if (!std::isfinite(e.efficiency_weight)) e.efficiency_weight = 1.0;
         e.efficiency_weight = std::clamp(e.efficiency_weight, 0.80, 1.15);
+        if (!std::isfinite(e.natural_fps_cap) || e.natural_fps_cap < 0.0) e.natural_fps_cap = 0.0;
+        e.natural_fps_cap = std::clamp(e.natural_fps_cap, 0.0, 240.0);
+        if (!std::isfinite(e.thermal_sensitivity_cpm) || e.thermal_sensitivity_cpm < 0.0) e.thermal_sensitivity_cpm = 0.0;
+        e.thermal_sensitivity_cpm = std::clamp(e.thermal_sensitivity_cpm, 0.0, 20.0);
         e.persisted_uclamp_bias = e.uclamp_bias;
         e.persisted_efficiency_weight = e.efficiency_weight;
+        e.persisted_natural_fps_cap = e.natural_fps_cap;
         e.persisted_on_disk = true;
         entries_[e.package_name] = std::move(e);
     }
@@ -245,6 +261,11 @@ void AppDnaStore::observe_context(
         ? vel
         : (e.avg_thermal_slope * 0.85 + vel * 0.15);
 
+    const double pos_vel = std::max(0.0, vel);
+    e.thermal_sensitivity_cpm = e.sample_count <= 1U
+        ? pos_vel
+        : (e.thermal_sensitivity_cpm * 0.85 + pos_vel * 0.15);
+
     const double pwr = (std::isfinite(sample.power_mw) && sample.power_mw > 0.0)
         ? std::clamp(sample.power_mw, 0.0, 30000.0)
         : 0.0;
@@ -254,9 +275,20 @@ void AppDnaStore::observe_context(
             : (e.avg_power_mw * 0.85 + pwr * 0.15);
     }
 
+    // App DNA v3: Learn per-app natural FPS ceiling during smooth steady playback/gameplay
+    // so the engine never wastes power chasing 120 Hz on naturally 60 FPS apps/videos.
+    if (std::isfinite(sample.measured_fps) && sample.measured_fps >= 18.0 && sample.measured_fps <= 240.0 &&
+        (!std::isfinite(sample.jank_ratio) || sample.jank_ratio < 0.0 || sample.jank_ratio < 0.04)) {
+        if (e.natural_fps_cap < 1.0) {
+            e.natural_fps_cap = sample.measured_fps;
+        } else {
+            e.natural_fps_cap = std::clamp(e.natural_fps_cap * 0.82 + sample.measured_fps * 0.18, 18.0, 240.0);
+        }
+    }
+
     // Real-time Cost-to-Gain modulation in RAM:
     //   Cost = thermal rise velocity + instantaneous power draw + battery/thermal pressure
-    //   Gain = frame pacing smoothness (jank_ratio + measured_fps vs target_fps)
+    //   Gain = frame pacing smoothness (jank_ratio + measured_fps vs effective_target_fps)
     const double cap_scale = std::isfinite(sample.capacity_scale)
         ? std::clamp(sample.capacity_scale, 0.25, 1.0)
         : 1.0;
@@ -274,8 +306,14 @@ void AppDnaStore::observe_context(
             ? clamped_jank
             : (e.avg_jank_ratio * 0.80 + clamped_jank * 0.20);
 
-        const double fps_deficit = (sample.measured_fps > 0.0 && sample.target_fps >= 30.0)
-            ? std::clamp((sample.target_fps - sample.measured_fps) / sample.target_fps, 0.0, 1.0)
+        double effective_target_fps = sample.target_fps;
+        if (sample.target_fps >= 90.0 && e.sample_count >= 10U &&
+            e.natural_fps_cap >= 20.0 && e.natural_fps_cap <= 65.0) {
+            effective_target_fps = std::min(sample.target_fps, e.natural_fps_cap * 1.08);
+        }
+
+        const double fps_deficit = (sample.measured_fps > 0.0 && effective_target_fps >= 24.0)
+            ? std::clamp((effective_target_fps - sample.measured_fps) / effective_target_fps, 0.0, 1.0)
             : 0.0;
 
         // Cost-to-gain efficiency weight:
@@ -337,6 +375,22 @@ double AppDnaStore::efficiency_weight_for(const std::string& package_name) const
     return std::clamp(it->second.efficiency_weight, 0.80, 1.15);
 }
 
+double AppDnaStore::natural_fps_cap_for(const std::string& package_name) const noexcept {
+    const auto it = entries_.find(package_name);
+    if (it == entries_.end() || it->second.sample_count < kBayesianPriorSamples) {
+        return 0.0;
+    }
+    return std::clamp(it->second.natural_fps_cap, 0.0, 240.0);
+}
+
+double AppDnaStore::thermal_sensitivity_for(const std::string& package_name) const noexcept {
+    const auto it = entries_.find(package_name);
+    if (it == entries_.end() || it->second.sample_count < kBayesianPriorSamples) {
+        return 0.0;
+    }
+    return std::clamp(it->second.thermal_sensitivity_cpm, 0.0, 20.0);
+}
+
 bool AppDnaStore::has_significant_drift() const noexcept {
     if (!dirty_) return false;
     if (pruned_since_flush_) return true;
@@ -349,6 +403,10 @@ bool AppDnaStore::has_significant_drift() const noexcept {
         }
         if (std::abs(e.uclamp_bias - e.persisted_uclamp_bias) >= kMinBiasDriftForFlush) return true;
         if (std::abs(e.efficiency_weight - e.persisted_efficiency_weight) >= kMinEfficiencyDriftForFlush) return true;
+        if (e.persisted_natural_fps_cap > 0.0 && e.sample_count >= kMinSamplesForCommit &&
+            std::abs(e.natural_fps_cap - e.persisted_natural_fps_cap) >= kMinFpsDriftForFlush) {
+            return true;
+        }
     }
     return false;
 }
@@ -360,7 +418,7 @@ bool AppDnaStore::flush_atomic_now(bool skip_probation) noexcept {
     if (!parent.empty()) fs::create_directories(parent, ec);
 
     std::ostringstream out;
-    out << "CFDNA2\n";
+    out << "CFDNA3\n";
     out << std::fixed << std::setprecision(4);
     for (const auto& [_, e] : entries_) {
         if (skip_probation && !e.persisted_on_disk && e.sample_count < kMinSamplesForCommit) {
@@ -372,6 +430,8 @@ bool AppDnaStore::flush_atomic_now(bool skip_probation) noexcept {
             << e.avg_jank_ratio << ' '
             << e.avg_power_mw << ' '
             << e.efficiency_weight << ' '
+            << e.natural_fps_cap << ' '
+            << e.thermal_sensitivity_cpm << ' '
             << e.launch_count << ' '
             << e.sample_count << ' '
             << e.last_seen_ms << '\n';
@@ -383,6 +443,7 @@ bool AppDnaStore::flush_atomic_now(bool skip_probation) noexcept {
         }
         e.persisted_uclamp_bias = e.uclamp_bias;
         e.persisted_efficiency_weight = e.efficiency_weight;
+        e.persisted_natural_fps_cap = e.natural_fps_cap;
         e.persisted_on_disk = true;
     }
     dirty_ = false;

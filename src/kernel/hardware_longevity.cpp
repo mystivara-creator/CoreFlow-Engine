@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <system_error>
 #include <sys/stat.h>
@@ -549,12 +550,44 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
             raw_temp >= 0 && raw_temp <= 800; // power_supply temperature: tenths Celsius
         const bool charging = line(battery_status_node_) == "Charging";
         if (!battery_valid || !charging) {
+            prev_charge_temp_c_ = -1.0;
+            prev_charge_sample_tp_ = {};
+            charging_heat_rate_cpm_ = 0.0;
+            night_trickle_active_ = false;
             if (battery_stepped_) (void)rollback_battery_locked(releases);
             goto finish;
         }
 
         const double temperature = raw_temp / 10.0;
-        if (temperature >= config_.battery_step_temp_threshold && !battery_stepped_) {
+        const auto sample_now = std::chrono::steady_clock::now();
+        if (prev_charge_temp_c_ >= 0.0 && prev_charge_sample_tp_.time_since_epoch().count() > 0) {
+            const double dt_min = std::chrono::duration<double>(sample_now - prev_charge_sample_tp_).count() / 60.0;
+            if (dt_min >= 0.03) {
+                const double inst_rate = std::clamp((temperature - prev_charge_temp_c_) / dt_min, -5.0, 8.0);
+                charging_heat_rate_cpm_ = charging_heat_rate_cpm_ * 0.70 + inst_rate * 0.30;
+                prev_charge_temp_c_ = temperature;
+                prev_charge_sample_tp_ = sample_now;
+            }
+        } else {
+            prev_charge_temp_c_ = temperature;
+            prev_charge_sample_tp_ = sample_now;
+        }
+
+        // Optional Smart Charging 2.0 night trickle window (23:00 - 06:00 local time)
+        bool in_night_window = false;
+        if (config_.night_trickle_charge) {
+            const std::time_t now_tt = std::time(nullptr);
+            std::tm local_tm{};
+            if (localtime_r(&now_tt, &local_tm) != nullptr) {
+                in_night_window = (local_tm.tm_hour >= 23 || local_tm.tm_hour < 6);
+            }
+        }
+        const bool heat_rate_taper = (charging_heat_rate_cpm_ >= 0.45 &&
+                                      temperature >= (config_.battery_step_temp_threshold - 3.5));
+        const bool thermal_step_trigger = (temperature >= config_.battery_step_temp_threshold) || heat_rate_taper;
+        const bool night_trickle_trigger = in_night_window && temperature >= 30.0;
+
+        if ((thermal_step_trigger || night_trickle_trigger) && !battery_stepped_) {
             target = std::min(
                 charge_baseline_ua_,
                 static_cast<uint64_t>(config_.stepped_charge_current_ma) * 1000);
@@ -563,9 +596,15 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
                 ? ("battery-charge-" + std::to_string(++transaction_generation_))
                 : battery_transaction_id_;
             target_node = battery_node_;
+            night_trickle_active_ = (!thermal_step_trigger && night_trickle_trigger);
             need_step_down = true;
-        } else if (temperature <= config_.battery_step_temp_threshold - 3.0 && battery_stepped_) {
+        } else if (battery_stepped_ && !night_trickle_trigger &&
+                   temperature <= config_.battery_step_temp_threshold - 3.0 &&
+                   charging_heat_rate_cpm_ < 0.25) {
+            night_trickle_active_ = false;
             rolled_back = rollback_battery_locked(releases);
+        } else if (battery_stepped_) {
+            night_trickle_active_ = (!thermal_step_trigger && night_trickle_trigger);
         }
     }
 
@@ -940,12 +979,21 @@ std::string HardwareLongevityManager::battery_node_path() const {
 
 BatteryPowerTelemetry HardwareLongevityManager::sample_battery_telemetry() const {
     std::lock_guard<std::mutex> lock(mutex_);
-    return read_battery_telemetry(
+    auto out = read_battery_telemetry(
         battery_dir_, battery_temp_node_, battery_status_node_,
         battery_current_node_, battery_voltage_node_,
         battery_capacity_node_, bypass_node_,
         battery_stepped_, bypass_active_, bypass_reason_,
         active_charge_limit_pct_, last_charge_ua_, charge_baseline_ua_);
+    out.charging_heat_rate_cpm = charging_heat_rate_cpm_;
+    if (bypass_active_) {
+        out.smart_charging_state = "bypass_active";
+    } else if (battery_stepped_) {
+        out.smart_charging_state = night_trickle_active_ ? "night_trickle" : "thermal_taper";
+    } else {
+        out.smart_charging_state = "normal";
+    }
+    return out;
 }
 
 BatteryPowerTelemetry HardwareLongevityManager::probe_battery_telemetry(std::string_view sys_root) {

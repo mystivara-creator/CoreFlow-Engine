@@ -30,7 +30,7 @@ namespace coreflow {
 
 struct DaemonConfig {
     // [general]
-    std::string version{"6.2.3"};
+    std::string version{"6.2.4"};
     std::string profile{"autonomous"}; // unified zero-profile autonomous (legacy names accepted safely)
     std::string log_level{"info"};
     bool zero_polling_mode{true};
@@ -49,10 +49,11 @@ struct DaemonConfig {
     bool enable_predictive_preload{true};
     bool enable_camera_boost{true};
 
-    // [power] CoreFlow v6 CFJ4-protected power & bypass charging controls
+    // [power] CoreFlow v6 CFJ4-protected power, Smart Charging 2.0 & bypass charging controls
     bool bypass_charging{false};
     bool bypass_on_gaming{false};
     uint32_t charge_limit_pct{0}; // 0 = off, 60..95 = active charge ceiling
+    bool night_trickle_charge{false}; // Optional gentle night charging window (23:00-06:00)
 
     // [apps] Optional per-app overrides (comma-separated Android package names)
     std::string gaming_apps{};
@@ -194,7 +195,7 @@ struct DaemonConfig {
             return "features";
         }
         if (key == "bypass_charging" || key == "bypass_on_gaming" ||
-            key == "charge_limit_pct") {
+            key == "charge_limit_pct" || key == "night_trickle_charge") {
             return "power";
         }
         if (key == "gaming_apps" || key == "smoothness_apps" ||
@@ -464,6 +465,7 @@ struct DaemonConfig {
             // [power]
             else if (key == "bypass_charging") cfg.bypass_charging = parse_bool(val);
             else if (key == "bypass_on_gaming") cfg.bypass_on_gaming = parse_bool(val);
+            else if (key == "night_trickle_charge") cfg.night_trickle_charge = parse_bool(val);
             else if (key == "charge_limit_pct") {
                 uint32_t v = 0;
                 if (parse_uint32_safe(val, v)) {

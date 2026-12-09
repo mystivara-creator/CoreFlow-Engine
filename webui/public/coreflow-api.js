@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework v6.2.3 JavaScript RPC Bridge for KernelSU, APatch & Magisk (KsuWebUI/MMRL)
+ * CFAE System Framework v6.2.4 JavaScript RPC Bridge for KernelSU, APatch, Magisk & AxManager (KsuWebUI/MMRL)
  * Read-only diagnostic surface for native daemon status, capabilities, journal, and diagnostic bundle.
  * @license Apache-2.0
  */

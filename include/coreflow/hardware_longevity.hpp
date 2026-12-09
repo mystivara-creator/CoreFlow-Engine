@@ -27,6 +27,7 @@ struct LongevityConfig {
     uint32_t stepped_charge_current_ma{1500};   ///< Reduced charging current during high loads
     uint32_t top_app_io_weight{800};             ///< cgroups v2 I/O priority for foreground
     uint32_t background_io_weight{50};           ///< cgroups v2 I/O limit for background apps
+    bool night_trickle_charge{false};            ///< Smart Charging 2.0: gentle overnight step-charge (23:00-06:00)
 };
 
 struct BatteryPowerTelemetry {
@@ -47,6 +48,8 @@ struct BatteryPowerTelemetry {
     std::string bypass_reason{"off"};
     std::string bypass_node_path{};
     std::string status{"Unknown"};
+    double charging_heat_rate_cpm{0.0};
+    std::string smart_charging_state{"normal"};
 };
 
 class HardwareLongevityManager {
@@ -127,6 +130,11 @@ private:
     std::string storage_transaction_id_;
     uint64_t transaction_generation_{0};
     std::vector<std::string> storage_mutation_paths_;
+    // Smart Charging 2.0 heat-rate telemetry & state
+    double prev_charge_temp_c_{-1.0};
+    std::chrono::steady_clock::time_point prev_charge_sample_tp_{};
+    double charging_heat_rate_cpm_{0.0};
+    bool night_trickle_active_{false};
 
     void discover_battery_node();
     void flush_releases(std::vector<PendingLeaseRelease>& releases) noexcept;

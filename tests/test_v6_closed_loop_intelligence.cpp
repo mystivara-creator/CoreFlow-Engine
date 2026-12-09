@@ -408,15 +408,31 @@ int main() {
         assert(zw.flush_count() == 1U);
         assert(!zw.has_significant_drift()); // Clean after flush!
 
-        // Verify CFDNA2 header written and reloads efficiency_weight accurately
+        // Verify CFDNA3 header written and reloads efficiency_weight, natural_fps_cap & thermal_sensitivity accurately
         std::ifstream in(zw_state / "app_dna.map");
         std::string hdr;
         std::getline(in, hdr);
-        assert(hdr == "CFDNA2");
+        assert(hdr == "CFDNA3");
         AppDnaStore zw2;
         zw2.initialize(zw_state.string());
         assert(zw2.uclamp_bias_for("com.legacy.app") < 0.90);
         assert(zw2.efficiency_weight_for("com.legacy.app") < 0.98);
+        assert(zw2.natural_fps_cap_for("com.legacy.app") > 50.0 && zw2.natural_fps_cap_for("com.legacy.app") < 65.0);
+        assert(zw2.thermal_sensitivity_for("com.legacy.app") > 0.5);
+
+        // Verify seamless backward compatibility loading a legacy CFDNA2 table
+        {
+            const fs::path v2_dir = root / "dna_v2_compat";
+            fs::create_directories(v2_dir);
+            std::ofstream v2_out(v2_dir / "app_dna.map");
+            v2_out << "CFDNA2\ncom.v2.migrated 0.9200 1.4000 0.0100 2200.0000 1.0400 5 22 50000\n";
+            v2_out.close();
+            AppDnaStore v2_store;
+            v2_store.initialize(v2_dir.string());
+            assert(v2_store.learned_count() == 1U);
+            assert(std::abs(v2_store.uclamp_bias_for("com.v2.migrated") - 0.92) < 0.01);
+            assert(std::abs(v2_store.thermal_sensitivity_for("com.v2.migrated") - 1.40) < 0.01);
+        }
 
         // Universal App DNA Probation Gate: transient popup (< 15 samples) stays RAM-only (zero disk wear!)
         for (uint64_t i = 0; i < 6; ++i) {

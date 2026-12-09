@@ -600,7 +600,9 @@ object NonRootAutonomousEngine {
                 put("batteryPct", st.batteryPower.capacityPct ?: -1)
                 put("powerMw", st.batteryPower.powerMw)
                 put("autonomousRegime", st.autonomousRegime)
-                put("appliedGameModes", JSONObject(appliedGameModes as Map<*, *>))
+                put("appliedGameModes", JSONObject().apply {
+                    for ((k, v) in appliedGameModes.toMap()) put(k, v)
+                })
                 put("episodes", JSONArray().apply {
                     st.episodes.take(12).forEach { ep ->
                         put(JSONObject().apply {
