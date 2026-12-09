@@ -75,6 +75,7 @@ set(COREFLOW_V5_SOURCES
 add_executable(coreflowd
     src/daemon/main.cpp
     src/daemon/reactor.cpp
+    src/daemon/telemetry_samplers.cpp
     ${COREFLOW_V5_SOURCES}
 )
 target_link_libraries(coreflowd PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m)
@@ -304,10 +305,17 @@ if(CORE_FLOW_BUILD_TESTS)
     endif()
     add_test(NAME NativeInputEventSourceTest COMMAND test_input_event_source)
 
+    add_executable(test_telemetry_samplers
+        tests/test_telemetry_samplers.cpp
+        src/daemon/telemetry_samplers.cpp
+    )
+    add_test(NAME TelemetrySamplersTest COMMAND test_telemetry_samplers)
+
     if(NOT ANDROID)
         add_executable(coreflowd_sim
             src/daemon/main.cpp
             src/daemon/reactor.cpp
+            src/daemon/telemetry_samplers.cpp
             ${COREFLOW_V5_SOURCES}
         )
         target_link_libraries(coreflowd_sim PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m pthread)
