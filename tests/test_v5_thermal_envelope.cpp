@@ -255,6 +255,45 @@ int main() {
     assert(act.stats().eas_top_app_cap_pct == 100U);
     assert(act.stats().eas_capped_groups == 0U);
     assert(!baseline.has_active_mutations());
+
+    // Multi-SoC parity: Exynos/Tensor sched_pixel unified rate_limit_us + Mali/devfreq GPU min_freq floor in cool Gaming
+    {
+        const fs::path rate_limit = root / "cpu0/sched_pixel/rate_limit_us";
+        const fs::path gpu_min = root / "gpu/min_freq";
+        const fs::path gpu_max = root / "gpu/max_freq";
+        write_file(rate_limit, "2000\n");
+        write_file(gpu_min, "200000000\n");
+        write_file(gpu_max, "850000000\n");
+
+        HardwareTopology mtopo{};
+        mtopo.refresh_hz = 60;
+        CpuClusterInfo c{};
+        c.governor = "sched_pixel";
+        c.role = ClusterRole::Big;
+        c.capacity = 1024;
+        c.opps_khz = {600000, 1400000, 2400000};
+        c.rate_limit_path = rate_limit.string();
+        mtopo.cpu_clusters.push_back(c);
+        mtopo.gpu.available = true;
+        mtopo.gpu.is_kgsl = false;
+        mtopo.gpu.devfreq_opps_hz = {200000000, 400000000, 650000000, 850000000};
+        mtopo.gpu.devfreq_max_freq_path = gpu_max.string();
+        mtopo.gpu.devfreq_min_freq_path = gpu_min.string();
+
+        EnvelopeTelemetry heavy_gpu{};
+        heavy_gpu.gpu_busy_pct = 82.0;
+        act.apply(mtopo, ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, heavy_gpu, 60000);
+        assert(std::stoull(read_file(rate_limit)) < 2000U);
+        assert(std::stoull(read_file(gpu_min)) > 200000000U);
+        // When warm (scale < 0.90) or calm, devfreq GPU min_freq immediately rolls back to OEM baseline
+        act.apply(mtopo, ContextMode::Gaming, PerformanceProfile::Gaming, 0.80, false, true, heavy_gpu, 65000);
+        assert(read_file(gpu_min) == "200000000");
+        act.apply(mtopo, ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, {}, 70000);
+        assert(read_file(rate_limit) == "2000");
+        assert(read_file(gpu_min) == "200000000");
+        assert(read_file(gpu_max) == "850000000");
+    }
+
     assert(baseline.verify_and_persist_clear_state());
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
     fs::remove_all(root);

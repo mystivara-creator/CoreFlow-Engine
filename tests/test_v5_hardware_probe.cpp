@@ -304,6 +304,43 @@ int main() {
         assert(!btopo.umbrella.kmi_safe);
     }
 
+    // 6. Multi-SoC fairness: Exynos/Tensor (sched_pixel rate_limit_us, Mali/Xclipse devfreq min_freq, MIF/INT/DSU bus)
+    //    and MediaTek (dvfsrc bus + gpu_min_clock/gpu_max_clock)
+    {
+        const fs::path ex_root = root / "exynos_tensor";
+        const fs::path esys = ex_root / "sys";
+        const fs::path eproc = ex_root / "proc";
+        const fs::path ep0 = esys / "devices/system/cpu/cpufreq/policy0";
+        write_file(ep0 / "scaling_available_frequencies", "500000 1200000 2000000\n");
+        write_file(ep0 / "scaling_governor", "sched_pixel\n");
+        write_file(ep0 / "sched_pixel/rate_limit_us", "2000\n");
+        const fs::path mali_df = esys / "class/devfreq/1c500000.mali";
+        write_file(mali_df / "name", "mali-g715\n");
+        write_file(mali_df / "available_frequencies", "200000000 400000000 650000000 850000000\n");
+        write_file(mali_df / "max_freq", "850000000\n");
+        write_file(mali_df / "min_freq", "200000000\n");
+        write_file(mali_df / "utilization", "42\n");
+        const fs::path mif_df = esys / "class/devfreq/17000010.devfreq_mif";
+        write_file(mif_df / "available_frequencies", "421000 845000 1539000 3172000\n");
+        write_file(mif_df / "min_freq", "421000\n");
+        const fs::path dsu_df = esys / "class/devfreq/devfreq_dsu";
+        write_file(dsu_df / "available_frequencies", "600000 1200000 1800000\n");
+        write_file(dsu_df / "min_freq", "600000\n");
+        const fs::path dvfsrc_df = esys / "class/devfreq/mtk-dvfsrc-devfreq";
+        write_file(dvfsrc_df / "available_frequencies", "1866000 3200000 4266000\n");
+        write_file(dvfsrc_df / "min_freq", "1866000\n");
+
+        HardwareProbe eprobe(esys.string(), eproc.string());
+        const HardwareTopology etopo = eprobe.discover();
+        assert(etopo.cpu_clusters.size() == 1U);
+        assert(etopo.cpu_clusters[0].governor == "sched_pixel");
+        assert(!etopo.cpu_clusters[0].rate_limit_path.empty());
+        assert(etopo.gpu.available && !etopo.gpu.is_kgsl);
+        assert(!etopo.gpu.devfreq_max_freq_path.empty());
+        assert(!etopo.gpu.devfreq_min_freq_path.empty());
+        assert(etopo.memory_bus_nodes.size() == 3U);
+    }
+
     fs::remove_all(root);
     std::cout << "v5 HardwareProbe tests passed\n";
     return 0;

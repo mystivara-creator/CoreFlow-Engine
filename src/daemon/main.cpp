@@ -3225,7 +3225,12 @@ int main(int argc, char* argv[]) {
                 desired_delta = 0.0;
             }
             const double applied_delta = std::clamp(desired_delta, -max_drop, max_rise);
-            live_status.capacity_scale = std::clamp(prev_scale + applied_delta, 0.25, 1.0);
+            double next_scale = std::clamp(prev_scale + applied_delta, 0.25, 1.0);
+            if (!system_learner.is_observing() &&
+                system_learner.snapshot().self_evaluation.drift_detected) {
+                next_scale = std::min(next_scale, 0.92);
+            }
+            live_status.capacity_scale = next_scale;
             if (applied_delta > 0.002) {
                 last_scale_dir = 1;
             } else if (applied_delta < -0.002) {
