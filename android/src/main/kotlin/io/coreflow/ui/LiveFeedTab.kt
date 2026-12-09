@@ -223,8 +223,8 @@ fun LiveFeedTab(
             item { IosSectionHeader(title = strings.sectionDialogueConsole) }
 
             item {
-                val consoleBg = Color(0xFF0D1017)
-                val consoleBorder = if (dark) Color(0xFF282E3A) else Color(0xFF232938)
+                val consoleBg = Color(0xFF0B0B0B)
+                val consoleBorder = Color(0xFF262626)
                 val consoleBlue = IosPalette.blue(true)
                 val consoleGreen = IosPalette.green(true)
                 val consoleIndigo = IosPalette.indigo(true)
@@ -241,9 +241,9 @@ fun LiveFeedTab(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(BorderStroke(1.dp, consoleBorder), RoundedCornerShape(26.dp)),
+                        .border(BorderStroke(1.dp, consoleBorder), RoundedCornerShape(20.dp)),
                     colors = CardDefaults.defaultColors(color = consoleBg),
-                    cornerRadius = 26.dp,
+                    cornerRadius = 20.dp,
                     insideMargin = PaddingValues(16.dp),
                 ) {
                     // Active live telemetry indicator bar
@@ -353,14 +353,14 @@ fun LiveFeedTab(
                                             .fillMaxWidth(if (m.fromUser) 0.85f else 1f)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(
-                                                if (m.fromUser) blueInk
-                                                else Color(0xFF171B26),
+                                                if (m.fromUser) Color(0xFFEBEBEB)
+                                                else Color(0xFF141414),
                                             )
                                             .border(
                                                 BorderStroke(
-                                                    0.75.dp,
-                                                    if (m.fromUser) blueInk.copy(alpha = 0.85f)
-                                                    else Color(0xFF2A3142),
+                                                    0.85.dp,
+                                                    if (m.fromUser) Color(0xFFEBEBEB)
+                                                    else Color(0xFF282828),
                                                 ),
                                                 RoundedCornerShape(14.dp),
                                             )
@@ -370,7 +370,7 @@ fun LiveFeedTab(
                                             text = m.text,
                                             fontSize = 12.sp,
                                             lineHeight = 17.sp,
-                                            color = if (m.fromUser) Color.White else Color(0xFFE5EAF5),
+                                            color = if (m.fromUser) Color(0xFF0A0A0A) else Color(0xFFEAEAEA),
                                         )
                                         if (m.tags.isNotEmpty()) {
                                             Spacer(Modifier.height(6.dp))
@@ -388,7 +388,7 @@ fun LiveFeedTab(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // iOS Messages style CFAE input row
+                    // Nothing Monochrome CFAE input row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -398,11 +398,11 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF171B26))
+                                .background(Color(0xFF141414))
                                 .border(
                                     BorderStroke(
-                                        0.75.dp,
-                                        if (inputQuery.isNotBlank()) consoleBlue.copy(alpha = 0.55f) else Color(0xFF2E3546),
+                                        0.85.dp,
+                                        if (inputQuery.isNotBlank()) Color(0xFFD71921).copy(alpha = 0.70f) else Color(0xFF282828),
                                     ),
                                     RoundedCornerShape(14.dp),
                                 )
@@ -412,7 +412,7 @@ fun LiveFeedTab(
                                 Text(
                                     text = strings.dialogueInputHint,
                                     fontSize = 12.sp,
-                                    color = Color(0xFF8E95A5),
+                                    color = Color(0xFF8A8A8A),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -422,10 +422,10 @@ fun LiveFeedTab(
                                 onValueChange = { inputQuery = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
-                                    color = Color(0xFFF5F5F7),
+                                    color = Color(0xFFF5F5F5),
                                     fontSize = 12.sp,
                                 ),
-                                cursorBrush = SolidColor(consoleBlue),
+                                cursorBrush = SolidColor(IosPalette.nothingRed),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -433,7 +433,7 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    if (inputQuery.isNotBlank()) blueInk else Color(0xFF252A36),
+                                    if (inputQuery.isNotBlank()) IosPalette.nothingRed else Color(0xFF222222),
                                 )
                                 .clickable(enabled = inputQuery.isNotBlank()) { submitQuery(inputQuery) }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -443,7 +443,7 @@ fun LiveFeedTab(
                                 text = strings.dialogueSend,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (inputQuery.isNotBlank()) Color.White else Color(0xFF8E95A5),
+                                color = if (inputQuery.isNotBlank()) Color.White else Color(0xFF7A7A7A),
                                 maxLines = 1,
                             )
                         }

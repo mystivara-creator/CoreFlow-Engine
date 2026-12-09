@@ -478,7 +478,7 @@ fun HomeTab(
                             1f to Color.White.copy(alpha = 0.80f),
                         )
                     }
-                    val cardBase = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+                    val cardBase = if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
 
                     Card(
                         modifier = Modifier
@@ -768,7 +768,7 @@ fun HomeTab(
                     isThermalGuard -> orangeInk
                     else -> greenInk
                 }
-                val heroBgColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+                val heroBgColor = if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
                 val headline = when {
                     status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
                     !isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"

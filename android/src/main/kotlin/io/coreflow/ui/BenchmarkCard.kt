@@ -266,7 +266,7 @@ fun BenchmarkCard(
             DualComparisonBlock(
                 title = "Cold Launch · ${res.packageName.substringAfterLast('.')}",
                 badge = if (deltaPct >= 0f) String.format(Locale.US, "-%.1f%%", deltaPct) else String.format(Locale.US, "+%.1f%%", -deltaPct),
-                badgeColor = if (deltaPct >= 0f) Color(0xFF30D158) else Color(0xFFFF9F0A),
+                badgeColor = if (deltaPct >= 0f) IosPalette.blue(dark) else IosPalette.orange(dark),
                 oemLabel = "Stock OEM",
                 oemValue = "${res.oemMs} ms",
                 oemFrac = (res.oemMs.toFloat() / maxVal).coerceIn(0.15f, 1f),
@@ -282,7 +282,7 @@ fun BenchmarkCard(
             DualComparisonBlock(
                 title = "Frame Drop Rate (${res.totalFrames} frames)",
                 badge = String.format(Locale.US, "%.2f%%", res.coreflowJankPct),
-                badgeColor = if (res.coreflowJankPct <= res.oemJankPct) Color(0xFF30D158) else Color(0xFFFF9F0A),
+                badgeColor = if (res.coreflowJankPct <= res.oemJankPct) IosPalette.blue(dark) else IosPalette.orange(dark),
                 oemLabel = "Stock OEM (Paused)",
                 oemValue = String.format(Locale.US, "%.2f%%", res.oemJankPct),
                 oemFrac = (res.oemJankPct / maxVal).coerceIn(0.08f, 1f),
@@ -306,6 +306,7 @@ private fun DualComparisonBlock(
     cfValue: String,
     cfFrac: Float,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -354,7 +355,7 @@ private fun DualComparisonBlock(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF48484A), Color(0xFF636366)),
+                                listOf(Color(0xFF424242), Color(0xFF5A5A5A)),
                             ),
                         )
                         .padding(horizontal = 8.dp),
@@ -371,7 +372,7 @@ private fun DualComparisonBlock(
             }
         }
 
-        // CoreFlow High-Contrast Semantic Emerald Bar
+        // CoreFlow High-Contrast Nothing Monochrome Bar
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = cfLabel,
@@ -388,11 +389,7 @@ private fun DualComparisonBlock(
                         .fillMaxWidth(cfFrac)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color(0xFF30D158), Color(0xFF0DCA52)),
-                            ),
-                        )
+                        .background(if (dark) Color(0xFFEBEBEB) else Color(0xFF141414))
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
@@ -400,7 +397,7 @@ private fun DualComparisonBlock(
                         text = cfValue,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF03230E),
+                        color = if (dark) Color(0xFF0A0A0A) else Color.White,
                         maxLines = 1,
                     )
                 }
