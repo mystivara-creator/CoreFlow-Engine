@@ -1,12 +1,12 @@
-# CoreFlow — Arsitektur & Konteks Tunggal (v6.1.0-R)
+# CoreFlow — Arsitektur & Konteks Tunggal (v6.2.3)
 
 Dokumen ini satu-satunya "peta" cara CoreFlow berpikir dan bekerja. Isinya dibagi menjadi tiga bagian: **yang sudah ada** (diverifikasi dari kode dan dump perangkat), **prinsip desain**, dan **celah jujur** yang belum selesai.
 
-> Dokumen acuan arsitektur runtime v6.1.0-R. Kontrak kejujuran dan desain UI ada di [DESIGN.md](DESIGN.md). Dokumen lama [ARCHITECTURE.md](ARCHITECTURE.md) menjelaskan kerangka CFAE v4.0.0 (mutation safety).
+> Dokumen acuan arsitektur runtime v6.2.3. Kontrak kejujuran dan desain UI ada di [DESIGN.md](DESIGN.md). Dokumen lama [ARCHITECTURE.md](ARCHITECTURE.md) menjelaskan kerangka CFAE v4.0.0 (mutation safety).
 
 ## 1. Satu kalimat
 
-> CoreFlow adalah **pengendali umpan-balik tertutup**: ia mengukur kondisi fisik dan beban perangkat, memutuskan **berapa banyak daya yang boleh dipakai sekarang** (satu skalar `capacity_scale`), lalu menerjemahkannya ke batas-batas kernel yang aman, bisa di-rollback, dan tidak melawan OEM.
+> CoreFlow adalah **pengendali umpan-balik tertutup**: ia mengukur kondisi fisik dan beban perangkat, mempelajari karakteristik sistem selama 1–2 hari (tanpa mutasi), memutuskan **berapa banyak daya yang boleh dipakai sekarang** (satu skalar `capacity_scale`), lalu menerjemahkannya ke batas-batas kernel yang aman, adil lintas-SoC (Qualcomm / Exynos / Tensor / MediaTek), bisa di-rollback, dan tidak melawan OEM.
 
 Tidak ada profil, mode manual, atau per-app preset. Perilaku muncul dari fisika dan telemetri.
 
@@ -15,8 +15,8 @@ Tidak ada profil, mode manual, atau per-app preset. Perilaku muncul dari fisika 
 ```mermaid
 flowchart TD
     subgraph S["1. SENSE (hanya membaca, zero-heap hot-path)"]
-      HP["HardwareProbe<br/>topologi cluster, GPU, cgroup, node sysfs"]
-      TM["ThermalMonitor<br/>zona die/board/baterai, komposit"]
+      HP["HardwareProbe<br/>topologi cluster, GPU, bus devfreq lintas-SoC, Umbrella Kernel"]
+      TM["ThermalMonitor<br/>zona die/board/baterai, watchdog self-healing"]
       FP["FramePacingSensor<br/>Tier-A commit vs Tier-B probation<br/>(non-LTPO fixed-Hz fail-closed)"]
       SS["SchedstatSensor<br/>schedstat run_delay fg + SF"]
       VM["VmstatThrashingSensor<br/>/proc/vmstat refault + direct reclaim"]
@@ -24,30 +24,30 @@ flowchart TD
       CE["ContextEngine<br/>sentuhan, foreground, launch, game, media"]
       BP["BatteryPower<br/>arus, tegangan, mW, %"]
     end
-    subgraph U["2. UNDERSTAND (estimasi)"]
+    subgraph U["2. UNDERSTAND (estimasi & observasi)"]
       TT["ThermalTrend + ThermalModel (Rust)<br/>EWMA tau=15s, velocity, Adaptive-RLS RC<br/>(R_theta, tau, T_amb, P_budget)"]
       AI["Prediktor beban<br/>RLS / CFW2 / ONNX, jank risk"]
-      DNA["AppDnaStore<br/>bias per-app yang dipelajari"]
+      DNA["AppDnaStore + SystemObservationLearner<br/>bias per-app + observasi 1-2 hari & self-eval 6j/15m"]
       OR["Orchestrator (Rust)<br/>regime: GPU-bound, CPU-draw, IO-starved, hotspot"]
     end
     subgraph D["3. DECIDE (hukum kendali)"]
       CT["Controller + Equilibrium (Rust)<br/>PID + closed-loop P_budget (38..41.5 C)<br/>→ capacity_scale 0.25..1.0"]
     end
-    subgraph A["4. ACT (aktuator)"]
+    subgraph A["4. ACT (aktuator terpadu apply_active_actuators)"]
       TS["ThreadScheduler<br/>per-TID uclamp min/max + starvation rescue"]
-      TE["ThermalEnvelope<br/>governor CPU/GPU + EAS cgroup uclamp.max"]
-      SM["StorageMemory<br/>readahead, 2-regime MGLRU/swap, bg isolation"]
-      SK["SemanticKnobs + Longevity<br/>knob sched/vm, batas charge"]
+      TE["ThermalEnvelope<br/>governor CPU (walt/schedutil/sched_pixel), GPU floor/cap, EAS uclamp.max"]
+      SM["StorageMemory<br/>readahead, 2-regime MGLRU/ZRAM baseline, bg isolation"]
+      SK["SemanticKnobs + Longevity<br/>knob sched/vm/bus lintas-SoC, batas charge"]
     end
     subgraph G["5. GUARD (keselamatan & koeksistensi)"]
-      MC["MutationCoordinator<br/>satu jalur tulis"]
+      MC["MutationCoordinator<br/>satu jalur tulis & karantina anti-tamper"]
       BS["BaselineStore CFJ4<br/>nilai pabrik + rollback"]
       OEM["OEM Collaboration Map<br/>yield saat OEM menulis node yang sama"]
-      HS["Hard cutoff + Tamper Guard + Boot Calm"]
+      HS["Hard cutoff + Tamper Guard + Boot Calm + Observation Sanctuary"]
     end
     subgraph O["6. OBSERVE"]
       DJ["DecisionJournal (episodes)"]
-      ST["status JSON / diag / audit"]
+      ST["status_serializer (JSON / diag / atlas / sim)"]
       UI["Companion App + WebUI"]
     end
     S --> U --> D --> A --> G
@@ -60,12 +60,12 @@ Lokasi kode:
 
 | Lapis | File utama |
 |---|---|
-| Sense | `src/v5/hardware_probe.cpp`, `src/kernel/thermal_monitor.cpp`, `include/coreflow/v6/chassis_temp_fuser.hpp`, `src/v6/frame_pacing_sensor.cpp`, `src/v6/schedstat_sensor.cpp`, `src/v6/vmstat_thrashing_sensor.cpp`, `src/v5/context_engine.cpp` |
-| Understand | `rust/src/thermal_trend.rs`, `rust/src/thermal_model.rs`, `src/kernel/neural_predictor.cpp`, `src/v6/app_dna_store.cpp`, `src/v6/causal_verifier.cpp`, `rust/src/orchestrator.rs` |
+| Sense | `src/v5/hardware_probe.cpp`, `src/kernel/thermal_monitor.cpp`, `include/coreflow/v6/chassis_temp_fuser.hpp`, `src/v6/frame_pacing_sensor.cpp`, `src/v6/schedstat_sensor.cpp`, `src/v6/vmstat_thrashing_sensor.cpp`, `src/v5/context_engine.cpp`, `src/daemon/telemetry_samplers.cpp` |
+| Understand | `rust/src/thermal_trend.rs`, `rust/src/thermal_model.rs`, `src/kernel/neural_predictor.cpp`, `src/v6/app_dna_store.cpp`, `src/v6/system_observation_learner.cpp`, `src/v6/causal_verifier.cpp`, `rust/src/orchestrator.rs` |
 | Decide | `rust/src/controller.rs`, `rust/src/thermal_trend.rs` (`compute_thermal_equilibrium`), `rust/src/uclamp.rs` |
 | Act | `src/v5/thread_scheduler.cpp`, `src/v5/thermal_envelope_actuator.cpp`, `src/v5/storage_memory_actuator.cpp`, `src/v6/semantic_knob_engine.cpp` |
 | Guard | `src/kernel/mutation_coordinator.cpp`, `src/kernel/baseline_store.cpp`, `src/v6/oem_collaboration_map.cpp`, `src/v6/boot_calm_sanctuary.cpp`, `src/v6/causal_verifier.cpp` |
-| Loop | `src/daemon/main.cpp` (reactor + timerfd), `src/daemon/reactor.cpp` |
+| Daemon Core & Modular Shell | `src/daemon/main.cpp` (control loop & `apply_active_actuators`), `src/daemon/reactor.cpp` (`epoll`/`timerfd`), `src/daemon/telemetry_samplers.cpp`, `src/daemon/daemon_process.cpp` (signals/PID/snapshots/IPC), `src/daemon/status_serializer.cpp` (JSON contracts), `src/daemon/cli_commands.cpp` (CLI dispatcher) |
 
 ## 3. Fisika di balik keputusan
 
