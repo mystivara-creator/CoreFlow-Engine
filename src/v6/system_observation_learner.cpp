@@ -1,15 +1,44 @@
 #include "coreflow/v6/system_observation_learner.hpp"
+#include "coreflow/unique_fd.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <fstream>
 #include <sstream>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace coreflow::v6 {
 
 namespace {
+
+bool write_all_fd(int fd, std::string_view data) noexcept {
+    size_t off = 0U;
+    while (off < data.size()) {
+        const ssize_t n = ::write(fd, data.data() + off, data.size() - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        off += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+void sync_fd_best_effort(int fd) noexcept {
+#ifdef COREFLOW_ENABLE_TEST_HOOKS
+    const char* skip = std::getenv("COREFLOW_TEST_SKIP_FSYNC");
+    if (skip != nullptr && skip[0] == '1' && skip[1] == '\0') {
+        return;
+    }
+#endif
+    while (::fsync(fd) < 0 && errno == EINTR) {}
+}
 
 std::string trim_copy(std::string s) {
     size_t start = 0U;
@@ -125,6 +154,10 @@ bool SystemObservationLearner::load_state_file() noexcept {
             self_eval_.health_score = static_cast<uint32_t>(std::clamp<uint64_t>(parse_u64_safe(v, 100ULL), 0ULL, 100ULL));
         } else if (k == "self_eval_drift") {
             self_eval_.drift_detected = (v == "1" || v == "true");
+        } else if (k == "self_eval_mem_drift") {
+            self_eval_.memory_drift_detected = (v == "1" || v == "true");
+        } else if (k == "self_eval_thermal_drift") {
+            self_eval_.thermal_drift_detected = (v == "1" || v == "true");
         } else if (k == "self_eval_summary") {
             if (!v.empty()) self_eval_.summary = v;
         }
@@ -140,11 +173,9 @@ bool SystemObservationLearner::load_state_file() noexcept {
 }
 
 bool SystemObservationLearner::persist_state_file() noexcept {
-    if (state_path_.empty()) return false;
-    const std::string tmp = state_path_ + ".tmp";
-    std::ofstream out(tmp, std::ios::trunc);
-    if (!out.is_open()) return false;
+    if (state_dir_.empty() || state_path_.empty()) return false;
 
+    std::ostringstream out;
     out << "format=CFSL1\n"
         << "engine_version=" << engine_version_ << "\n"
         << "previous_version=" << previous_version_ << "\n"
@@ -163,18 +194,28 @@ bool SystemObservationLearner::persist_state_file() noexcept {
         << "last_eval_epoch_ms=" << self_eval_.last_eval_epoch_ms << "\n"
         << "self_eval_health_score=" << self_eval_.health_score << "\n"
         << "self_eval_drift=" << (self_eval_.drift_detected ? "1" : "0") << "\n"
+        << "self_eval_mem_drift=" << (self_eval_.memory_drift_detected ? "1" : "0") << "\n"
+        << "self_eval_thermal_drift=" << (self_eval_.thermal_drift_detected ? "1" : "0") << "\n"
         << "self_eval_summary=" << self_eval_.summary << "\n";
-    out.flush();
-    if (!out.good()) {
-        out.close();
-        (void)std::remove(tmp.c_str());
+    const std::string payload = out.str();
+
+    UniqueFd dir(::open(state_dir_.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+    if (!dir.valid()) return false;
+    const std::string tmp_name = std::string(kStateFilename) + ".tmp." + std::to_string(::getpid());
+    UniqueFd fd(::openat(dir.get(), tmp_name.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (!fd.valid()) return false;
+    if (!write_all_fd(fd.get(), payload)) {
+        fd.reset();
+        (void)::unlinkat(dir.get(), tmp_name.c_str(), 0);
         return false;
     }
-    out.close();
-    if (std::rename(tmp.c_str(), state_path_.c_str()) != 0) {
-        (void)std::remove(tmp.c_str());
+    sync_fd_best_effort(fd.get());
+    fd.reset();
+    if (::renameat(dir.get(), tmp_name.c_str(), dir.get(), kStateFilename) != 0) {
+        (void)::unlinkat(dir.get(), tmp_name.c_str(), 0);
         return false;
     }
+    sync_fd_best_effort(dir.get());
     return true;
 }
 
@@ -184,6 +225,7 @@ void SystemObservationLearner::initialize(const std::string& state_dir,
                                           const std::string& rom_fingerprint,
                                           uint64_t now_epoch_ms,
                                           bool skip_initial_observation) noexcept {
+    state_dir_ = state_dir;
     state_path_ = state_dir.empty() ? "" : (state_dir + "/" + kStateFilename);
     initialized_ = true;
 
@@ -280,6 +322,13 @@ bool SystemObservationLearner::observe_tick(const SystemObservationInput& in) no
     const uint64_t now_ms = in.now_epoch_ms;
     const uint64_t dt_sec = std::clamp<uint64_t>(in.tick_delta_sec, 1ULL, 30ULL);
 
+    // NTP/RTC backward wall-clock jump guard: prevent stalled persistence or stalled self-evaluation.
+    if (now_ms > 0ULL) {
+        if (last_persist_epoch_ms_ > now_ms) last_persist_epoch_ms_ = now_ms;
+        if (self_eval_.last_eval_epoch_ms > now_ms) self_eval_.last_eval_epoch_ms = now_ms;
+        if (observing_ && started_epoch_ms_ > now_ms) started_epoch_ms_ = now_ms;
+    }
+
     if (in.time_bucket_index < 4U && !in.screen_off) {
         time_buckets_mask_ |= (1U << in.time_bucket_index);
     }
@@ -321,6 +370,8 @@ bool SystemObservationLearner::observe_tick(const SystemObservationInput& in) no
             self_eval_.last_eval_epoch_ms = now_ms;
             self_eval_.health_score = static_cast<uint32_t>(std::clamp(std::lround(baseline_avg_mem_health_), 50L, 100L));
             self_eval_.drift_detected = false;
+            self_eval_.memory_drift_detected = false;
+            self_eval_.thermal_drift_detected = false;
             self_eval_.summary = "Initial observation complete (" + format_hours(elapsed_sec) +
                                  "); autonomous optimization & self-evaluation active";
             refresh_snapshot(&in, now_ms);
@@ -341,9 +392,12 @@ bool SystemObservationLearner::observe_tick(const SystemObservationInput& in) no
 
         const bool periodic_due = (self_eval_.last_eval_epoch_ms == 0ULL) ||
                                   (now_ms >= self_eval_.last_eval_epoch_ms + kSelfEvalIntervalSec * 1000ULL);
+        const bool drift_recovery_due =
+            self_eval_.drift_detected && eval_ticks_window_ >= 30ULL &&
+            (now_ms >= self_eval_.last_eval_epoch_ms + kDriftRecoveryEvalIntervalSec * 1000ULL);
         const bool storm_anomaly = (eval_ticks_window_ >= 30ULL && storm_ticks_window_ >= 15ULL &&
                                     now_ms >= self_eval_.last_eval_epoch_ms + 300ULL * 1000ULL);
-        if (periodic_due || storm_anomaly) {
+        if (periodic_due || drift_recovery_due || storm_anomaly) {
             run_self_evaluation(in);
             last_persist_epoch_ms_ = now_ms;
             (void)persist_state_file();
@@ -382,6 +436,8 @@ void SystemObservationLearner::run_self_evaluation(const SystemObservationInput&
     const bool mem_drift = (avg_mem + 15.0 < baseline_avg_mem_health_) ||
                            (storm_rate > baseline_reclaim_storm_rate_ + 0.20);
     const bool thermal_drift = (tg_rate > 0.15) || (in.thermal_headroom_mw < -400.0);
+    self_eval_.memory_drift_detected = mem_drift;
+    self_eval_.thermal_drift_detected = thermal_drift;
     self_eval_.drift_detected = mem_drift || thermal_drift;
 
     std::ostringstream ss;
@@ -408,6 +464,9 @@ bool SystemObservationLearner::skip_observation(uint64_t now_epoch_ms) noexcept 
     observing_ = false;
     completed_epoch_ms_ = now_epoch_ms;
     self_eval_.last_eval_epoch_ms = now_epoch_ms;
+    self_eval_.drift_detected = false;
+    self_eval_.memory_drift_detected = false;
+    self_eval_.thermal_drift_detected = false;
     self_eval_.summary = "Observation skipped by user; autonomous self-evaluation active";
     refresh_snapshot(nullptr, now_epoch_ms);
     return persist_state_file();
@@ -424,6 +483,11 @@ bool SystemObservationLearner::restart_observation(uint64_t now_epoch_ms, const 
     self_eval_ = SelfEvaluationSnapshot{};
     self_eval_.summary = "Re-observing system (1-2 day calibration cycle)";
     refresh_snapshot(nullptr, now_epoch_ms);
+    return persist_state_file();
+}
+
+bool SystemObservationLearner::flush_now() noexcept {
+    if (!initialized_ || state_dir_.empty() || state_path_.empty()) return false;
     return persist_state_file();
 }
 

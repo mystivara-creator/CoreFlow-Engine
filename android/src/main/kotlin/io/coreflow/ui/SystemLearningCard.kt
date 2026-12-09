@@ -324,6 +324,47 @@ fun SystemLearningCard(
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
+                    if (learning.selfEvaluation.driftDetected) {
+                        Spacer(Modifier.height(6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (learning.selfEvaluation.memoryDriftDetected) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(orangeInk.copy(alpha = 0.14f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = if (isIndonesian) "Drift Memori · Preload Dijeda" else "Memory Drift · Preload Paused",
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = orangeInk,
+                                    )
+                                }
+                            }
+                            if (learning.selfEvaluation.thermalDriftDetected) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .background(orangeInk.copy(alpha = 0.14f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = if (isIndonesian) "Drift Termal · Headroom Diredam" else "Thermal Drift · Headroom Damped",
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = orangeInk,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (isIndonesian) "Audit pemulihan otomatis tiap 15 menit" else "Auto-recovery re-audit every 15 min",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
                 }
                 Text(
                     text = if (expanded) "▲" else "▼",

@@ -500,6 +500,9 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 info.hispeed_load_path = find_governor_tunable(pdir, info.governor, "hispeed_load").string();
                 info.up_rate_limit_path = find_governor_tunable(pdir, info.governor, "up_rate_limit_us").string();
                 info.down_rate_limit_path = find_governor_tunable(pdir, info.governor, "down_rate_limit_us").string();
+                if (info.up_rate_limit_path.empty()) {
+                    info.rate_limit_path = find_governor_tunable(pdir, info.governor, "rate_limit_us").string();
+                }
                 info.boost_path = find_governor_tunable(pdir, info.governor, "boost").string();
                 uint64_t rate_val = 0U;
                 if (!info.up_rate_limit_path.empty() && parse_u64(read_first_line(info.up_rate_limit_path), rate_val)) {
@@ -618,6 +621,9 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 if (is_regular_writable(resolved / "max_freq")) {
                     topo.gpu.devfreq_max_freq_path = (resolved / "max_freq").string();
                 }
+                if (is_regular_writable(resolved / "min_freq")) {
+                    topo.gpu.devfreq_min_freq_path = (resolved / "min_freq").string();
+                }
                 if (is_regular_writable(resolved / "idle_timer")) {
                     topo.gpu.idle_timer_path = (resolved / "idle_timer").string();
                 }
@@ -653,6 +659,9 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                     if (opps.size() >= 2U) {
                         topo.gpu.devfreq_opps_hz = opps;
                         topo.gpu.devfreq_max_freq_path = (sys / "kernel/gpu/gpu_max_clock").string();
+                        if (is_regular_writable(sys / "kernel/gpu/gpu_min_clock")) {
+                            topo.gpu.devfreq_min_freq_path = (sys / "kernel/gpu/gpu_min_clock").string();
+                        }
                     }
                 }
                 break;
@@ -660,7 +669,9 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
     }
 
-    // 4b. Safe Devfreq Memory Bus Discovery (DDR / LLCC / GPUBW / MEMLAT / DRAM)
+    // 4b. Safe Multi-SoC Devfreq Memory Bus Discovery
+    //     Qualcomm (ddr/llcc/gpubw/memlat/bwmon/bus_dcvs), Samsung Exynos & Google Tensor (mif/devfreq_int/dsu/bci),
+    //     MediaTek Dimensity/Helio (dvfsrc/emi), and generic Linux DRAM/L3 devfreq.
     {
         for (const auto& entry : child_dirs(sys / "class/devfreq", 48U)) {
             if (topo.memory_bus_nodes.size() >= 8U) break;
@@ -681,7 +692,19 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 folded.find("l3-cpu") != std::string::npos ||
                 folded.find("bwmon") != std::string::npos ||
                 folded.find("bus_dcvs") != std::string::npos ||
-                folded.find("bus-dcvs") != std::string::npos;
+                folded.find("bus-dcvs") != std::string::npos ||
+                folded.find("devfreq_mif") != std::string::npos ||
+                folded.find("-mif") != std::string::npos ||
+                folded.find("_mif") != std::string::npos ||
+                folded.find("devfreq_int") != std::string::npos ||
+                folded.find("bus_int") != std::string::npos ||
+                folded.find("devfreq_dsu") != std::string::npos ||
+                folded.find("-dsu") != std::string::npos ||
+                folded.find("_dsu") != std::string::npos ||
+                folded.find("devfreq_bci") != std::string::npos ||
+                folded.find("dvfsrc") != std::string::npos ||
+                folded.find("-emi") != std::string::npos ||
+                folded.find("_emi") != std::string::npos;
             if (!is_mem_bus) continue;
             // Exclude thermal/voltage/clock/debug devfreq nodes defensively
             if (folded.find("thermal") != std::string::npos ||

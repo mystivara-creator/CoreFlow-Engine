@@ -73,7 +73,7 @@ int main() {
     reloaded.initialize(root.string(), "6.2.1", "6.6.144-Umbrella", "rom_fp_1", in.now_epoch_ms + 5000ULL, false);
     assert(!reloaded.is_observing());
 
-    // 5. Continuous self-evaluation after 6 hours detects drift if directReclaimStorm persists
+    // 5. Continuous self-evaluation after 6 hours detects domain-specific drift if directReclaimStorm persists
     for (int i = 0; i < 35; ++i) {
         in.now_epoch_ms += 1000ULL;
         in.memory_health_pct = 45U;
@@ -85,7 +85,35 @@ int main() {
     (void)reloaded.observe_tick(in);
     assert(reloaded.snapshot().self_evaluation.eval_count >= 1U);
     assert(reloaded.snapshot().self_evaluation.drift_detected);
+    assert(reloaded.snapshot().self_evaluation.memory_drift_detected);
+    assert(reloaded.snapshot().self_evaluation.thermal_drift_detected);
     assert(reloaded.snapshot().self_evaluation.health_score < 80U);
+
+    // 5b. Fast 15-minute drift recovery re-audit clears drift_detected automatically once conditions normalize
+    for (int i = 0; i < 35; ++i) {
+        in.now_epoch_ms += 1000ULL;
+        in.memory_health_pct = 92U;
+        in.direct_reclaim_storm = false;
+        in.thermal_guard = false;
+        in.thermal_headroom_mw = 600.0;
+        (void)reloaded.observe_tick(in);
+    }
+    in.now_epoch_ms += SystemObservationLearner::kDriftRecoveryEvalIntervalSec * 1000ULL + 1000ULL;
+    (void)reloaded.observe_tick(in);
+    assert(!reloaded.snapshot().self_evaluation.drift_detected);
+    assert(!reloaded.snapshot().self_evaluation.memory_drift_detected);
+    assert(!reloaded.snapshot().self_evaluation.thermal_drift_detected);
+    assert(reloaded.snapshot().self_evaluation.health_score >= 85U);
+
+    // 5c. Backward NTP wall-clock jump does not stall self-evaluation or flush_now()
+    const uint64_t jumped_back = in.now_epoch_ms - 3600ULL * 1000ULL;
+    in.now_epoch_ms = jumped_back;
+    (void)reloaded.observe_tick(in);
+    assert(reloaded.flush_now());
+    in.now_epoch_ms = jumped_back + 6ULL * 3600ULL * 1000ULL + 5000ULL;
+    const uint32_t prev_eval_count = reloaded.snapshot().self_evaluation.eval_count;
+    (void)reloaded.observe_tick(in);
+    assert(reloaded.snapshot().self_evaluation.eval_count == prev_eval_count + 1U);
 
     // 6. Version upgrade automatically re-enters observation phase with trigger="version_upgrade"
     SystemObservationLearner upgraded;

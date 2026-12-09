@@ -39,6 +39,7 @@ struct CpuClusterInfo {
     std::string hispeed_load_path;
     std::string up_rate_limit_path;
     std::string down_rate_limit_path;
+    std::string rate_limit_path;
     std::string boost_path;
     uint64_t baseline_up_rate_limit_us{0};
     bool has_baseline_up_rate_limit{false};
@@ -58,8 +59,9 @@ struct GpuInfo {
     std::string kgsl_max_pwrlevel_path;
     std::string kgsl_min_pwrlevel_path;
     uint64_t kgsl_num_pwrlevels{0};
-    // Generic devfreq GPU
+    // Generic devfreq GPU (Mali / Immortalis / Xclipse / PowerVR / MediaTek)
     std::string devfreq_max_freq_path;
+    std::string devfreq_min_freq_path;
     std::vector<uint64_t> devfreq_opps_hz;
 };
 

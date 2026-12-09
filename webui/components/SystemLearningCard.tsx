@@ -264,6 +264,23 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
                   ? 'Observasi awal selesai · mengevaluasi sistem secara berkala'
                   : 'Initial observation complete · evaluating system periodically')}
             </p>
+            {learning.selfEvaluation.driftDetected && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {learning.selfEvaluation.memoryDriftDetected && (
+                  <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                    {isId ? 'Drift Memori · Preload Dijeda' : 'Memory Drift · Preload Paused'}
+                  </span>
+                )}
+                {learning.selfEvaluation.thermalDriftDetected && (
+                  <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-semibold text-orange-600 dark:text-orange-300">
+                    {isId ? 'Drift Termal · Headroom Diredam' : 'Thermal Drift · Headroom Damped'}
+                  </span>
+                )}
+                <span className="text-[10px] opacity-65">
+                  {isId ? 'Pemulihan otomatis tiap 15m' : 'Auto-recovery check every 15m'}
+                </span>
+              </div>
+            )}
           </div>
           {expanded ? <ChevronUp className="h-4 w-4 opacity-60" /> : <ChevronDown className="h-4 w-4 opacity-60" />}
         </button>

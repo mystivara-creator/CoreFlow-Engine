@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.2.2 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.2.3 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -344,6 +344,8 @@ export interface SystemSelfEvaluation {
   lastEvalEpochMs: number;
   healthScore: number;
   driftDetected: boolean;
+  memoryDriftDetected: boolean;
+  thermalDriftDetected: boolean;
   summary: string;
 }
 
@@ -670,7 +672,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.2.2',
+    version: typeof raw.version === 'string' ? raw.version : '6.2.3',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -952,7 +954,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         phase: sl.phase === 'observing' ? 'observing' : 'active_self_evaluating',
         trigger: typeof sl.trigger === 'string' ? sl.trigger : 'completed',
         previousVersion: typeof sl.previousVersion === 'string' ? sl.previousVersion : '',
-        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.2'),
+        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.3'),
         startedEpochMs: isFiniteNum(sl.startedEpochMs) ? sl.startedEpochMs : 0,
         elapsedSec: isFiniteNum(sl.elapsedSec) ? Math.max(0, Math.round(sl.elapsedSec)) : 0,
         activeObservedSec: isFiniteNum(sl.activeObservedSec) ? Math.max(0, Math.round(sl.activeObservedSec)) : 0,
@@ -969,6 +971,8 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
           lastEvalEpochMs: isFiniteNum(se.lastEvalEpochMs) ? se.lastEvalEpochMs : 0,
           healthScore: isFiniteNum(se.healthScore) ? Math.max(0, Math.min(100, Math.round(se.healthScore))) : 100,
           driftDetected: se.driftDetected === true,
+          memoryDriftDetected: se.memoryDriftDetected === true,
+          thermalDriftDetected: se.thermalDriftDetected === true,
           summary: typeof se.summary === 'string' ? se.summary : '',
         },
         steps,
@@ -1074,7 +1078,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.2.2',
+    version: '6.2.3',
     running: true,
     pid: 1428,
     profile: 'autonomous',
@@ -1244,7 +1248,7 @@ export function createPreviewStatus(): CoreFlowV5Status {
       phase: 'active_self_evaluating',
       trigger: 'completed',
       previousVersion: '',
-      currentVersion: '6.2.2',
+      currentVersion: '6.2.3',
       startedEpochMs: now - 36 * 3600 * 1000,
       elapsedSec: 36 * 3600,
       activeObservedSec: 8 * 3600,
@@ -1261,6 +1265,8 @@ export function createPreviewStatus(): CoreFlowV5Status {
         lastEvalEpochMs: now - 1800 * 1000,
         healthScore: 94,
         driftDetected: false,
+        memoryDriftDetected: false,
+        thermalDriftDetected: false,
         summary: 'Healthy (score 94/100): mem 86%, 4 effective causal domains, 18 apps profiled',
       },
       steps: [

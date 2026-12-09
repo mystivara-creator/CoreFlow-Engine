@@ -2,6 +2,17 @@
 
 # CFAE System Framework Release History
 
+## v6.2.3 — Multi-SoC Fairness (Exynos / Tensor / MediaTek / Mali), Closed-Loop Self-Evaluation & Daemon Modularization
+- **Multi-SoC Fairness Across Chipset Vendors:**
+  - **Unified CPU `rate_limit_us` (`schedutil` / `sched_pixel`):** `HardwareProbe` and `ThermalEnvelopeActuator` now probe and adaptively tune unified `rate_limit_us` on Google Tensor (`sched_pixel`), Samsung Exynos, and generic GKI `schedutil` governors when split `up_rate_limit_us` is absent.
+  - **Non-Qualcomm GPU Floor Parity (`min_freq` / `gpu_min_clock`):** Mali, Immortalis, Xclipse, PowerVR, and MediaTek devfreq GPUs now receive a gentle `30–45%` OPP floor during cool heavy 3D Gaming with immediate OEM rollback whenever warm, idle, or under `thermalGuard`.
+  - **Multi-SoC Memory Bus Discovery:** Extended devfreq memory bus probing beyond Qualcomm (`ddr`/`llcc`/`bwmon`/`bus_dcvs`) to Samsung Exynos & Google Tensor (`devfreq_mif`, `devfreq_int`, `devfreq_dsu`, `devfreq_bci`) and MediaTek (`dvfsrc`, `emi`).
+- **Closed-Loop Self-Evaluation Drift Damping & Fast Recovery:** Continuous self-evaluation (`SystemObservationLearner`) now separates `memoryDriftDetected` vs `thermalDriftDetected`, applies severity-aware thermal ceiling damping (`0.90–0.93`) on thermal drift, pauses `PredictivePreload` on memory drift, re-audits every **15 minutes** during active drift for automatic recovery, logs `SelfEvalDrift`/`SelfEvalRecovered` in `DecisionJournal`, and uses hardened POSIX `O_NOFOLLOW`/`0600`/`fsync`/`renameat` persistence with clean-shutdown flushing and NTP backward wall-clock jump protection.
+- **Daemon Architecture Hardening & Modularization (Stages 1–4):**
+  - Split `src/daemon/main.cpp` (4,225 → ~2,300 lines, −45%) into four acyclic, single-responsibility modules with zero behavior change (`telemetry_samplers`, `daemon_process`, `status_serializer`, `cli_commands`; `versionCode = 64900`, 26/26 CTests passing).
+  - Unified the active actuator pipeline (`apply_active_actuators`) across both the 1 s control loop and the 200 ms fast foreground-switch path while eliminating duplicate battery sysfs reads.
+  - Added self-healing thermal zone cache invalidation (`ThermalMonitor::invalidate_discovery_cache`) to the Sensor Watchdog after 10 stale ticks (rate-limited 1x/60 s), fixed `SIGUSR1` `--resolve-tamper ALL` to clear all node quarantines (`CentralMutationCoordinator::clear_all_quarantines`), and skipped redundant `.debug` `am broadcast` forks when the debug companion package is not installed.
+
 ## v6.2.2 — 1-2 Day System Observation Sanctuary, Continuous Self-Evaluation & Umbrella ZRAM/Jank Hardening
 - **Multi-Day System Observation & Continuous Self-Evaluation (`SystemObservationLearner`, `CFSL1`):**
   - Automatically enters a zero-mutation 24–48 hour observation sanctuary on fresh install, version upgrade, kernel change, or ROM change so the daemon calibrates Thermal Model, Silicon EDP knee, OEM baselines, memory/ZRAM patterns, and App DNA before actively mutating sysfs/cgroup nodes.

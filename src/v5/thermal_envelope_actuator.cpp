@@ -490,11 +490,13 @@ void ThermalEnvelopeActuator::apply(
             rollback_managed_node(cluster.hispeed_load_path);
             rollback_managed_node(cluster.up_rate_limit_path);
             rollback_managed_node(cluster.down_rate_limit_path);
+            rollback_managed_node(cluster.rate_limit_path);
         }
         bool gpu_capped = false;
         if (topo.gpu.available) {
             rollback_managed_node(topo.gpu.idle_timer_path);
             rollback_managed_node(topo.gpu.kgsl_min_pwrlevel_path);
+            rollback_managed_node(topo.gpu.devfreq_min_freq_path);
             if (!bypass_gpu && effective_scale < 0.78 && topo.gpu.is_kgsl && !topo.gpu.kgsl_max_pwrlevel_path.empty()) {
                 const auto [target_max, _] = compute_kgsl_levels(
                     topo.gpu.kgsl_num_pwrlevels, mode, profile, effective_scale, false);
@@ -536,6 +538,7 @@ void ThermalEnvelopeActuator::apply(
             rollback_managed_node(cluster.hispeed_load_path);
             rollback_managed_node(cluster.up_rate_limit_path);
             rollback_managed_node(cluster.down_rate_limit_path);
+            rollback_managed_node(cluster.rate_limit_path);
         }
     } else {
         for (const auto& cluster : topo.cpu_clusters) {
@@ -641,6 +644,19 @@ void ThermalEnvelopeActuator::apply(
                     cpu_gov_active = true;
                 }
             }
+
+            // Unified rate_limit_us support for Google Tensor (sched_pixel), Samsung Exynos, and generic GKI schedutil
+            if (cluster.up_rate_limit_path.empty() && !cluster.rate_limit_path.empty()) {
+                const double rate_frames = thermal_guard ? 0.35 :
+                    (mode == ContextMode::LaunchBurst || mode == ContextMode::Interactive) ? 0.05 :
+                    mode == ContextMode::Gaming ? 0.08 : 0.20;
+                const double coupled_frames = thermal_guard ? rate_frames : (rate_frames * sched_resp_scale);
+                const uint64_t rate_us = static_cast<uint64_t>(
+                    std::clamp(std::lround((frame_us * coupled_frames) / std::clamp(scale, 0.50, 1.0)), 500L, 8000L));
+                if (write_managed_node(cluster.rate_limit_path, std::to_string(rate_us), now_ms, 250U)) {
+                    cpu_gov_active = true;
+                }
+            }
         }
     }
 
@@ -652,6 +668,7 @@ void ThermalEnvelopeActuator::apply(
             rollback_managed_node(topo.gpu.kgsl_max_pwrlevel_path);
             rollback_managed_node(topo.gpu.kgsl_min_pwrlevel_path);
             rollback_managed_node(topo.gpu.devfreq_max_freq_path);
+            rollback_managed_node(topo.gpu.devfreq_min_freq_path);
         } else {
             if (!topo.gpu.idle_timer_path.empty()) {
                 const double frames = (thermal_guard || mode == ContextMode::ScreenOff) ? 4.0 :
@@ -706,6 +723,21 @@ void ThermalEnvelopeActuator::apply(
                     const uint64_t freq = select_opp(topo.gpu.devfreq_opps_hz, tier);
                     if (freq > 0U && write_managed_node(topo.gpu.devfreq_max_freq_path, std::to_string(freq), now_ms)) {
                         gpu_cap_active = (freq < topo.gpu.devfreq_opps_hz.back());
+                    }
+                }
+                // Multi-SoC GPU floor parity (Mali / Immortalis / Xclipse / PowerVR / MediaTek):
+                // gently lift min_freq during cool heavy 3D Gaming (30..45% OPP) to prevent frame-time drops,
+                // and immediately release back to OEM baseline whenever warm, calm, or thermal_guard is active.
+                if (!topo.gpu.devfreq_min_freq_path.empty()) {
+                    if (!thermal_guard && !telemetry.low_battery_eco &&
+                        mode == ContextMode::Gaming && effective_scale >= 0.90 && gpu_norm >= 0.55) {
+                        const double floor_tier = std::clamp(0.28 + gpu_norm * 0.17, 0.30, 0.45);
+                        const uint64_t min_freq = select_opp(topo.gpu.devfreq_opps_hz, floor_tier);
+                        if (min_freq > 0U) {
+                            (void)write_managed_node(topo.gpu.devfreq_min_freq_path, std::to_string(min_freq), now_ms);
+                        }
+                    } else {
+                        rollback_managed_node(topo.gpu.devfreq_min_freq_path);
                     }
                 }
             }

@@ -117,6 +117,9 @@ struct ArchetypeConfig {
     bool has_bypass_node{false};
     bool is_two_cluster{false};
     bool use_walt{false};
+    std::string custom_governor;
+    bool use_unified_rate_limit{false};
+    std::string memory_bus_dev_name{"soc-ddr"};
     GpuKind gpu_kind{GpuKind::Kgsl};
     std::string gpu_model;
     PanelClockKind panel_kind{PanelClockKind::TierASdeMeasured};
@@ -374,7 +377,7 @@ public:
     bool write_config_file(bool bypass_on_gaming) const {
         std::ostringstream conf;
         conf << "[general]\n"
-             << "version = 6.2.2\n"
+             << "version = 6.2.3\n"
              << "profile = autonomous\n"
              << "inspection_mode = false\n\n"
              << "[features]\n"
@@ -857,8 +860,12 @@ private:
     }
 
     void setup_cpu_topology() {
-        const std::string gov = cfg_.use_walt ? "walt" : "schedutil";
-        const std::string avail_govs = cfg_.use_walt ? "walt schedutil performance" : "schedutil performance";
+        const std::string gov = !cfg_.custom_governor.empty()
+            ? cfg_.custom_governor
+            : (cfg_.use_walt ? "walt" : "schedutil");
+        const std::string avail_govs = !cfg_.custom_governor.empty()
+            ? (gov + " schedutil performance")
+            : (cfg_.use_walt ? "walt schedutil performance" : "schedutil performance");
         if (cfg_.is_two_cluster) {
             write_file_in_place(sys_ / "devices/system/cpu/possible", "0-7\n");
             write_file_in_place(sys_ / "devices/system/cpu/present", "0-7\n");
@@ -907,6 +914,8 @@ private:
             record_factory(g / "down_rate_limit_us", "0");
             record_factory(g / "pl", "0");
             record_factory(g / "boost", "0");
+        } else if (cfg_.use_unified_rate_limit) {
+            record_factory(g / "rate_limit_us", "1000");
         } else {
             record_factory(g / "up_rate_limit_us", "1000");
             record_factory(g / "down_rate_limit_us", "10000");
@@ -932,6 +941,7 @@ private:
             write_file_in_place(sys_ / "kernel/gpu/gpu_freq_table",
                                 "380000 550000 720000 900000 1100000 1300000\n");
             record_factory(sys_ / "kernel/gpu/gpu_max_clock", "1300000");
+            record_factory(sys_ / "kernel/gpu/gpu_min_clock", "380000");
             record_factory(sys_ / "module/ged/parameters/ged_boost_enable", "0");
             record_factory(sys_ / "module/ged/parameters/gpu_boost_level", "0");
         } else {
@@ -940,15 +950,16 @@ private:
             write_file_in_place(g / "available_frequencies",
                                 "250000000 450000000 650000000 850000000 1050000000\n");
             record_factory(g / "max_freq", "1050000000");
-            write_file_in_place(g / "min_freq", "250000000\n");
+            record_factory(g / "min_freq", "250000000");
             write_file_in_place(g / "cur_freq", "450000000\n");
             write_file_in_place(g / "load", "5@450000000\n");
         }
 
-        // Memory bus devfreq (DDR) on non-legacy devices
+        // Memory bus devfreq (Qualcomm DDR / Exynos+Tensor MIF / MediaTek DVFSRC) on non-legacy devices
         if (!cfg_.is_two_cluster) {
-            const fs::path bus = sys_ / "class/devfreq/soc-ddr";
-            write_file_in_place(bus / "name", "soc-ddr\n");
+            const std::string bus_name = cfg_.memory_bus_dev_name.empty() ? "soc-ddr" : cfg_.memory_bus_dev_name;
+            const fs::path bus = sys_ / "class/devfreq" / bus_name;
+            write_file_in_place(bus / "name", bus_name + "\n");
             write_file_in_place(bus / "available_frequencies",
                                 "547000 1017000 1555000 2092000 2736000 3196000\n");
             record_factory(bus / "min_freq", "547000");
@@ -1479,6 +1490,7 @@ inline std::vector<ArchetypeConfig> build_all_six_archetypes() {
         a.mid_cap = 780;
         a.big_cap = 1024;
         a.use_walt = false;
+        a.memory_bus_dev_name = "dvfsrc-vcore";
         a.gpu_kind = GpuKind::MtkGed;
         a.gpu_model = "Mali-G720 Immortalis MC12";
         a.panel_kind = PanelClockKind::TierAMtkFpsgo;
@@ -1507,6 +1519,7 @@ inline std::vector<ArchetypeConfig> build_all_six_archetypes() {
         a.mid_cap = 720;
         a.big_cap = 1024;
         a.use_walt = false;
+        a.memory_bus_dev_name = "devfreq_mif";
         a.gpu_kind = GpuKind::Devfreq;
         a.gpu_model = "Xclipse 940";
         a.panel_kind = PanelClockKind::TierBFixedPanelFps;
@@ -1521,7 +1534,7 @@ inline std::vector<ArchetypeConfig> build_all_six_archetypes() {
         list.push_back(std::move(a));
     }
 
-    // 4. Google Tensor + Dynamic LTPO 1-120 Hz VRR (VBlank IRQ Tier B Promotion)
+    // 4. Google Tensor + sched_pixel unified rate_limit_us + devfreq_mif + Dynamic LTPO 1-120 Hz VRR
     {
         ArchetypeConfig a{};
         a.id = ArchetypeId::GoogleTensorLtpo;
@@ -1536,6 +1549,9 @@ inline std::vector<ArchetypeConfig> build_all_six_archetypes() {
         a.mid_cap = 700;
         a.big_cap = 1024;
         a.use_walt = false;
+        a.custom_governor = "sched_pixel";
+        a.use_unified_rate_limit = true;
+        a.memory_bus_dev_name = "devfreq_mif";
         a.gpu_kind = GpuKind::Devfreq;
         a.gpu_model = "Mali-G715";
         a.panel_kind = PanelClockKind::TierBLtpoVblank;

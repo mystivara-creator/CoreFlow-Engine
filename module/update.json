@@ -1,13 +1,13 @@
 {
-  "version": "v6.2.2",
-  "versionCode": 64800,
-  "zipUrl": "https://github.com/mystivara-creator/CoreFlow-Engine/releases/download/v6.2.2/CFAE-System-Framework-v6.2.2-arm64.zip",
-  "changelog": "https://raw.githubusercontent.com/mystivara-creator/CoreFlow-Engine/v6.2.2/CHANGELOG.md",
+  "version": "v6.2.3",
+  "versionCode": 64900,
+  "zipUrl": "https://github.com/mystivara-creator/CoreFlow-Engine/releases/download/v6.2.3/CFAE-System-Framework-v6.2.3-arm64.zip",
+  "changelog": "https://raw.githubusercontent.com/mystivara-creator/CoreFlow-Engine/v6.2.3/CHANGELOG.md",
   "companion": {
-    "version": "6.2.2",
-    "versionCode": 64800,
-    "apkUrl": "https://github.com/mystivara-creator/CoreFlow-Engine/releases/download/v6.2.2/CoreFlow-Companion-v6.2.2-release.apk",
-    "minModuleVersionCode": 64800
+    "version": "6.2.3",
+    "versionCode": 64900,
+    "apkUrl": "https://github.com/mystivara-creator/CoreFlow-Engine/releases/download/v6.2.3/CoreFlow-Companion-v6.2.3-release.apk",
+    "minModuleVersionCode": 64900
   },
   "releasePage": "https://github.com/mystivara-creator/CoreFlow-Engine/releases/latest"
 }

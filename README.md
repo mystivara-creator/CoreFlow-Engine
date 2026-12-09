@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.2.2">
+  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.2.3">
 </p>
 
 <p align="center">
@@ -29,10 +29,12 @@
 
 ## In Ten Seconds
 
-**CFAE System Framework / CoreFlow Engine `v6.1.0-R`** is a **100% Zero-Profile Unified Autonomous** performance, thermal, and power orchestration framework for rooted Android — engineered in **C++23 + Rust** (compact native binary targeting `< 0.3%` idle CPU and `< 3 MB` RSS, verifiable via `coreflowd --diag` and `/proc/<pid>/status`) paired with a native **Miuix Compose Companion App** (with on-demand ARM64 ONNX Runtime) and bundled **MD3 WebUI**.
+**CFAE System Framework / CoreFlow Engine `v6.2.3`** is a **100% Zero-Profile Unified Autonomous** performance, thermal, and power orchestration framework for rooted Android — engineered in **C++23 + Rust** (compact native binary targeting `< 0.3%` idle CPU and `< 3 MB` RSS, verifiable via `coreflowd --diag` and `/proc/<pid>/status`) paired with a native **Miuix Compose Companion App** (with on-demand ARM64 ONNX Runtime) and bundled **MD3 WebUI**.
 
 All semi-manual profile switches (`Balanced / Smoothness / Gaming / Battery`) and manual per-app override buckets are unified into **one real-time physics-driven autonomous loop** that adapts continuously per millisecond:
-- **Zero-Lag Scrolling & Smoothness**: `< 5 ms` touchscreen boost + refresh-rate-adaptive `OverScroller` fling hold (`60Hz: 750ms`, `90Hz: 850ms`, `120Hz+: 950ms`) + automatic frame-drop jank rescue (`>= 3%` drops).
+- **1–2 Day Zero-Mutation System Observation & Continuous Self-Evaluation (`CFSL1`)**: On fresh install, version upgrade, or kernel/ROM change, CoreFlow observes device thermals, silicon EDP curve, ZRAM/memory patterns, and user habits for 24–48 hours without mutating sysfs, then graduates to autonomous control with periodic 6-hour self-audits (and fast 15-minute drift auto-recovery).
+- **Multi-SoC Fairness Across Vendors**: Full parity across **Qualcomm (`walt`/KGSL/DDR)**, **Samsung Exynos & Google Tensor (`sched_pixel` unified `rate_limit_us`, `devfreq_mif`/`int`/`dsu`/`bci`, Mali/Xclipse devfreq GPU floor)**, and **MediaTek Dimensity/Helio (`dvfsrc`/`emi`, `gpu_min_clock`/GED)**, plus native **Umbrella Kernel** capability contract v1 detection.
+- **Zero-Lag Scrolling & Smoothness**: `< 5 ms` touchscreen boost + refresh-rate-adaptive `OverScroller` fling hold (`60Hz: 750ms`, `90Hz: 850ms`, `120Hz+: 950ms`) + corroborated frame-drop jank rescue.
 - **Automatic 3D Gaming**: Instant `HeavyGame3D` signature detection (`UnityMain`, `GameThread`, `VulkanThread`, `libUE4.so`, `libil2cpp.so`) + sustained GPU hysteresis + coupled CPU/GPU/Memory bus orchestration.
 - **Multi-Cgroup EAS Thermal-Power Pacing & Low-Battery Auto-Eco**: OEM-contention-free Linux EAS `cpu.uclamp.max` ceilings across `top-app`, `foreground`, `system-background`, and `background` cut peak Big-core $C \cdot V^2 \cdot f$ voltage spikes and pin background tasks to Little cores whenever chassis temperature rises (`>= 38.5°C` or headroom `< 88%`), lifting immediately to `max` on `LaunchBurst` or `>= 3%` jank, plus automatic **Low-Battery Eco (`<= 20%` discharging, `500ms` fling hold while keeping scrolling smooth)**.
 - **Minimal Escape Hatches Only**: 1-tap **Pause (A/B Compare)** and per-app **Exclude (Stock OEM)**.
@@ -55,12 +57,13 @@ From silicon discovery up to real-time user diagnostics and offline model traini
 
 ### 1. Plane 1 — Hardware Discovery (`CoreFlow Atlas` · `--atlas`)
 Single-pass hardware and kernel capability discovery at startup (zero hardcoded SoC lookup tables):
-- **Compute & Memory**: EAS CPU clusters, OPP tables, governors, GPU (`KGSL`, `Mali`, `MediaTek GED`, `Xclipse`, `PowerVR`), memory bus `devfreq`, Linux `MGLRU`, `ZRAM`, `cgroup v2`, and `PSI` (CPU/Memory/I/O).
+- **Compute & Memory**: EAS CPU clusters, OPP tables, governors (`walt`, `schedutil`, `sched_pixel` unified `rate_limit_us`), GPU (`KGSL`, `Mali`/`Immortalis`, `MediaTek GED`, `Xclipse`, `PowerVR`), Multi-SoC memory bus `devfreq` (`ddr`/`llcc`/`bwmon`/`bus_dcvs`, `devfreq_mif`/`int`/`dsu`/`bci`, `dvfsrc`/`emi`), Linux `MGLRU`, `ZRAM` + OEM `baseline_swappiness`, `cgroup v2`, `PSI`, and native **Umbrella Kernel** capability detection.
 - **Storage & Display**: UFS/eMMC block queues, `dm-*` virtual devices, OLED DRM DPMS screen state, and live refresh rate (`VBlank` IRQ + display sensor).
-- **Thermal & Power**: Multi-sensor thermal classification (`compute`, `skin`, `battery`, `board`), plus fail-closed discovery of safe writable charging control nodes (`input_suspend`, `charging_enabled`, `battery_charging_enabled`).
+- **Thermal & Power**: Multi-sensor thermal classification (`compute`, `skin`, `battery`, `board`) with self-healing watchdog cache rediscovery, plus fail-closed discovery of safe writable charging control nodes (`input_suspend`, `charging_enabled`, `battery_charging_enabled`).
 
-### 2. Boot-Calm Sanctuary & Passive OEM Co-op (`OemCollaborationMap`)
+### 2. Boot-Calm Sanctuary, 1–2 Day Observation (`CFSL1`) & Passive OEM Co-op (`OemCollaborationMap`)
 - **Post-Boot Thermal Tranquility**: On cold boot, `BootCalmSanctuary` waits for kernel/thermal quiescence before capturing true post-boot OEM baselines (after `perf-hal` and `mi_thermald` finish init), then ramps actuators smoothly over 30 seconds.
+- **Multi-Day System Observation & Continuous Self-Evaluation**: `SystemObservationLearner` (`CFSL1`) observes for 24–48 hours with zero sysfs mutations on fresh install/upgrade/kernel/ROM change, then runs 6-hour autonomous health audits with domain-specific drift control (`memoryDriftDetected` pauses preloading; `thermalDriftDetected` gently damps headroom) and 15-minute auto-recovery checks.
 - **Zero Daemon Fighting**: Any sysfs node actively written by OEM thermal/perf daemons is detected via read-back verification and cooperatively yielded (`30s → 300s` backoff and persistent OEM collaboration map), preventing write-loops and battery drain.
 
 ### 3. Dual-Domain Thermal Physics, Multi-Cgroup EAS Pacing & Coupled Orchestrator
@@ -146,14 +149,14 @@ Then import `equilibrium.cfw2` via **Companion App → Settings → Neural Model
 
 ```text
 CoreFlow-Engine/
-├── src/                  # C++23 daemon (coreflowd): daemon/, kernel/, v5/, v6/
-├── include/coreflow/     # Public C++23 headers, config parser, thermal & neural contracts
+├── src/                  # C++23 daemon (coreflowd): daemon/ (main, reactor, telemetry_samplers, daemon_process, status_serializer, cli_commands), kernel/, v5/, v6/
+├── include/coreflow/     # Public C++23 headers, config parser, thermal, learning & neural contracts
 ├── rust/                 # Rust static core (PID, OLS thermal trend, equilibrium, UClamp, orchestrator)
 ├── android/              # Miuix Compose Companion App (Kotlin, libsu, on-demand ONNX Runtime, unit tests)
 ├── module/               # Magisk / KernelSU / APatch module scripts, service.sh, customize.sh, default.conf
-├── webui/                # Bundled MD3 WebUI frontend (TypeScript + Vite)
+├── webui/                # Bundled MD3 WebUI frontend (TypeScript + Vite, synced into module/webroot/)
 ├── tools/                # Pure-Python CFW2/ONNX trainers, compiler, Android NDK builder & CF-DVS validator
-├── tests/                # 19 host C++/ASan/TSan tests, mock ORT C-API library, CLI & module lifecycle suites
+├── tests/                # 26 host C++/ASan/TSan tests, 6-archetype Multi-SoC CF-Sim farm, mock ORT C-API, CLI & module lifecycle suites
 ├── config/               # Reference default configuration synced with module/system/etc/coreflow/default.conf
 ├── docs/                 # Full architecture, security, design, tuning, device validation & audit documentation
 └── .github/workflows/    # CI/CD: Host C++, ASan+UBSan, TSan, ARM64 NDK ZIP, Companion APK & Release feed
@@ -177,7 +180,7 @@ Quick shortcuts to every technical document, specification, audit, and schema in
 | Document | Description |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | High-level system architecture and subsystem interactions |
-| [docs/ARCHITECTURE_UNIFIED.md](docs/ARCHITECTURE_UNIFIED.md) | v6.1.0-R unified runtime architecture: sense/understand/decide/act/guard/observe pipeline, physics, invariants, dump reading guide |
+| [docs/ARCHITECTURE_UNIFIED.md](docs/ARCHITECTURE_UNIFIED.md) | v6.2.3 unified runtime architecture: modular daemon, 1–2 day observation sanctuary, Multi-SoC parity, physics & invariants |
 | [docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md](docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md) | Hybrid 3-tier `CFW2` + ONNX Runtime spec, binary layout, Phase A/B & Colab guide |
 | [docs/DESIGN.md](docs/DESIGN.md) | Companion App & WebUI design language and Telemetry Honesty Contract |
 | [docs/EQUILIBRIUM_BLUEPRINT.md](docs/EQUILIBRIUM_BLUEPRINT.md) | Thermal equilibrium, PID dynamics, and headroom control blueprint |
@@ -213,12 +216,12 @@ Quick shortcuts to every technical document, specification, audit, and schema in
 - **Root**: KernelSU, KernelSU-Next, APatch, or Magisk
 
 ### 1. Flash the Engine Module
-1. Download **`CFAE-System-Framework-v6.0.0-R-arm64.zip`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
+1. Download **`CFAE-System-Framework-v6.2.x-arm64.zip`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
 2. Flash in **KernelSU / KernelSU-Next / APatch / Magisk** (supports atomic hot-upgrade with read-only 4-pillar preflight checks and conflicting-module hard-block).
 3. Reboot once on first install.
 
 ### 2. Install CoreFlow Companion App (Recommended)
-1. Download **`CoreFlow-Companion-v6.0.0-R-release.apk`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
+1. Download **`CoreFlow-Companion-v6.2.x-release.apk`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
 2. Install and grant root access when prompted by Magisk / KernelSU / APatch.
 3. *(Alternative)* Open the bundled **MD3 WebUI** directly in KernelSU / APatch (or via **KsuWebUI** / **MMRL** on Magisk).
 
@@ -234,6 +237,8 @@ coreflowd --journal           # Inspect CFJ4 baseline rollback journal
 coreflowd --diag              # One-shot privacy-safe diagnostic bundle (coreflow-diag-v6)
 coreflowd --recover-only      # Replay pending same-boot CFJ4 journal without starting daemon
 coreflowd --set-config key=v  # Atomic configuration update + live SIGHUP reload
+coreflowd --learning-skip     # Skip 1–2 day observation sanctuary & activate autonomous control
+coreflowd --learning-restart  # Restart fresh 1–2 day zero-mutation observation cycle
 coreflowd --rollback-baseline # Stop daemon & restore every modified kernel node to captured baseline
 sh action.sh clear-safety     # Clear boot-loop SAFE_MODE/disable markers & reset boot_attempts
 ```

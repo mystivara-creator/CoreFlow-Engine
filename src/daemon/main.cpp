@@ -1,6 +1,6 @@
 /**
  * @file main.cpp
- * @brief CFAE System Framework / CoreFlow Engine v6.2.2 — Unified Zero-Profile Autonomous Daemon.
+ * @brief CFAE System Framework / CoreFlow Engine v6.2.3 — Unified Zero-Profile Autonomous Daemon.
  *
  * Pillars:
  *  1. Sovereign Tamper Guard (0444 lease lock, Reclaim-First + 3x/5s circuit breaker, IPC broadcast)
@@ -10,8 +10,10 @@
  * @license Apache-2.0
  */
 #include "coreflow/baseline_store.hpp"
+#include "coreflow/cli_commands.hpp"
 #include "coreflow/config.hpp"
 #include "coreflow/cooling_feedback.hpp"
+#include "coreflow/daemon_process.hpp"
 #include "coreflow/frame_bridge.hpp"
 #include "coreflow/hardware_longevity.hpp"
 #include "coreflow/input_event_source.hpp"
@@ -19,6 +21,8 @@
 #include "coreflow/mutation_coordinator.hpp"
 #include "coreflow/neural_predictor.hpp"
 #include "coreflow/reactor.hpp"
+#include "coreflow/status_serializer.hpp"
+#include "coreflow/telemetry_samplers.hpp"
 #include "coreflow/thermal_monitor.hpp"
 #include "coreflow/types.hpp"
 #include "coreflow/unique_fd.hpp"
@@ -46,7 +50,6 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
-#include <charconv>
 #include <chrono>
 #include <clocale>
 #include <cmath>
@@ -76,1963 +79,19 @@
 
 using namespace coreflow;
 using namespace coreflow::v5;
-
-namespace {
-
-constexpr char kStateDir[] = "/data/adb/coreflow";
-constexpr char kRamStatusDir[] = "/dev/.coreflow";
-constexpr char kPidPath[] = "/data/adb/coreflow/coreflowd.pid";
-constexpr char kVersion[] = "6.2.2";
-
-void emit_log(bool is_error, const std::string& message) {
-    if (is_error) std::cerr << message << "\n";
-    else std::cout << message << "\n";
-#ifdef __ANDROID__
-    __android_log_write(
-        is_error ? ANDROID_LOG_WARN : ANDROID_LOG_INFO,
-        "CoreFlow",
-        message.c_str());
-#endif
-}
-
-// Async-signal-safe fatal handoff to Android debuggerd
-constexpr int kFatalSignalSlots = 128;
-struct sigaction old_sigaction[kFatalSignalSlots]{};
-sigset_t fatal_unblock_sets[kFatalSignalSlots]{};
-volatile sig_atomic_t old_sigaction_valid[kFatalSignalSlots]{};
-
-void on_fatal_signal(int signum) {
-    constexpr char msg[] = "[CoreFlow] Fatal signal; handing off to debuggerd; next boot will recover CFJ4 journal.\n";
-    if (::write(STDERR_FILENO, msg, sizeof(msg) - 1U) < 0) {}
-    if (signum > 0 && signum < kFatalSignalSlots && old_sigaction_valid[signum] != 0) {
-        if (::sigaction(signum, &old_sigaction[signum], nullptr) == 0 &&
-            ::sigprocmask(SIG_UNBLOCK, &fatal_unblock_sets[signum], nullptr) == 0) {
-            (void)::raise(signum);
-        }
-    }
-    ::_exit(128 + signum);
-}
-
-void install_signal_hardening() noexcept {
-    struct sigaction ignore_sa{};
-    ignore_sa.sa_handler = SIG_IGN;
-    sigemptyset(&ignore_sa.sa_mask);
-    (void)::sigaction(SIGPIPE, &ignore_sa, nullptr);
-
-    struct sigaction fatal_sa{};
-    fatal_sa.sa_handler = on_fatal_signal;
-    sigemptyset(&fatal_sa.sa_mask);
-    for (int sig : {SIGSEGV, SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGTRAP, SIGSYS}) {
-        if (sig <= 0 || sig >= kFatalSignalSlots) continue;
-        sigset_t set{};
-        if (::sigemptyset(&set) == 0 && ::sigaddset(&set, sig) == 0) {
-            fatal_unblock_sets[sig] = set;
-            if (::sigaction(sig, &fatal_sa, &old_sigaction[sig]) == 0) {
-                old_sigaction_valid[sig] = 1;
-            }
-        }
-    }
-}
-
-bool marker_exists(const char* path) noexcept {
-    struct stat st{};
-    return ::lstat(path, &st) == 0;
-}
-
-bool safety_halt_requested() noexcept {
-    return marker_exists("/data/adb/coreflow/SAFE_MODE") ||
-           marker_exists("/data/adb/coreflow/DISABLE") ||
-           marker_exists("/data/adb/modules/cfae_framework/disable") ||
-           marker_exists("/data/adb/modules/coreflow_engine/disable");
-}
-
-uint64_t steady_now_ms() noexcept {
-    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count());
-}
-
-uint64_t epoch_now_ms() noexcept {
-    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count());
-}
-
-double safe_num(double v, double fallback = 0.0) noexcept {
-    return std::isfinite(v) ? v : fallback;
-}
-
-std::string json_str(std::string_view text) {
-    std::string out = "\"";
-    for (unsigned char c : text) {
-        if (c == '\"' || c == '\\') { out.push_back('\\'); out.push_back(static_cast<char>(c)); }
-        else if (c == '\n') out += "\\n";
-        else if (c == '\r') out += "\\r";
-        else if (c == '\t') out += "\\t";
-        else if (c >= 32 && c < 127) out.push_back(static_cast<char>(c));
-        else out.push_back('?');
-    }
-    out.push_back('\"');
-    return out;
-}
-
-bool process_is_coreflowd(pid_t pid) {
-    if (pid <= 0) return false;
-    if (::kill(pid, 0) != 0 && errno != EPERM) return false;
-    const std::string cmd_path = "/proc/" + std::to_string(pid) + "/cmdline";
-    UniqueFd fd(::open(cmd_path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return false;
-    char buf[256];
-    ssize_t n = 0;
-    do { n = ::read(fd.get(), buf, sizeof(buf)); } while (n < 0 && errno == EINTR);
-    if (n <= 0) return false;
-    const std::string_view raw(buf, static_cast<size_t>(n));
-    const size_t nul = raw.find('\0');
-    const std::string_view argv0 = nul == std::string_view::npos ? raw : raw.substr(0, nul);
-    const size_t slash = argv0.find_last_of('/');
-    const std::string_view base = slash == std::string_view::npos ? argv0 : argv0.substr(slash + 1);
-    return base == "coreflowd";
-}
-
-pid_t daemon_pid() {
-    UniqueFd fd(::open(kPidPath, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return 0;
-    struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode)) return 0;
-    char buf[32];
-    ssize_t n = 0;
-    do { n = ::read(fd.get(), buf, sizeof(buf)); } while (n < 0 && errno == EINTR);
-    if (n <= 0) return 0;
-    const std::string trimmed = DaemonConfig::trim(std::string(buf, static_cast<size_t>(n)));
-    long value = 0;
-    const auto r = std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), value);
-    if (r.ec != std::errc{} || r.ptr != trimmed.data() + trimmed.size() || value < 1 || value > 2147483647L) {
-        return 0;
-    }
-    return process_is_coreflowd(static_cast<pid_t>(value)) ? static_cast<pid_t>(value) : 0;
-}
-
-bool service_launcher_authorized() {
-    const pid_t parent = ::getppid();
-    if (parent <= 1) return false;
-    UniqueFd state_dir(::open(kStateDir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (!state_dir.valid()) return false;
-    UniqueFd service_lock(::openat(state_dir.get(), "service.lock", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (!service_lock.valid()) return false;
-    UniqueFd owner_fd(::openat(service_lock.get(), "owner.pid", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!owner_fd.valid()) return false;
-    struct stat st{};
-    if (::fstat(owner_fd.get(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
-    char buf[32];
-    ssize_t n = 0;
-    do { n = ::read(owner_fd.get(), buf, sizeof(buf)); } while (n < 0 && errno == EINTR);
-    if (n <= 0) return false;
-    const std::string trimmed = DaemonConfig::trim(std::string(buf, static_cast<size_t>(n)));
-    long owner_pid = 0;
-    const auto r = std::from_chars(trimmed.data(), trimmed.data() + trimmed.size(), owner_pid);
-    return r.ec == std::errc{} && r.ptr == trimmed.data() + trimmed.size() &&
-           owner_pid == static_cast<long>(parent) &&
-           (::kill(parent, 0) == 0 || errno == EPERM);
-}
-
-bool ensure_secure_state_dir(const char* dir = kStateDir) {
-    if (dir == nullptr || dir[0] == '\0') return false;
-    if (::mkdir(dir, 0700) != 0 && errno != EEXIST) return false;
-    struct stat st{};
-    if (::lstat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) return false;
-    (void)::chmod(dir, 0700);
-    return true;
-}
-
-bool write_pid(UniqueFd& lock) {
-    if (!ensure_secure_state_dir()) return false;
-    lock.reset(::open(kPidPath, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
-    if (!lock.valid()) return false;
-    struct stat st{};
-    if (::fstat(lock.get(), &st) != 0 || !S_ISREG(st.st_mode)) return false;
-    if (::flock(lock.get(), LOCK_EX | LOCK_NB) != 0) return false;
-    (void)::fchmod(lock.get(), 0600);
-    const auto pid = std::to_string(::getpid());
-    if (::ftruncate(lock.get(), 0) != 0 || ::lseek(lock.get(), 0, SEEK_SET) < 0) return false;
-    if (::write(lock.get(), pid.data(), pid.size()) != static_cast<ssize_t>(pid.size())) return false;
-    return ::fsync(lock.get()) == 0;
-}
-
-void clear_pid(const UniqueFd& lock) noexcept {
-    if (lock.valid() && ::ftruncate(lock.get(), 0) == 0) (void)::fsync(lock.get());
-}
-
-bool journal_clear(const std::string& state_dir = kStateDir) {
-    const std::string jpath = state_dir + "/baseline.journal";
-    UniqueFd fd(::open(jpath.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return errno == ENOENT;
-    struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > 65536) {
-        return false;
-    }
-    char buf[4096];
-    std::string raw;
-    while (raw.size() <= 65536U) {
-        const ssize_t n = ::read(fd.get(), buf, sizeof(buf));
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        raw.append(buf, static_cast<size_t>(n));
-    }
-    std::istringstream ss(raw);
-    std::string header;
-    if (!std::getline(ss, header) ||
-        (header.rfind("CFJ1\t", 0) != 0 && header.rfind("CFJ2\t", 0) != 0 &&
-         header.rfind("CFJ3\t", 0) != 0 && header.rfind("CFJ4\t", 0) != 0)) {
-        return false;
-    }
-    std::string line;
-    while (std::getline(ss, line)) {
-        if (!DaemonConfig::trim(line).empty()) return false;
-    }
-    return true;
-}
-
-size_t count_journal_entries(const std::string& state_dir = kStateDir) {
-    const std::string jpath = state_dir + "/baseline.journal";
-    UniqueFd fd(::open(jpath.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return 0;
-    struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 65536) {
-        return 0;
-    }
-    char buf[4096];
-    std::string raw;
-    while (raw.size() <= 65536U) {
-        const ssize_t n = ::read(fd.get(), buf, sizeof(buf));
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        raw.append(buf, static_cast<size_t>(n));
-    }
-    std::istringstream ss(raw);
-    std::string header;
-    if (!std::getline(ss, header) || header.rfind("CFJ", 0) != 0) return 0;
-    size_t count = 0;
-    std::string line;
-    while (std::getline(ss, line)) {
-        if (!DaemonConfig::trim(line).empty()) ++count;
-    }
-    return count;
-}
-
-std::string resolve_live_status_dir(const std::string& state_dir) noexcept {
-    if (state_dir != kStateDir) return state_dir;
-    struct statfs sfs{};
-    constexpr unsigned long kTmpfsMagic = 0x01021994UL;
-    if (::statfs("/dev", &sfs) != 0 ||
-        static_cast<unsigned long>(sfs.f_type) != kTmpfsMagic) {
-        return state_dir;
-    }
-    if (!ensure_secure_state_dir(kRamStatusDir)) {
-        return state_dir;
-    }
-    return kRamStatusDir;
-}
-
-bool write_status_snapshot(std::string_view payload, const std::string& state_dir = kStateDir) noexcept {
-    if (payload.empty() || payload.size() > 512U * 1024U || !ensure_secure_state_dir(state_dir.c_str())) {
-        return false;
-    }
-    UniqueFd dir(::open(state_dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (!dir.valid()) return false;
-    static std::atomic<uint64_t> nonce{0};
-    const uint64_t seq = nonce.fetch_add(1U, std::memory_order_relaxed) + 1U;
-    const std::string tmp = "status.json.tmp." + std::to_string(::getpid()) + "." + std::to_string(seq);
-    UniqueFd fd(::openat(dir.get(), tmp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
-    if (!fd.valid()) return false;
-    size_t off = 0;
-    while (off < payload.size()) {
-        const ssize_t n = ::write(fd.get(), payload.data() + off, payload.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { (void)::unlinkat(dir.get(), tmp.c_str(), 0); return false; }
-        off += static_cast<size_t>(n);
-    }
-    if (::renameat(dir.get(), tmp.c_str(), dir.get(), "status.json") != 0) {
-        (void)::unlinkat(dir.get(), tmp.c_str(), 0);
-        return false;
-    }
-    return true;
-}
-
-bool save_preloader_state(const engine::AppPreloader& preloader,
-                          const std::unordered_map<uint64_t, std::string>& pkg_map,
-                          const std::string& state_dir = kStateDir) noexcept {
-    if (!ensure_secure_state_dir(state_dir.c_str())) return false;
-    const rust::String exported = preloader.export_state();
-    std::ostringstream out;
-    out << std::string_view(exported.data(), exported.size());
-    for (const auto& [hash, pkg] : pkg_map) {
-        if (hash == 0ULL || pkg.empty() || pkg.find('\n') != std::string::npos || pkg.find('\t') != std::string::npos) {
-            continue;
-        }
-        out << "P\t" << hash << '\t' << pkg << '\n';
-    }
-    const std::string payload = out.str();
-    if (payload.empty() || payload.size() > 64U * 1024U) return false;
-
-    UniqueFd dir(::open(state_dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (!dir.valid()) return false;
-    const std::string tmp = "preloader.state.tmp." + std::to_string(::getpid());
-    UniqueFd fd(::openat(dir.get(), tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600));
-    if (!fd.valid()) return false;
-    size_t off = 0;
-    while (off < payload.size()) {
-        const ssize_t n = ::write(fd.get(), payload.data() + off, payload.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) { (void)::unlinkat(dir.get(), tmp.c_str(), 0); return false; }
-        off += static_cast<size_t>(n);
-    }
-    (void)::fsync(fd.get());
-    if (::renameat(dir.get(), tmp.c_str(), dir.get(), "preloader.state") != 0) {
-        (void)::unlinkat(dir.get(), tmp.c_str(), 0);
-        return false;
-    }
-    return true;
-}
-
-void load_preloader_state(engine::AppPreloader& preloader,
-                          std::unordered_map<uint64_t, std::string>& pkg_map,
-                          const std::string& state_dir = kStateDir) noexcept {
-    const std::string path = state_dir + "/preloader.state";
-    UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return;
-    struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 65536) {
-        return;
-    }
-    std::string raw(static_cast<size_t>(st.st_size), '\0');
-    size_t off = 0;
-    while (off < raw.size()) {
-        const ssize_t n = ::read(fd.get(), raw.data() + off, raw.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        off += static_cast<size_t>(n);
-    }
-    raw.resize(off);
-    std::istringstream ss(raw);
-    std::ostringstream rust_payload;
-    std::string line;
-    while (std::getline(ss, line)) {
-        if (line.rfind("P\t", 0) == 0) {
-            const size_t tab2 = line.find('\t', 2U);
-            if (tab2 != std::string::npos && tab2 > 2U && tab2 + 1U < line.size()) {
-                uint64_t h = 0ULL;
-                const auto r = std::from_chars(line.data() + 2U, line.data() + tab2, h);
-                if (r.ec == std::errc{} && r.ptr == line.data() + tab2 && h != 0ULL && pkg_map.size() < 64U) {
-                    pkg_map[h] = line.substr(tab2 + 1U);
-                }
-            }
-        } else {
-            rust_payload << line << '\n';
-        }
-    }
-    const std::string payload = rust_payload.str();
-    if (!payload.empty()) {
-        (void)preloader.import_state(rust::Str(payload.data(), payload.size()));
-    }
-}
-
-bool read_status_snapshot_from_path(const char* path, pid_t expected_pid, std::string& out_payload) {
-    UniqueFd fd(::open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return false;
-    struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 512 * 1024) {
-        return false;
-    }
-    std::string payload(static_cast<size_t>(st.st_size), '\0');
-    size_t off = 0;
-    while (off < payload.size()) {
-        const ssize_t n = ::read(fd.get(), payload.data() + off, payload.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return false;
-        off += static_cast<size_t>(n);
-    }
-    const std::string pid_field = "\"pid\":" + std::to_string(expected_pid) + ",";
-    if (payload.find("\"running\":true") == std::string::npos ||
-        payload.find(pid_field) == std::string::npos ||
-        payload.front() != '{' || payload.back() != '}') {
-        return false;
-    }
-    out_payload = std::move(payload);
-    return true;
-}
-
-bool read_live_status_snapshot_str(pid_t expected_pid, std::string& out_payload) {
-    if (expected_pid <= 0) return false;
-    if (read_status_snapshot_from_path("/dev/.coreflow/status.json", expected_pid, out_payload)) {
-        return true;
-    }
-    return read_status_snapshot_from_path("/data/adb/coreflow/status.json", expected_pid, out_payload);
-}
-
-bool print_live_status_snapshot(pid_t expected_pid) {
-    std::string payload;
-    if (!read_live_status_snapshot_str(expected_pid, payload)) return false;
-    std::cout << payload << "\n" << std::flush;
-    return true;
-}
-
-void escape_app_cgroups_and_protect_oom() {
-    const std::string pid_line = std::to_string(::getpid()) + "\n";
-    MountTopologyResolver topology{};
-    for (const auto& mount : topology.discover_cgroup_mounts()) {
-        for (const char* file : {"/cgroup.procs", "/tasks"}) {
-            const std::string path = mount.mount_point + file;
-            UniqueFd fd(::open(path.c_str(), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-            if (fd.valid()) {
-                if (::write(fd.get(), pid_line.data(), pid_line.size()) > 0) {}
-                break;
-            }
-        }
-    }
-    UniqueFd oom(::open("/proc/self/oom_score_adj", O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (oom.valid()) {
-        constexpr char val[] = "-900\n";
-        if (::write(oom.get(), val, sizeof(val) - 1U) > 0) {}
-    }
-}
-
-bool daemonize_process() noexcept {
-    const pid_t first = ::fork();
-    if (first < 0) return false;
-    if (first > 0) ::_exit(0);
-    if (::setsid() < 0) return false;
-    const pid_t second = ::fork();
-    if (second < 0) return false;
-    if (second > 0) ::_exit(0);
-    (void)::umask(0077);
-    if (::chdir("/") != 0) {}
-    for (int fd = 3; fd < 256; ++fd) (void)::close(fd);
-    const int null_fd = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
-    if (null_fd >= 0) {
-        (void)::dup2(null_fd, STDIN_FILENO);
-        if (null_fd > STDERR_FILENO) (void)::close(null_fd);
-    }
-    (void)ensure_secure_state_dir();
-    const std::string logs_dir = std::string(kStateDir) + "/logs";
-    (void)::mkdir(logs_dir.c_str(), 0700);
-    (void)::chmod(logs_dir.c_str(), 0700);
-    const std::string log_path = logs_dir + "/coreflowd.log";
-    const int log_fd = ::open(log_path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600);
-    if (log_fd >= 0) {
-        (void)::dup2(log_fd, STDOUT_FILENO);
-        (void)::dup2(log_fd, STDERR_FILENO);
-        if (log_fd > STDERR_FILENO) (void)::close(log_fd);
-    }
-    return true;
-}
-
-class CpuUtilSampler {
-public:
-    explicit CpuUtilSampler(std::string procfs_root = "/proc") noexcept
-        : stat_path_(procfs_root.empty() ? std::string("/proc/stat") : (std::move(procfs_root) + "/stat")) {}
-
-    double sample() noexcept {
-        UniqueFd fd(::open(stat_path_.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-        if (!fd.valid()) return last_pct_;
-        char buf[512];
-        const ssize_t n = ::read(fd.get(), buf, sizeof(buf));
-        if (n <= 0) return last_pct_;
-        std::istringstream ss(std::string(buf, static_cast<size_t>(n)));
-        std::string label;
-        uint64_t u = 0, ni = 0, s = 0, id = 0, iw = 0, irq = 0, sirq = 0, st = 0;
-        if (!(ss >> label >> u >> ni >> s >> id >> iw >> irq >> sirq >> st) || label != "cpu") {
-            return last_pct_;
-        }
-        const uint64_t total = u + ni + s + id + iw + irq + sirq + st;
-        const uint64_t idle = id + iw;
-        if (prev_total_ > 0U && total > prev_total_ && idle >= prev_idle_) {
-            const double ratio = 1.0 - static_cast<double>(idle - prev_idle_) /
-                                       static_cast<double>(total - prev_total_);
-            last_pct_ = std::clamp(ratio * 100.0, 0.0, 100.0);
-        }
-        prev_total_ = total;
-        prev_idle_ = idle;
-        return last_pct_;
-    }
-
-private:
-    std::string stat_path_{"/proc/stat"};
-    uint64_t prev_total_{0};
-    uint64_t prev_idle_{0};
-    double last_pct_{0.0};
-};
-
-// Lightweight zero-heap closed-loop RenderThread/GameThread CPU saturation sampler (0.0..1.0).
-class RenderLoadSampler {
-public:
-    static constexpr size_t kMaxSlots = 4U;
-
-    explicit RenderLoadSampler(std::string procfs_root = "/proc") noexcept
-        : procfs_root_(procfs_root.empty() ? std::string("/proc") : std::move(procfs_root)) {
-        const long hz = ::sysconf(_SC_CLK_TCK);
-        clk_tck_ = (hz > 0) ? static_cast<double>(hz) : 100.0;
-    }
-
-    double sample(int32_t pid, const std::vector<int32_t>& tids, double elapsed_sec) noexcept {
-        if (pid <= 0 || tids.empty() || elapsed_sec <= 0.05) {
-            last_pid_ = 0;
-            prev_slots_ = {};
-            last_pressure_ = 0.0;
-            return 0.0;
-        }
-        if (pid != last_pid_) {
-            last_pid_ = pid;
-            prev_slots_ = {};
-        }
-        double peak_ratio = 0.0;
-        const size_t limit = std::min<size_t>(tids.size(), kMaxSlots);
-        std::array<Slot, kMaxSlots> next_slots{};
-        size_t next_count = 0U;
-        for (size_t i = 0; i < limit; ++i) {
-            const int32_t tid = tids[i];
-            if (tid <= 0) continue;
-            uint64_t total_ticks = 0U;
-            if (!read_tid_cpu_ticks(pid, tid, total_ticks)) continue;
-            next_slots[next_count++] = Slot{tid, total_ticks, true};
-            for (const auto& prev : prev_slots_) {
-                if (prev.valid && prev.tid == tid && total_ticks >= prev.ticks) {
-                    const double delta_sec = static_cast<double>(total_ticks - prev.ticks) / clk_tck_;
-                    peak_ratio = std::max(peak_ratio, std::clamp(delta_sec / elapsed_sec, 0.0, 1.0));
-                    break;
-                }
-            }
-        }
-        prev_slots_ = next_slots;
-        // Smooth EMA to avoid single-tick spikes
-        last_pressure_ = std::clamp(0.55 * last_pressure_ + 0.45 * peak_ratio, 0.0, 1.0);
-        return last_pressure_;
-    }
-
-private:
-    struct Slot {
-        int32_t tid{0};
-        uint64_t ticks{0};
-        bool valid{false};
-    };
-
-    bool read_tid_cpu_ticks(int32_t pid, int32_t tid, uint64_t& out_ticks) const noexcept {
-        char path[256];
-        const int plen = std::snprintf(
-            path, sizeof(path), "%s/%d/task/%d/stat", procfs_root_.c_str(), pid, tid);
-        if (plen <= 0 || static_cast<size_t>(plen) >= sizeof(path)) return false;
-        UniqueFd fd(::open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-        if (!fd.valid()) return false;
-        char buf[512];
-        const ssize_t n = ::read(fd.get(), buf, sizeof(buf) - 1U);
-        if (n <= 0) return false;
-        buf[n] = '\0';
-        const std::string_view raw(buf, static_cast<size_t>(n));
-        // Skip past "(comm)" because comm can contain spaces or parentheses
-        const size_t rparen = raw.rfind(')');
-        if (rparen == std::string_view::npos || rparen + 2U >= raw.size()) return false;
-        std::string_view rest = raw.substr(rparen + 2U);
-        size_t pos = 0U;
-        uint64_t utime = 0U, stime = 0U;
-        // Field 3 is state (index 0 after ')'); field 14 is utime (index 11), field 15 is stime (index 12)
-        for (int idx = 0; idx <= 12; ++idx) {
-            while (pos < rest.size() && (rest[pos] == ' ' || rest[pos] == '\t')) ++pos;
-            if (pos >= rest.size()) return false;
-            size_t end = pos;
-            while (end < rest.size() && rest[end] != ' ' && rest[end] != '\t' && rest[end] != '\n') ++end;
-            const std::string_view tok = rest.substr(pos, end - pos);
-            if (idx == 11) {
-                const auto r = std::from_chars(tok.data(), tok.data() + tok.size(), utime);
-                if (r.ec != std::errc{} || r.ptr != tok.data() + tok.size()) return false;
-            } else if (idx == 12) {
-                const auto r = std::from_chars(tok.data(), tok.data() + tok.size(), stime);
-                if (r.ec != std::errc{} || r.ptr != tok.data() + tok.size()) return false;
-            }
-            pos = end;
-        }
-        out_ticks = utime + stime;
-        return true;
-    }
-
-    std::string procfs_root_{"/proc"};
-    double clk_tck_{100.0};
-    int32_t last_pid_{0};
-    std::array<Slot, kMaxSlots> prev_slots_{};
-    double last_pressure_{0.0};
-};
-
-struct SessionMetrics {
-    uint64_t started_steady_ms{0};
-    uint64_t uptime_sec{0};
-    uint64_t launch_bursts{0};
-    uint64_t thermal_guard_events{0};
-    uint64_t temp_samples{0};
-    double temp_sum_celsius{0.0};
-    double peak_soc_temp_celsius{-1.0};
-    uint64_t scale_samples{0};
-    double scale_sum{0.0};
-    bool prev_thermal_guard{false};
-};
-
-struct HistoryPoint {
-    uint64_t ts_ms{0};
-    double soc_temp{-1.0};
-    double thermal_pressure{0.0};
-    double cpu_util_pct{0.0};
-    double capacity_scale{1.0};
-    std::string mode{"EFFICIENCY"};
-};
-
-struct ThermalZoneSnapshot {
-    std::string id;
-    std::string type;
-    std::string category;
-    double celsius{-1.0};
-};
-
-struct RuntimeStatusData {
-    bool running{false};
-    pid_t pid{0};
-    DaemonConfig config{};
-    HardwareTopology topo{};
-    ContextDecision ctx{};
-    bool thermal_guard{false};
-    bool thermal_emergency{false};
-    double soc_temp{-1.0};
-    double battery_temp{-1.0};
-    double thermal_pressure{0.0};
-    std::string thermal_source{"unavailable"};
-    double cpu_util_pct{0.0};
-    double render_pressure{0.0};
-    double thermal_velocity_cpm{0.0};
-    // Online RC chassis model (rust/src/thermal_model.rs) driving closed-loop P_budget when confidence >= 45.
-    engine::ThermalModelResult thermal_model{};
-    bool thermal_model_closed_loop{false};
-    bool thermal_chassis_fused{false};
-    bool thermal_battery_coarse_1c{false};
-    double effective_chassis_target_c{38.0};
-    double power_budget_mw{-1.0};
-    std::optional<double> gpu_busy_pct{};
-    std::optional<double> cpu_psi{};
-    std::optional<double> mem_psi{};
-    std::optional<double> io_psi{};
-    double capacity_scale{1.0};
-    double ai_predicted_10s{0.0};
-    double ai_confidence{0.0};
-    ThreadSchedulerStats thread_stats{};
-    StorageMemoryStats storage_stats{};
-    ThermalEnvelopeStats envelope_stats{};
-    v6::SemanticKnobStats semantic_stats{};
-    std::vector<std::string> semantic_knob_leaves{};
-    std::vector<std::string> contended_paths{};
-    std::vector<std::string> oem_yielded_paths{};
-    BatteryPowerTelemetry battery{};
-    MemorySnapshot memory{};
-    std::vector<uint64_t> cluster_cur_khz{};
-    std::vector<ThermalZoneSnapshot> thermal_zones{};
-    std::vector<v6::DecisionEpisode> episodes{};
-    SessionMetrics session{};
-    size_t baseline_nodes{0};
-    bool recovery_pending{false};
-    std::string last_predicted_pkg{};
-    bool frame_pacing_available{false};
-    bool frame_pacing_verified{false};
-    std::string frame_pacing_source{"unavailable"};
-    double measured_fps{0.0};
-    double jank_ratio{-1.0};
-    // Phase 3: Per-frame p99 deadline telemetry (strictly fail-closed on unproven/non-LTPO)
-    double frame_budget_ms{16.6667};
-    double p99_frame_time_ms{0.0};
-    double p99_deadline_util{-1.0};
-    bool p99_available{false};
-    // Universal zero-eBPF schedstat starvation & /proc/vmstat thrashing telemetry
-    bool schedstat_supported{false};
-    double runqueue_delay_ms{0.0};
-    double starvation_pressure{-1.0};
-    bool vmstat_supported{false};
-    double refault_file_per_sec{0.0};
-    double direct_reclaim_per_sec{0.0};
-    double pswpin_per_sec{0.0};
-    double thrashing_pressure{0.0};
-    bool direct_reclaim_storm{false};
-    size_t app_dna_learned{0};
-    double active_app_bias{1.0};
-    double active_app_efficiency_weight{1.0};
-    uint64_t app_dna_flush_count{0};
-    bool charging_damped{false};
-    bool boot_settle_active{false};
-    double boot_settle_duration_sec{0.0};
-    std::string boot_settle_exit_reason{"warm_daemon_restart"};
-    double boot_ramp_progress{1.0};
-    // Pillar 1: Sovereign Tamper Guard
-    size_t locked_nodes{0};
-    size_t quarantined_nodes{0};
-    uint64_t total_tamper_events{0};
-    std::vector<TamperEvent> tamper_events{};
-    std::string conflicting_modules_json{"[]"};
-    // Pillar 2: Coupled Multi-Domain Orchestration
-    uint8_t symbiotic_regime{0};
-    double memory_bus_scale{1.0};
-    double scheduler_responsiveness_scale{1.0};
-    double thermal_stepdown_lead{0.0};
-    uint8_t coupling_mask{0};
-    // Hybrid CFW2 + ONNX Neural Engine telemetry
-    double ai_jank_risk{0.0};
-    std::string ai_workload_class{"balanced"};
-    std::string ai_backend{"embedded-rls-mlp"};
-    // Unified Zero-Profile Autonomous Engine telemetry
-    bool low_battery_eco{false};
-    std::string autonomous_regime{"idle_cool"};
-    // Online Causal Verification (`device_effectiveness.map`, CFEM1)
-    std::array<v6::CausalDomainSnapshot, v6::CausalVerifier::kDomainCount> causal_domains{};
-    uint32_t causal_effective_count{0};
-    uint32_t causal_bypassed_count{0};
-    uint64_t causal_flush_count{0};
-    // Graphics API & Renderer Pipeline Telemetry (Vulkan / ANGLE / SkiaVK / Custom Driver)
-    v6::GraphicsApiSnapshot graphics{};
-    // Autonomous Daemon Intelligence & Self-Management Telemetry
-    double awake_cadence_hz{1.0};
-    uint64_t suppressed_false_janks{0};
-    std::string preloader_bucket{"day"};
-    uint64_t preloader_dwell_filtered{0};
-    std::string sensor_health{"healthy"};
-    // Phase 3: Online Silicon EDP Knee Discovery (`silicon_edp.map`, CFEDP2)
-    v6::EdpSnapshot silicon_edp{};
-    // Multi-Day System Observation & Continuous Self-Evaluation (`system_learning.cfsl`, CFSL1)
-    v6::SystemLearningSnapshot system_learning{};
-    std::vector<v6::AppDnaEntry> app_dna_entries{};
-    std::vector<HistoryPoint> history{};
-};
-
-bool compute_low_battery_eco(const BatteryPowerTelemetry& b) noexcept {
-    return !b.charging && b.battery_capacity_pct > 0 && b.battery_capacity_pct <= 20;
-}
-
-// Nominal chassis (battery/skin node) comfort target; closed-loop equilibrium adapts
-// effective target between 38.0 C and 41.5 C when online RC ambient identification has confidence >= 45.
-constexpr double kChassisTargetCelsius = 38.0;
-
-std::string compute_autonomous_regime(const RuntimeStatusData& s) {
-    if (s.config.inspection_mode) return "paused_oem";
-    if (s.thermal_emergency) return "thermal_emergency";
-    if (s.thermal_guard) return "thermal_guard";
-    if (s.boot_settle_active) return "boot_settle";
-    if (s.system_learning.active) return "system_learning";
-    if (s.ctx.mode == ContextMode::Excluded) return "excluded_oem";
-    if (s.ctx.mode == ContextMode::ScreenOff) return "screen_off";
-    if (s.ctx.mode == ContextMode::Gaming) return "gaming_3d";
-    if (s.ctx.mode == ContextMode::LaunchBurst) return "launch_burst";
-    if (s.low_battery_eco) return "low_battery_eco";
-    if ((std::isfinite(s.battery_temp) && s.battery_temp >= 38.5) ||
-        s.capacity_scale < 0.88) {
-        return "thermal_pacing";
-    }
-    if (s.ctx.mode == ContextMode::Interactive) return "interactive_scroll";
-    return "idle_cool";
-}
-
-std::string serialize_app_dna_entries(const std::vector<v6::AppDnaEntry>& entries) {
-    std::ostringstream out;
-    out << '[';
-    const size_t limit = std::min<size_t>(entries.size(), 48U);
-    for (size_t i = 0; i < limit; ++i) {
-        if (i != 0U) out << ',';
-        const auto& e = entries[i];
-        out << "{\"pkg\":" << json_str(e.package_name)
-            << ",\"uclampBias\":" << safe_num(e.uclamp_bias, 1.0)
-            << ",\"efficiencyWeight\":" << safe_num(e.efficiency_weight, 1.0)
-            << ",\"samples\":" << e.sample_count
-            << ",\"launches\":" << e.launch_count << '}';
-    }
-    out << ']';
-    return out.str();
-}
-
-std::string serialize_string_array(const std::vector<std::string>& items) {
-    std::ostringstream out;
-    out << '[';
-    for (size_t i = 0; i < items.size(); ++i) {
-        if (i != 0U) out << ',';
-        out << json_str(items[i]);
-    }
-    out << ']';
-    return out.str();
-}
-
-std::string serialize_tamper_event_json(const TamperEvent& ev) {
-    std::ostringstream out;
-    out << "{\"id\":" << ev.ts_ms
-        << ",\"tsMs\":" << ev.ts_ms
-        << ",\"nodePath\":" << json_str(ev.node_path)
-        << ",\"domain\":" << json_str(CentralMutationCoordinator::domain_name(ev.domain))
-        << ",\"expectedValue\":" << json_str(ev.expected_value)
-        << ",\"observedValue\":" << json_str(ev.observed_value)
-        << ",\"reason\":" << json_str(ev.reason)
-        << ",\"reclaimed\":" << (ev.reclaimed ? "true" : "false")
-        << ",\"circuitBreakerOpen\":" << (ev.circuit_open ? "true" : "false")
-        << ",\"attemptsInWindow\":" << ev.attempts_in_window << '}';
-    return out.str();
-}
-
-std::string serialize_tamper_events_array(const std::vector<TamperEvent>& events) {
-    std::ostringstream out;
-    out << '[';
-    for (size_t i = 0; i < events.size(); ++i) {
-        if (i != 0U) out << ',';
-        out << serialize_tamper_event_json(events[i]);
-    }
-    out << ']';
-    return out.str();
-}
-
-std::string read_conflicting_modules_json() {
-    const char* env_dir = std::getenv("COREFLOW_STATE_DIR");
-    const std::string state_dir = (env_dir && env_dir[0] != '\0') ? std::string(env_dir) : std::string(kStateDir);
-    const std::string path = state_dir + "/detected_conflicts.json";
-    UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return "[]";
-    struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 16384) {
-        return "[]";
-    }
-    std::string raw(static_cast<size_t>(st.st_size), '\0');
-    size_t off = 0;
-    while (off < raw.size()) {
-        const ssize_t n = ::read(fd.get(), raw.data() + off, raw.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        off += static_cast<size_t>(n);
-    }
-    raw.resize(off);
-    const size_t key = raw.find("\"modules\":[");
-    if (key == std::string::npos) return "[]";
-    const size_t start = raw.find('[', key);
-    const size_t end = raw.find(']', start);
-    if (start == std::string::npos || end == std::string::npos || end < start) return "[]";
-    return raw.substr(start, end - start + 1U);
-}
-
-void dispatch_tamper_broadcast(const TamperEvent& ev) noexcept {
-    // Only dispatch IPC broadcast on Android environments with /system/bin/am present.
-    if (::access("/system/bin/am", X_OK) != 0) return;
-    const std::string payload = serialize_tamper_event_json(ev);
-    constexpr const char* kPackages[] = {"io.coreflow.companion", "io.coreflow.companion.debug"};
-    for (const char* pkg : kPackages) {
-        const pid_t child = ::fork();
-        if (child < 0) continue;
-        if (child == 0) {
-            // Double-fork so coreflowd never blocks or leaks zombie processes.
-            const pid_t grand = ::fork();
-            if (grand == 0) {
-                const int devnull = ::open("/dev/null", O_RDWR | O_CLOEXEC);
-                if (devnull >= 0) {
-                    (void)::dup2(devnull, STDIN_FILENO);
-                    (void)::dup2(devnull, STDOUT_FILENO);
-                    (void)::dup2(devnull, STDERR_FILENO);
-                    if (devnull > STDERR_FILENO) (void)::close(devnull);
-                }
-                ::execl("/system/bin/am", "am", "broadcast",
-                        "-a", "io.coreflow.ACTION_NODE_TAMPER",
-                        "-p", pkg,
-                        "--es", "payload", payload.c_str(),
-                        static_cast<char*>(nullptr));
-                ::_exit(127);
-            }
-            ::_exit(0);
-        }
-        int status = 0;
-        (void)::waitpid(child, &status, 0);
-    }
-}
-
-const char* thermal_category_name(int cat) noexcept {
-    switch (cat) {
-        case 1: return "compute";
-        case 2: return "battery";
-        case 3: return "skin";
-        case 4: return "board";
-        default: return "sensor";
-    }
-}
-
-std::vector<ThermalZoneSnapshot> collect_thermal_zones(const coreflow::ThermalBundle& tb) {
-    std::vector<ThermalZoneSnapshot> out;
-    for (const auto& s : tb.assessment.readings) {
-        if (!s.valid || !std::isfinite(s.celsius) || s.celsius <= 0.0f || s.celsius > 125.0f) continue;
-        ThermalZoneSnapshot z{};
-        z.id = s.id;
-        z.type = s.type;
-        z.category = thermal_category_name(s.category);
-        z.celsius = static_cast<double>(s.celsius);
-        out.push_back(std::move(z));
-        if (out.size() >= 10U) break;
-    }
-    return out;
-}
-
-std::string serialize_episodes_array(const std::vector<v6::DecisionEpisode>& episodes) {
-    std::ostringstream out;
-    out << '[';
-    for (size_t i = 0; i < episodes.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& ep = episodes[i];
-        out << "{\"id\":" << ep.id
-            << ",\"tsMs\":" << ep.ts_ms
-            << ",\"domain\":" << json_str(ep.domain)
-            << ",\"trigger\":" << json_str(ep.trigger)
-            << ",\"action\":" << json_str(ep.action)
-            << ",\"outcome\":" << json_str(ep.outcome)
-            << ",\"socTempC\":" << (std::isfinite(ep.soc_temp_c) && ep.soc_temp_c >= 0.0 ? std::to_string(safe_num(ep.soc_temp_c)) : "null")
-            << ",\"renderPressure\":" << safe_num(ep.render_pressure)
-            << ",\"capacityScale\":" << safe_num(ep.capacity_scale, 1.0) << '}';
-    }
-    out << ']';
-    return out.str();
-}
-
-std::string serialize_umbrella_json(const v5::UmbrellaKernelInfo& u) {
-    std::ostringstream out;
-    out << "{\"detected\":" << (u.detected ? "true" : "false")
-        << ",\"source\":" << json_str(u.source)
-        << ",\"schemaVersion\":" << u.schema_version
-        << ",\"provider\":" << json_str(u.kernel_provider)
-        << ",\"kmiSafe\":" << (u.kmi_safe ? "true" : "false")
-        << ",\"capabilities\":{"
-        << "\"uclampTask\":" << (u.uclamp_task ? "true" : "false")
-        << ",\"uclampTaskGroup\":" << (u.uclamp_task_group ? "true" : "false")
-        << ",\"schedstats\":" << (u.schedstats ? "true" : "false")
-        << ",\"psi\":" << (u.psi ? "true" : "false")
-        << ",\"lruGen\":" << (u.lru_gen ? "true" : "false")
-        << ",\"tcpBbr\":" << (u.tcp_bbr ? "true" : "false")
-        << ",\"ufsHcd\":" << (u.ufs_hcd ? "true" : "false")
-        << ",\"zramWriteback\":" << (u.zram_writeback ? "true" : "false")
-        << ",\"bypassChargingGki\":" << (u.bypass_charging_gki ? "true" : "false")
-        << ",\"frameP99NativeGki\":" << (u.frame_p99_native_gki ? "true" : "false")
-        << ",\"memoryBusDevfreqGki\":" << (u.memory_bus_devfreq_gki ? "true" : "false")
-        << "}}";
-    return out.str();
-}
-
-std::string build_status_json(const RuntimeStatusData& s) {
-    const auto gaming_list = DaemonConfig::parse_package_list(s.config.gaming_apps);
-    const auto smoothness_list = DaemonConfig::parse_package_list(s.config.smoothness_apps);
-    const auto battery_list = DaemonConfig::parse_package_list(s.config.battery_apps);
-    const auto excluded_list = DaemonConfig::parse_package_list(s.config.excluded_apps);
-    const double avg_temp = s.session.temp_samples > 0U
-        ? (s.session.temp_sum_celsius / static_cast<double>(s.session.temp_samples))
-        : -1.0;
-    const double avg_scale = s.session.scale_samples > 0U
-        ? (s.session.scale_sum / static_cast<double>(s.session.scale_samples))
-        : s.capacity_scale;
-
-    const auto serialize_system_learning = [](const v6::SystemLearningSnapshot& sl) -> std::string {
-        std::ostringstream o;
-        o << "{\"active\":" << (sl.active ? "true" : "false")
-          << ",\"phase\":" << json_str(sl.phase)
-          << ",\"trigger\":" << json_str(sl.trigger)
-          << ",\"previousVersion\":" << json_str(sl.previous_version)
-          << ",\"currentVersion\":" << json_str(sl.current_version.empty() ? std::string(kVersion) : sl.current_version)
-          << ",\"startedEpochMs\":" << sl.started_epoch_ms
-          << ",\"elapsedSec\":" << sl.elapsed_sec
-          << ",\"activeObservedSec\":" << sl.active_observed_sec
-          << ",\"minWindowSec\":" << sl.min_window_sec
-          << ",\"maxWindowSec\":" << sl.max_window_sec
-          << ",\"remainingSec\":" << sl.remaining_sec
-          << ",\"overallProgressPct\":" << sl.overall_progress_pct
-          << ",\"completedSteps\":" << sl.completed_steps
-          << ",\"totalSteps\":" << sl.total_steps
-          << ",\"currentStepId\":" << json_str(sl.current_step_id)
-          << ",\"selfEvaluation\":{"
-          << "\"enabled\":" << (sl.self_evaluation.enabled ? "true" : "false")
-          << ",\"evalCount\":" << sl.self_evaluation.eval_count
-          << ",\"lastEvalEpochMs\":" << sl.self_evaluation.last_eval_epoch_ms
-          << ",\"healthScore\":" << sl.self_evaluation.health_score
-          << ",\"driftDetected\":" << (sl.self_evaluation.drift_detected ? "true" : "false")
-          << ",\"summary\":" << json_str(sl.self_evaluation.summary)
-          << "},\"steps\":[";
-        for (size_t i = 0U; i < sl.steps.size(); ++i) {
-            if (i != 0U) o << ',';
-            const auto& st = sl.steps[i];
-            o << "{\"id\":" << json_str(st.id)
-              << ",\"status\":" << json_str(v6::SystemObservationLearner::step_status_str(st.status))
-              << ",\"progressPct\":" << st.progress_pct
-              << ",\"detail\":" << json_str(st.detail)
-              << "}";
-        }
-        o << "]}";
-        return o.str();
-    };
-
-    std::ostringstream out;
-    out << "{\"version\":" << json_str(kVersion)
-        << ",\"running\":" << (s.running ? "true" : "false")
-        << ",\"pid\":" << s.pid
-        << ",\"profile\":" << json_str(s.config.profile)
-        << ",\"effectiveProfile\":" << json_str(ContextEngine::profile_name(s.ctx.effective_profile))
-        << ",\"autonomousRegime\":" << json_str(s.autonomous_regime.empty() ? compute_autonomous_regime(s) : s.autonomous_regime)
-        << ",\"lowBatteryEco\":" << (s.low_battery_eco ? "true" : "false")
-        << ",\"inspectionMode\":" << (s.config.inspection_mode ? "true" : "false")
-        << ",\"mode\":" << json_str(s.thermal_emergency ? "THERMAL_EMERGENCY"
-                                    : s.thermal_guard ? "THERMAL_GUARD"
-                                    : s.boot_settle_active ? "BOOT_SETTLE"
-                                    : s.system_learning.active ? "LEARNING"
-                                    : ContextEngine::mode_name(s.ctx.mode))
-        << ",\"bootSettleActive\":" << (s.boot_settle_active ? "true" : "false")
-        << ",\"bootSettleDurationSec\":" << safe_num(s.boot_settle_duration_sec)
-        << ",\"bootSettleExitReason\":" << json_str(s.boot_settle_exit_reason)
-        << ",\"bootRampProgress\":" << safe_num(s.boot_ramp_progress, 1.0)
-        << ",\"foregroundPackage\":" << json_str(s.ctx.foreground_package)
-        << ",\"foregroundPid\":" << s.ctx.foreground_pid
-        << ",\"capacityScale\":" << safe_num(s.capacity_scale, 1.0)
-        << ",\"thermalGuard\":" << (s.thermal_guard ? "true" : "false")
-        << ",\"socTempCelsius\":" << (std::isfinite(s.soc_temp) && s.soc_temp >= 0.0 ? std::to_string(s.soc_temp) : "null")
-        << ",\"batteryTempCelsius\":" << (std::isfinite(s.battery_temp) && s.battery_temp >= 0.0 ? std::to_string(s.battery_temp) : "null")
-        << ",\"thermalPressure\":" << safe_num(s.thermal_pressure)
-        << ",\"thermalVelocityCpm\":" << safe_num(s.thermal_velocity_cpm)
-        << ",\"thermalModel\":{"
-        << "\"valid\":" << (s.thermal_model.valid ? "true" : "false")
-        << ",\"confidence\":" << s.thermal_model.confidence
-        << ",\"steps\":" << s.thermal_model.steps
-        << ",\"targetCelsius\":" << safe_num(kChassisTargetCelsius)
-        << ",\"effectiveTargetCelsius\":" << safe_num(s.effective_chassis_target_c, kChassisTargetCelsius)
-        << ",\"closedLoopActive\":" << (s.thermal_model_closed_loop ? "true" : "false")
-        << ",\"chassisFused\":" << (s.thermal_chassis_fused ? "true" : "false")
-        << ",\"batteryCoarse1C\":" << (s.thermal_battery_coarse_1c ? "true" : "false")
-        << ",\"powerBudgetMw\":" << (s.power_budget_mw >= 0.0 ? std::to_string(safe_num(s.power_budget_mw)) : "null")
-        << ",\"rThetaCPerW\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.r_theta_c_per_w)) : "null")
-        << ",\"tauSec\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.tau_s)) : "null")
-        << ",\"ambientCelsius\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.ambient_c)) : "null")
-        << ",\"sustainablePowerMw\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.sustainable_w * 1000.0)) : "null")
-        << ",\"avgPowerMw\":" << safe_num(s.thermal_model.avg_power_w * 1000.0)
-        << ",\"headroomMw\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.headroom_w * 1000.0)) : "null")
-        << "}"
-        << ",\"thermalSource\":" << json_str(s.thermal_source)
-        << ",\"cpuUtilPct\":" << safe_num(s.cpu_util_pct)
-        << ",\"renderPressure\":" << safe_num(s.render_pressure)
-        << ",\"gpuBusyPct\":" << (s.gpu_busy_pct ? std::to_string(safe_num(*s.gpu_busy_pct)) : "null")
-        << ",\"cpuPsi\":" << (s.cpu_psi ? std::to_string(safe_num(*s.cpu_psi)) : "null")
-        << ",\"memPsi\":" << (s.mem_psi ? std::to_string(safe_num(*s.mem_psi)) : "null")
-        << ",\"ioPsi\":" << (s.io_psi ? std::to_string(safe_num(*s.io_psi)) : "null")
-        << ",\"aiPredicted10s\":" << safe_num(s.ai_predicted_10s)
-        << ",\"aiConfidence\":" << safe_num(s.ai_confidence)
-        << ",\"aiJankRisk\":" << safe_num(s.ai_jank_risk)
-        << ",\"aiWorkloadClass\":" << json_str(s.ai_workload_class)
-        << ",\"aiBackend\":" << json_str(s.ai_backend)
-        << ",\"baselineNodesSnapshotted\":" << s.baseline_nodes
-        << ",\"recoveryPending\":" << (s.recovery_pending ? "true" : "false")
-        << ",\"features\":{"
-        << "\"frameSmoothness\":" << (s.config.enable_frame_smoothness ? "true" : "false")
-        << ",\"storageBurst\":" << (s.config.enable_storage_burst ? "true" : "false")
-        << ",\"memoryGuard\":" << (s.config.enable_memory_guard ? "true" : "false")
-        << ",\"thermalPacing\":" << (s.config.enable_thermal_pacing ? "true" : "false")
-        << ",\"batteryStepCharging\":" << (s.config.enable_battery_step_charging ? "true" : "false")
-        << ",\"idleCompaction\":" << (s.config.enable_idle_compaction ? "true" : "false")
-        << ",\"predictivePreload\":" << (s.config.enable_predictive_preload ? "true" : "false")
-        << ",\"cameraBoost\":" << (s.config.enable_camera_boost ? "true" : "false")
-        << "}"
-        << ",\"hyperFluid\":{"
-        << "\"idleCompactions\":" << s.storage_stats.idle_compactions_total
-        << ",\"predictivePreloads\":" << s.storage_stats.predictive_preloads_total
-        << ",\"lastPredictedPackage\":" << json_str(s.last_predicted_pkg)
-        << ",\"cameraChainActive\":" << (s.ctx.camera_boost_active ? "true" : "false")
-        << ",\"mediaPipelineActive\":" << (s.ctx.media_pipeline_active ? "true" : "false")
-        << ",\"memoryHealthPct\":" << s.storage_stats.memory_health_pct
-        << ",\"framePacingAvailable\":" << (s.frame_pacing_available ? "true" : "false")
-        << ",\"framePacingVerified\":" << (s.frame_pacing_verified ? "true" : "false")
-        << ",\"framePacingSource\":" << json_str(s.frame_pacing_source)
-        << ",\"measuredFps\":" << safe_num(s.measured_fps)
-        << ",\"jankRatio\":" << (s.jank_ratio >= 0.0 ? std::to_string(safe_num(s.jank_ratio)) : "null")
-        << ",\"frameBudgetMs\":" << safe_num(s.frame_budget_ms, 16.6667)
-        << ",\"p99FrameTimeMs\":" << (s.p99_available ? std::to_string(safe_num(s.p99_frame_time_ms)) : "null")
-        << ",\"p99DeadlineUtil\":" << (s.p99_available && s.p99_deadline_util >= 0.0 ? std::to_string(safe_num(s.p99_deadline_util)) : "null")
-        << ",\"p99Available\":" << (s.p99_available ? "true" : "false")
-        << ",\"schedstatSupported\":" << (s.schedstat_supported ? "true" : "false")
-        << ",\"runqueueDelayMs\":" << safe_num(s.runqueue_delay_ms)
-        << ",\"starvationPressure\":" << (s.starvation_pressure >= 0.0 ? std::to_string(safe_num(s.starvation_pressure)) : "null")
-        << ",\"vmstatSupported\":" << (s.vmstat_supported ? "true" : "false")
-        << ",\"refaultFilePerSec\":" << safe_num(s.refault_file_per_sec)
-        << ",\"directReclaimPerSec\":" << safe_num(s.direct_reclaim_per_sec)
-        << ",\"thrashingPressure\":" << safe_num(s.thrashing_pressure)
-        << ",\"directReclaimStorm\":" << (s.direct_reclaim_storm ? "true" : "false")
-        << ",\"appDnaLearned\":" << s.app_dna_learned
-        << ",\"activeAppBias\":" << safe_num(s.active_app_bias, 1.0)
-        << ",\"activeAppEfficiencyWeight\":" << safe_num(s.active_app_efficiency_weight, 1.0)
-        << ",\"appDnaFlushCount\":" << s.app_dna_flush_count
-        << ",\"chargingDamped\":" << (s.charging_damped ? "true" : "false")
-        << "}"
-        << ",\"powerConfig\":{"
-        << "\"bypassCharging\":" << (s.config.bypass_charging ? "true" : "false")
-        << ",\"bypassOnGaming\":" << (s.config.bypass_on_gaming ? "true" : "false")
-        << ",\"chargeLimitPct\":" << s.config.charge_limit_pct
-        << "}"
-        << ",\"apps\":{"
-        << "\"gaming\":" << serialize_string_array(gaming_list)
-        << ",\"smoothness\":" << serialize_string_array(smoothness_list)
-        << ",\"battery\":" << serialize_string_array(battery_list)
-        << ",\"excluded\":" << serialize_string_array(excluded_list)
-        << "}"
-        << ",\"appDnaEntries\":" << serialize_app_dna_entries(s.app_dna_entries)
-        << ",\"actuators\":{"
-        << "\"perThreadUclampSupported\":" << (s.thread_stats.supported ? "true" : "false")
-        << ",\"boostedTids\":" << s.thread_stats.active_boosted_tids
-        << ",\"threadUclampMin\":" << s.thread_stats.last_util_min
-        << ",\"threadUclampMax\":" << s.thread_stats.last_util_max
-        << ",\"storageBurstActive\":" << (s.storage_stats.burst_active ? "true" : "false")
-        << ",\"readAheadKb\":" << s.storage_stats.active_read_ahead_kb
-        << ",\"backgroundIsolated\":" << (s.storage_stats.background_isolated ? "true" : "false")
-        << ",\"prereadFiles\":" << s.storage_stats.preread_files_total
-        << ",\"prereadBytes\":" << s.storage_stats.preread_bytes_total
-        << ",\"managedEnvelopeNodes\":" << s.envelope_stats.managed_nodes
-        << ",\"easTopAppCapPct\":" << s.envelope_stats.eas_top_app_cap_pct
-        << ",\"easCappedGroups\":" << s.envelope_stats.eas_capped_groups
-        << ",\"semanticKnobsDiscovered\":" << s.semantic_stats.discovered_total
-        << ",\"semanticKnobsActive\":" << s.semantic_stats.active_managed
-        << ",\"memoryBusKnobs\":" << s.semantic_stats.memory_bus_knobs
-        << ",\"semanticKnobLeaves\":" << serialize_string_array(s.semantic_knob_leaves)
-        << ",\"contendedNodes\":" << s.contended_paths.size()
-        << ",\"contendedPaths\":" << serialize_string_array(s.contended_paths)
-        << ",\"oemYieldedNodes\":" << s.oem_yielded_paths.size()
-        << ",\"oemYieldedPaths\":" << serialize_string_array(s.oem_yielded_paths)
-        << "}"
-        << ",\"tamperGuard\":{"
-        << "\"enabled\":true"
-        << ",\"lockedNodes\":" << s.locked_nodes
-        << ",\"quarantinedNodes\":" << s.quarantined_nodes
-        << ",\"totalEvents\":" << s.total_tamper_events
-        << "}"
-        << ",\"tamperEvents\":" << serialize_tamper_events_array(s.tamper_events)
-        << ",\"coupledOrchestration\":{"
-        << "\"regime\":" << static_cast<unsigned>(s.symbiotic_regime)
-        << ",\"memoryBusScale\":" << safe_num(s.memory_bus_scale, 1.0)
-        << ",\"schedulerResponsivenessScale\":" << safe_num(s.scheduler_responsiveness_scale, 1.0)
-        << ",\"thermalStepdownLead\":" << safe_num(s.thermal_stepdown_lead, 0.0)
-        << ",\"couplingMask\":" << static_cast<unsigned>(s.coupling_mask)
-        << ",\"memoryBusNodes\":" << s.topo.memory_bus_nodes.size()
-        << "}"
-        << ",\"causalVerification\":{"
-        << "\"effectiveCount\":" << s.causal_effective_count
-        << ",\"bypassedCount\":" << s.causal_bypassed_count
-        << ",\"flushCount\":" << s.causal_flush_count
-        << ",\"domains\":{";
-    for (size_t i = 0U; i < v6::CausalVerifier::kDomainCount; ++i) {
-        if (i != 0U) out << ',';
-        const auto& d = s.causal_domains[i];
-        out << json_str(v6::CausalVerifier::domain_key(static_cast<v6::CausalDomain>(i))) << ":{"
-            << "\"state\":" << json_str(v6::CausalVerifier::state_name(d.state))
-            << ",\"samples\":" << d.samples
-            << ",\"score\":" << safe_num(d.score)
-            << ",\"confidence\":" << d.confidence
-            << '}';
-    }
-    out << "}}"
-        << ",\"siliconEdp\":{"
-        << "\"calibrated\":" << (s.silicon_edp.calibrated ? "true" : "false")
-        << ",\"confidence\":" << s.silicon_edp.confidence
-        << ",\"blend\":" << safe_num(s.silicon_edp.blend)
-        << ",\"kneeScale\":" << safe_num(s.silicon_edp.knee_scale, 0.78)
-        << ",\"powerExponent\":" << safe_num(s.silicon_edp.power_exponent, 1.8)
-        << ",\"effectiveExponent\":" << safe_num(s.silicon_edp.effective_exponent, 1.8)
-        << ",\"samples\":" << s.silicon_edp.total_samples
-        << ",\"populatedBins\":" << s.silicon_edp.populated_bins
-        << ",\"flushCount\":" << s.silicon_edp.flush_count
-        << "}"
-        << ",\"conflictingModules\":" << (s.conflicting_modules_json.empty() ? "[]" : s.conflicting_modules_json)
-        << ",\"hardware\":{"
-        << "\"socModel\":" << json_str(s.topo.soc_model)
-        << ",\"kernelVersion\":" << json_str(s.topo.kernel_version)
-        << ",\"storageType\":" << json_str(HardwareProbe::storage_type_name(s.topo.primary_storage))
-        << ",\"gpuModel\":" << json_str(s.topo.gpu.model)
-        << ",\"ramBytes\":" << s.topo.total_ram_bytes
-        << ",\"zramBytes\":" << s.topo.zram_bytes
-        << ",\"refreshHz\":" << s.topo.refresh_hz
-        << ",\"cpuClusters\":" << s.topo.cpu_clusters.size()
-        << ",\"mglruAvailable\":" << (!s.topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
-        << ",\"cgroupV2Available\":" << (!s.topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
-        << ",\"umbrellaKernel\":" << serialize_umbrella_json(s.topo.umbrella)
-        << "}"
-        << ",\"graphics\":{"
-        << "\"gpuVendor\":" << json_str(s.graphics.gpu_vendor)
-        << ",\"gpuModel\":" << json_str(s.graphics.gpu_model)
-        << ",\"vulkanAvailable\":" << (s.graphics.vulkan_available ? "true" : "false")
-        << ",\"vulkanHal\":" << json_str(s.graphics.vulkan_hal)
-        << ",\"vulkanDriverPath\":" << json_str(s.graphics.vulkan_driver_path)
-        << ",\"angleAvailable\":" << (s.graphics.angle_available ? "true" : "false")
-        << ",\"customDriverDetected\":" << (s.graphics.custom_driver_detected ? "true" : "false")
-        << ",\"customDriverName\":" << json_str(s.graphics.custom_driver_name)
-        << ",\"hwuiRenderer\":" << json_str(s.graphics.hwui_renderer)
-        << ",\"renderEngineBackend\":" << json_str(s.graphics.render_engine_backend)
-        << ",\"eglDriver\":" << json_str(s.graphics.egl_driver)
-        << ",\"foregroundApi\":" << json_str(v6::GraphicsApiProbe::foreground_api_name(s.graphics.foreground_api))
-        << ",\"vulkanPipelineBoost\":" << (s.graphics.vulkan_pipeline_boost ? "true" : "false")
-        << "}"
-        << ",\"daemonIntelligence\":{"
-        << "\"awakeCadenceHz\":" << safe_num(s.awake_cadence_hz, 1.0)
-        << ",\"suppressedFalseJanks\":" << s.suppressed_false_janks
-        << ",\"preloaderBucket\":" << json_str(s.preloader_bucket)
-        << ",\"preloaderDwellFiltered\":" << s.preloader_dwell_filtered
-        << ",\"sensorHealth\":" << json_str(s.sensor_health)
-        << "}"
-        << ",\"systemLearning\":" << serialize_system_learning(s.system_learning)
-        << ",\"memory\":{"
-        << "\"totalBytes\":" << s.memory.total_bytes
-        << ",\"availableBytes\":" << s.memory.available_bytes
-        << ",\"swapTotalBytes\":" << s.memory.swap_total_bytes
-        << ",\"swapFreeBytes\":" << s.memory.swap_free_bytes
-        << "}"
-        << ",\"cpuClusters\":[";
-    for (size_t i = 0; i < s.topo.cpu_clusters.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& c = s.topo.cpu_clusters[i];
-        const uint64_t cur_khz = (i < s.cluster_cur_khz.size()) ? s.cluster_cur_khz[i] : 0U;
-        const uint64_t min_khz = c.opps_khz.empty() ? 0U : c.opps_khz.front();
-        const uint64_t max_khz = c.opps_khz.empty() ? 0U : c.opps_khz.back();
-        out << "{\"role\":" << json_str(HardwareProbe::cluster_role_name(c.role))
-            << ",\"governor\":" << json_str(c.governor)
-            << ",\"curKhz\":" << cur_khz
-            << ",\"minKhz\":" << min_khz
-            << ",\"maxKhz\":" << max_khz
-            << ",\"capacity\":" << c.capacity
-            << ",\"availableGovernors\":" << serialize_string_array(c.available_governors) << '}';
-    }
-    out << "]"
-        << ",\"thermalZones\":[";
-    for (size_t i = 0; i < s.thermal_zones.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& z = s.thermal_zones[i];
-        out << "{\"id\":" << json_str(z.id)
-            << ",\"type\":" << json_str(z.type)
-            << ",\"category\":" << json_str(z.category)
-            << ",\"celsius\":" << safe_num(z.celsius) << '}';
-    }
-    out << "]"
-        << ",\"batteryPower\":{"
-        << "\"available\":" << (s.battery.available ? "true" : "false")
-        << ",\"charging\":" << (s.battery.charging ? "true" : "false")
-        << ",\"fastCharging\":" << (s.battery.fast_charging ? "true" : "false")
-        << ",\"thermalStepActive\":" << (s.battery.thermal_step_active ? "true" : "false")
-        << ",\"temperatureCelsius\":" << (s.battery.temperature_celsius >= 0.0 ? std::to_string(safe_num(s.battery.temperature_celsius)) : "null")
-        << ",\"currentMa\":" << safe_num(s.battery.current_ma)
-        << ",\"voltageMv\":" << safe_num(s.battery.voltage_mv)
-        << ",\"powerMw\":" << safe_num(s.battery.power_mw)
-        << ",\"chargeLimitUa\":" << s.battery.charge_limit_ua
-        << ",\"oemBaselineUa\":" << s.battery.oem_baseline_ua
-        << ",\"capacityPct\":" << (s.battery.battery_capacity_pct >= 0 ? std::to_string(s.battery.battery_capacity_pct) : "null")
-        << ",\"bypassSupported\":" << (s.battery.bypass_supported ? "true" : "false")
-        << ",\"bypassActive\":" << (s.battery.bypass_active ? "true" : "false")
-        << ",\"bypassReason\":" << json_str(s.battery.bypass_reason)
-        << ",\"chargeLimitPct\":" << s.battery.charge_limit_pct
-        << ",\"status\":" << json_str(s.battery.status)
-        << "}"
-        << ",\"session\":{"
-        << "\"uptimeSec\":" << s.session.uptime_sec
-        << ",\"launchBursts\":" << s.session.launch_bursts
-        << ",\"thermalGuardEvents\":" << s.session.thermal_guard_events
-        << ",\"avgSocTempCelsius\":" << (avg_temp >= 0.0 ? std::to_string(safe_num(avg_temp)) : "null")
-        << ",\"peakSocTempCelsius\":" << (s.session.peak_soc_temp_celsius >= 0.0 ? std::to_string(safe_num(s.session.peak_soc_temp_celsius)) : "null")
-        << ",\"avgCapacityScale\":" << safe_num(avg_scale, 1.0)
-        << "}"
-        << ",\"episodes\":" << serialize_episodes_array(s.episodes)
-        << ",\"history\":[";
-    for (size_t i = 0; i < s.history.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& h = s.history[i];
-        out << "{\"ts\":" << h.ts_ms
-            << ",\"temp\":" << (std::isfinite(h.soc_temp) && h.soc_temp >= 0.0 ? std::to_string(h.soc_temp) : "null")
-            << ",\"pressure\":" << safe_num(h.thermal_pressure)
-            << ",\"cpu\":" << safe_num(h.cpu_util_pct)
-            << ",\"scale\":" << safe_num(h.capacity_scale, 1.0)
-            << ",\"mode\":" << json_str(h.mode) << '}';
-    }
-    out << "]}";
-    return out.str();
-}
-
-std::string build_readonly_status_json() {
-    HardwareProbe probe;
-    ThermalMonitor thermal_mon;
-    RuntimeStatusData data{};
-    data.running = false;
-    data.pid = 0;
-    data.config = DaemonConfig::load_best_available(false);
-    data.ctx.effective_profile = ContextEngine::parse_profile(data.config.profile);
-    data.topo = probe.discover();
-    data.memory = probe.read_memory_snapshot();
-    for (const auto& c : data.topo.cpu_clusters) {
-        data.cluster_cur_khz.push_back(probe.read_cluster_cur_freq_khz(c).value_or(0U));
-    }
-    const auto tb = thermal_mon.sample_bundle(false);
-    data.soc_temp = tb.composite_celsius;
-    data.battery_temp = tb.battery_celsius;
-    data.thermal_pressure = tb.assessment.pressure;
-    data.thermal_source = tb.assessment.source;
-    data.thermal_zones = collect_thermal_zones(tb);
-    data.gpu_busy_pct = probe.read_gpu_busy_pct(data.topo);
-    data.cpu_psi = probe.read_psi_avg10("cpu");
-    data.mem_psi = probe.read_psi_avg10("memory");
-    data.io_psi = probe.read_psi_avg10("io");
-    data.battery = HardwareLongevityManager::probe_battery_telemetry();
-    data.low_battery_eco = compute_low_battery_eco(data.battery);
-    data.autonomous_regime = compute_autonomous_regime(data);
-    v6::GraphicsApiProbe gprobe;
-    gprobe.discover(data.topo.gpu.model);
-    data.graphics = gprobe.sample(false, ForegroundGraphicsApi::Unknown, false);
-    data.sensor_health = (!std::isfinite(data.soc_temp) || data.soc_temp < 0.0f)
-                             ? "degraded_thermal"
-                             : (!data.battery.available ? "degraded_battery" : "healthy");
-    data.baseline_nodes = count_journal_entries();
-    data.recovery_pending = !journal_clear();
-    data.conflicting_modules_json = read_conflicting_modules_json();
-    return build_status_json(data);
-}
-
-void print_readonly_status() {
-    std::cout << build_readonly_status_json() << "\n" << std::flush;
-}
-
-std::string build_atlas_json() {
-    HardwareProbe probe;
-    ThermalMonitor thermal_mon;
-    const auto topo = probe.discover();
-    const auto tb = thermal_mon.sample_bundle(false);
-    const auto zones = collect_thermal_zones(tb);
-    const auto batt = HardwareLongevityManager::probe_battery_telemetry();
-    ThreadSchedulerActuator probe_sched;
-    const bool per_thread_uclamp = probe_sched.probe_support();
-
-    std::ostringstream out;
-    out << "{\"atlasFormat\":\"coreflow-atlas-v6\""
-        << ",\"version\":" << json_str(kVersion)
-        << ",\"socModel\":" << json_str(topo.soc_model)
-        << ",\"kernelVersion\":" << json_str(topo.kernel_version)
-        << ",\"umbrellaKernel\":" << serialize_umbrella_json(topo.umbrella)
-        << ",\"refreshHz\":" << topo.refresh_hz
-        << ",\"ramBytes\":" << topo.total_ram_bytes
-        << ",\"zramBytes\":" << topo.zram_bytes
-        << ",\"perThreadUclampSupported\":" << (per_thread_uclamp ? "true" : "false")
-        << ",\"cgroupV2Available\":" << (!topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
-        << ",\"mglruAvailable\":" << (!topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
-        << ",\"oledDisplayPowerNodes\":" << (topo.drm_dpms_paths.size() + topo.fb_blank_paths.size())
-        << ",\"gpu\":{\"available\":" << (topo.gpu.available ? "true" : "false")
-        << ",\"model\":" << json_str(topo.gpu.model)
-        << ",\"isKgsl\":" << (topo.gpu.is_kgsl ? "true" : "false")
-        << ",\"isMtkGed\":" << (topo.gpu.is_mtk_ged ? "true" : "false")
-        << ",\"hasBusySensor\":" << (!topo.gpu.busy_path.empty() ? "true" : "false")
-        << ",\"oppCount\":" << (topo.gpu.is_kgsl ? topo.gpu.kgsl_num_pwrlevels : topo.gpu.devfreq_opps_hz.size())
-        << "}"
-        << ",\"powerControl\":{\"available\":" << (batt.available ? "true" : "false")
-        << ",\"bypassSupported\":" << (batt.bypass_supported ? "true" : "false")
-        << ",\"bypassNode\":" << json_str(batt.bypass_node_path)
-        << ",\"capacitySupported\":" << (batt.battery_capacity_pct >= 0 ? "true" : "false")
-        << ",\"stepChargingSupported\":" << (batt.charge_limit_ua > 0U ? "true" : "false")
-        << "}"
-        << ",\"cpuClusters\":[";
-    for (size_t i = 0; i < topo.cpu_clusters.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& c = topo.cpu_clusters[i];
-        const uint64_t cur_khz = probe.read_cluster_cur_freq_khz(c).value_or(0U);
-        out << "{\"role\":" << json_str(HardwareProbe::cluster_role_name(c.role))
-            << ",\"governor\":" << json_str(c.governor)
-            << ",\"curKhz\":" << cur_khz
-            << ",\"minKhz\":" << (c.opps_khz.empty() ? 0U : c.opps_khz.front())
-            << ",\"maxKhz\":" << (c.opps_khz.empty() ? 0U : c.opps_khz.back())
-            << ",\"capacity\":" << c.capacity
-            << ",\"availableGovernors\":" << serialize_string_array(c.available_governors) << '}';
-    }
-    out << "],\"storageQueues\":[";
-    for (size_t i = 0; i < topo.storage_queues.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& q = topo.storage_queues[i];
-        out << "{\"device\":" << json_str(q.device_name)
-            << ",\"type\":" << json_str(HardwareProbe::storage_type_name(q.type))
-            << ",\"baselineReadAheadKb\":" << q.baseline_read_ahead_kb
-            << ",\"nrRequests\":" << q.nr_requests << '}';
-    }
-    out << "],\"thermalZones\":[";
-    for (size_t i = 0; i < zones.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& z = zones[i];
-        out << "{\"id\":" << json_str(z.id)
-            << ",\"type\":" << json_str(z.type)
-            << ",\"category\":" << json_str(z.category)
-            << ",\"celsius\":" << safe_num(z.celsius) << '}';
-    }
-    out << "]}";
-    return out.str();
-}
-
-void print_atlas() {
-    std::cout << build_atlas_json() << "\n" << std::flush;
-}
-
-std::string build_capabilities_json() {
-    HardwareProbe probe;
-    const auto topo = probe.discover();
-    const auto batt = HardwareLongevityManager::probe_battery_telemetry();
-    ThreadSchedulerActuator probe_sched;
-    const bool per_thread_uclamp = probe_sched.probe_support();
-    std::ostringstream out;
-    out << "{\"version\":" << json_str(kVersion)
-        << ",\"socModel\":" << json_str(topo.soc_model)
-        << ",\"kernelVersion\":" << json_str(topo.kernel_version)
-        << ",\"storageType\":" << json_str(HardwareProbe::storage_type_name(topo.primary_storage))
-        << ",\"gpuModel\":" << json_str(topo.gpu.model)
-        << ",\"ramBytes\":" << topo.total_ram_bytes
-        << ",\"zramBytes\":" << topo.zram_bytes
-        << ",\"refreshHz\":" << topo.refresh_hz
-        << ",\"cpuClusters\":" << topo.cpu_clusters.size()
-        << ",\"rustPidEngine\":true"
-        << ",\"perThreadUclampSupported\":" << (per_thread_uclamp ? "true" : "false")
-        << ",\"mglruAvailable\":" << (!topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
-        << ",\"cgroupV2Available\":" << (!topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
-        << ",\"bypassChargingSupported\":" << (batt.bypass_supported ? "true" : "false")
-        << ",\"oledDisplayPowerNodes\":" << (topo.drm_dpms_paths.size() + topo.fb_blank_paths.size())
-        << ",\"umbrellaKernelDetected\":" << (topo.umbrella.detected ? "true" : "false")
-        << ",\"umbrellaKernel\":" << serialize_umbrella_json(topo.umbrella)
-        << "}";
-    return out.str();
-}
-
-void print_capabilities() {
-    std::cout << build_capabilities_json() << "\n" << std::flush;
-}
-
-std::string hex_decode_journal_field(std::string_view hex) {
-    if ((hex.size() % 2U) != 0U) return {};
-    std::string out;
-    out.reserve(hex.size() / 2U);
-    auto nibble = [](char c) -> int {
-        if (c >= '0' && c <= '9') return c - '0';
-        if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
-        if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
-        return -1;
-    };
-    for (size_t i = 0; i < hex.size(); i += 2U) {
-        const int hi = nibble(hex[i]);
-        const int lo = nibble(hex[i + 1U]);
-        if (hi < 0 || lo < 0) return {};
-        out.push_back(static_cast<char>((hi << 4) | lo));
-    }
-    return out;
-}
-
-std::string build_journal_json() {
-    struct JournalRow {
-        std::string path;
-        std::string factory_value;
-        std::string active_value;
-        bool modified{true};
-    };
-    std::vector<JournalRow> rows;
-    const char* env_dir = std::getenv("COREFLOW_STATE_DIR");
-    const std::string state_dir = (env_dir && env_dir[0] != '\0') ? std::string(env_dir) : std::string(kStateDir);
-    const std::string jpath = state_dir + "/baseline.journal";
-    UniqueFd fd(::open(jpath.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (fd.valid()) {
-        struct stat st{};
-        if (::fstat(fd.get(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= 262144) {
-            std::string raw(static_cast<size_t>(st.st_size), '\0');
-            size_t off = 0;
-            while (off < raw.size()) {
-                const ssize_t n = ::read(fd.get(), raw.data() + off, raw.size() - off);
-                if (n < 0 && errno == EINTR) continue;
-                if (n <= 0) break;
-                off += static_cast<size_t>(n);
-            }
-            raw.resize(off);
-            std::istringstream ss(raw);
-            std::string header;
-            if (std::getline(ss, header) && header.rfind("CFJ", 0) == 0) {
-                std::string line;
-                while (std::getline(ss, line)) {
-                    if (DaemonConfig::trim(line).empty()) continue;
-                    std::vector<std::string> cols;
-                    size_t start = 0;
-                    while (start <= line.size()) {
-                        const size_t tab = line.find('\t', start);
-                        if (tab == std::string::npos) {
-                            cols.push_back(line.substr(start));
-                            break;
-                        }
-                        cols.push_back(line.substr(start, tab - start));
-                        start = tab + 1U;
-                    }
-                    if (cols.size() >= 4U) {
-                        JournalRow r{};
-                        r.path = cols[0];
-                        r.factory_value = hex_decode_journal_field(cols[1]);
-                        r.active_value = hex_decode_journal_field(cols[3]);
-                        r.modified = true;
-                        rows.push_back(std::move(r));
-                    } else if (cols.size() >= 2U) {
-                        JournalRow r{};
-                        r.path = cols[0];
-                        r.factory_value = hex_decode_journal_field(cols[1]);
-                        r.active_value = r.factory_value;
-                        r.modified = true;
-                        rows.push_back(std::move(r));
-                    }
-                }
-            }
-        }
-    }
-
-    std::ostringstream out;
-    out << "{\"format\":\"CFJ4\",\"entryCount\":" << rows.size() << ",\"entries\":[";
-    for (size_t i = 0; i < rows.size(); ++i) {
-        if (i != 0U) out << ',';
-        const auto& e = rows[i];
-        out << "{\"path\":" << json_str(e.path)
-            << ",\"factoryValue\":" << json_str(e.factory_value)
-            << ",\"activeValue\":" << json_str(e.active_value)
-            << ",\"modified\":" << (e.modified ? "true" : "false") << '}';
-    }
-    out << "]}";
-    return out.str();
-}
-
-void print_journal() {
-    std::cout << build_journal_json() << "\n" << std::flush;
-}
-
-void print_episodes() {
-    std::string status_json;
-    const pid_t live = daemon_pid();
-    if (live > 0 && read_live_status_snapshot_str(live, status_json)) {
-        const size_t pos = status_json.find("\"episodes\":[");
-        if (pos != std::string::npos) {
-            const size_t arr_start = status_json.find('[', pos);
-            int depth = 0;
-            bool in_str = false;
-            bool esc = false;
-            size_t arr_end = std::string::npos;
-            for (size_t i = arr_start; i < status_json.size(); ++i) {
-                const char c = status_json[i];
-                if (in_str) {
-                    if (esc) { esc = false; }
-                    else if (c == '\\') { esc = true; }
-                    else if (c == '"') { in_str = false; }
-                    continue;
-                }
-                if (c == '"') { in_str = true; }
-                else if (c == '[') { ++depth; }
-                else if (c == ']') {
-                    --depth;
-                    if (depth == 0) { arr_end = i; break; }
-                }
-            }
-            if (arr_end != std::string::npos) {
-                std::cout << "{\"version\":" << json_str(kVersion)
-                          << ",\"running\":true,\"episodes\":"
-                          << status_json.substr(arr_start, arr_end - arr_start + 1U)
-                          << "}\n" << std::flush;
-                return;
-            }
-        }
-    }
-    std::cout << "{\"version\":" << json_str(kVersion) << ",\"running\":false,\"episodes\":[]}\n" << std::flush;
-}
-
-void print_diag() {
-    std::string status_json;
-    const pid_t live = daemon_pid();
-    if (!(live > 0 && read_live_status_snapshot_str(live, status_json))) {
-        status_json = build_readonly_status_json();
-    }
-    const std::string caps_json = build_capabilities_json();
-    const std::string atlas_json = build_atlas_json();
-    const std::string journal_json = build_journal_json();
-#ifndef COREFLOW_BUILD_COMMIT
-#define COREFLOW_BUILD_COMMIT "unknown"
-#endif
-    std::ostringstream out;
-    out << "{\"reportFormat\":\"coreflow-diag-v6\""
-        << ",\"version\":" << json_str(kVersion)
-        << ",\"commit\":" << json_str(COREFLOW_BUILD_COMMIT)
-        << ",\"generatedAtMs\":" << epoch_now_ms()
-        << ",\"safetyMarkers\":{"
-        << "\"safeMode\":" << (marker_exists("/data/adb/coreflow/SAFE_MODE") ? "true" : "false")
-        << ",\"disable\":" << (marker_exists("/data/adb/coreflow/DISABLE") ? "true" : "false")
-        << "}"
-        << ",\"capabilities\":" << caps_json
-        << ",\"atlas\":" << atlas_json
-        << ",\"status\":" << status_json
-        << ",\"journal\":" << journal_json
-        << "}";
-    std::cout << out.str() << "\n" << std::flush;
-}
-
-int handle_resolve_tamper_cli(std::string_view node_path, std::string_view code) {
-    if (node_path.empty() || node_path.size() > 512U) {
-        std::cerr << "Invalid node path for --resolve-tamper.\n";
-        return 2;
-    }
-    for (unsigned char c : node_path) {
-        if (c < 0x20 || c >= 0x7F || c == '\t' || c == '\n' || c == '\r') {
-            std::cerr << "Invalid character in node path.\n";
-            return 2;
-        }
-    }
-    std::string upper_code(code);
-    std::transform(upper_code.begin(), upper_code.end(), upper_code.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-    if (upper_code != "RESYNC" && upper_code != "ENFORCE") {
-        std::cerr << "Unsupported tamper action code (expected RESYNC or ENFORCE): " << code << "\n";
-        return 2;
-    }
-    if (!ensure_secure_state_dir()) {
-        std::cerr << "Unable to prepare CFAE state directory.\n";
-        return 1;
-    }
-    const char* env_dir = std::getenv("COREFLOW_STATE_DIR");
-    const std::string state_dir = (env_dir && env_dir[0] != '\0') ? std::string(env_dir) : std::string(kStateDir);
-    UniqueFd dir(::open(state_dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
-    if (!dir.valid()) return 1;
-    const std::string tmp = "tamper_cmd.req.tmp." + std::to_string(::getpid());
-    UniqueFd fd(::openat(dir.get(), tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600));
-    if (!fd.valid()) return 1;
-    const std::string payload = upper_code + "\t" + std::string(node_path) + "\n";
-    size_t off = 0;
-    while (off < payload.size()) {
-        const ssize_t n = ::write(fd.get(), payload.data() + off, payload.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) {
-            (void)::unlinkat(dir.get(), tmp.c_str(), 0);
-            return 1;
-        }
-        off += static_cast<size_t>(n);
-    }
-    (void)::fsync(fd.get());
-    if (::renameat(dir.get(), tmp.c_str(), dir.get(), "tamper_cmd.req") != 0) {
-        (void)::unlinkat(dir.get(), tmp.c_str(), 0);
-        return 1;
-    }
-    const pid_t pid = daemon_pid();
-    bool signaled = false;
-    if (pid > 0) {
-        signaled = (::kill(pid, SIGUSR1) == 0);
-    }
-    std::cout << "{\"ok\":true,\"action\":" << json_str(upper_code)
-              << ",\"node\":" << json_str(node_path)
-              << ",\"daemonSignaled\":" << (signaled ? "true" : "false") << "}\n" << std::flush;
-    return 0;
-}
-
-int stop_daemon() {
-    const pid_t pid = daemon_pid();
-    if (pid > 0) {
-        if (::kill(pid, SIGTERM) != 0 && errno != ESRCH) return 1;
-        for (int i = 0; i < 80; ++i) {
-            if (!process_is_coreflowd(pid)) break;
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
-        }
-        if (process_is_coreflowd(pid)) return 1;
-    }
-    if (!BaselineStore::instance().recover_pending()) return 1;
-    return journal_clear() ? 0 : 1;
-}
-
-#ifdef COREFLOW_ENABLE_TEST_HOOKS
-struct SimLoopOptions {
-    bool enabled{false};
-    std::string sysfs_root;
-    std::string procfs_root;
-    std::string state_dir;
-    std::string config_path;
-    uint64_t start_ms{1000ULL};
-};
-
-bool sim_safe_tmp_path(std::string_view p) noexcept {
-    if (p.size() < 6U || p.size() > 384U) return false;
-    if (p.rfind("/tmp/", 0) != 0 && p.rfind("/dev/shm/", 0) != 0) return false;
-    if (p.find("..") != std::string_view::npos ||
-        p.find('\0') != std::string_view::npos ||
-        p.find('\n') != std::string_view::npos ||
-        p.find('\r') != std::string_view::npos) {
-        return false;
-    }
-    return true;
-}
-
-bool parse_sim_loop_args(int argc, char* argv[], SimLoopOptions& out) {
-    out = {};
-    out.enabled = true;
-    for (int i = 2; i < argc; ++i) {
-        const std::string_view arg(argv[i]);
-        auto next_val = [&](std::string& dst) -> bool {
-            if (i + 1 >= argc) return false;
-            dst = argv[++i];
-            return true;
-        };
-        if (arg == "--sysfs-root") {
-            if (!next_val(out.sysfs_root)) return false;
-        } else if (arg == "--procfs-root") {
-            if (!next_val(out.procfs_root)) return false;
-        } else if (arg == "--state-dir") {
-            if (!next_val(out.state_dir)) return false;
-        } else if (arg == "--config") {
-            if (!next_val(out.config_path)) return false;
-        } else if (arg == "--start-ms") {
-            std::string raw;
-            if (!next_val(raw)) return false;
-            uint64_t ms = 0U;
-            const auto r = std::from_chars(raw.data(), raw.data() + raw.size(), ms);
-            if (r.ec != std::errc{} || r.ptr != raw.data() + raw.size() || ms == 0U) return false;
-            out.start_ms = ms;
-        } else {
-            return false;
-        }
-    }
-    if (!sim_safe_tmp_path(out.sysfs_root) ||
-        !sim_safe_tmp_path(out.procfs_root) ||
-        !sim_safe_tmp_path(out.state_dir)) {
-        return false;
-    }
-    if (!out.config_path.empty() && !sim_safe_tmp_path(out.config_path)) {
-        return false;
-    }
-    return true;
-}
-
-bool prepare_sim_boot_id_file(const std::string& state_dir, std::string& out_boot_id_path) {
-    if (!ensure_secure_state_dir(state_dir.c_str())) return false;
-    out_boot_id_path = state_dir + "/boot_id";
-    const std::string token = "cfsim-boot-" + std::to_string(::getpid()) + "\n";
-    UniqueFd fd(::open(out_boot_id_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600));
-    if (!fd.valid()) return false;
-    return ::write(fd.get(), token.data(), token.size()) == static_cast<ssize_t>(token.size());
-}
-
-std::string build_sim_ready_json(const RuntimeStatusData& s) {
-    std::ostringstream out;
-    out << "{\"socModel\":" << json_str(s.topo.soc_model)
-        << ",\"gpuModel\":" << json_str(s.topo.gpu.model)
-        << ",\"isKgsl\":" << (s.topo.gpu.is_kgsl ? "true" : "false")
-        << ",\"isMtkGed\":" << (s.topo.gpu.is_mtk_ged ? "true" : "false")
-        << ",\"storageType\":" << json_str(HardwareProbe::storage_type_name(s.topo.primary_storage))
-        << ",\"refreshHz\":" << s.topo.refresh_hz
-        << ",\"cpuClusters\":" << s.topo.cpu_clusters.size()
-        << ",\"mglruAvailable\":" << (!s.topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
-        << ",\"cgroupV2Available\":" << (!s.topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
-        << ",\"bypassSupported\":" << (s.battery.bypass_supported ? "true" : "false")
-        << ",\"bootSettleActive\":" << (s.boot_settle_active ? "true" : "false")
-        << ",\"semanticKnobsDiscovered\":" << s.semantic_stats.discovered_total
-        << "}";
-    return out.str();
-}
-
-std::string build_sim_tick_json(const RuntimeStatusData& s, uint64_t now_ms, size_t journal_entries) {
-    std::ostringstream out;
-    const char* mode_str = s.thermal_emergency ? "THERMAL_EMERGENCY"
-        : s.thermal_guard ? "THERMAL_GUARD"
-        : s.boot_settle_active ? "BOOT_SETTLE"
-        : ContextEngine::mode_name(s.ctx.mode);
-    out << "{\"nowMs\":" << now_ms
-        << ",\"mode\":" << json_str(mode_str)
-        << ",\"autonomousRegime\":" << json_str(s.autonomous_regime)
-        << ",\"bootSettleActive\":" << (s.boot_settle_active ? "true" : "false")
-        << ",\"bootRampProgress\":" << safe_num(s.boot_ramp_progress, 1.0)
-        << ",\"capacityScale\":" << safe_num(s.capacity_scale, 1.0)
-        << ",\"thermalGuard\":" << (s.thermal_guard ? "true" : "false")
-        << ",\"thermalEmergency\":" << (s.thermal_emergency ? "true" : "false")
-        << ",\"socTemp\":" << (std::isfinite(s.soc_temp) && s.soc_temp >= 0.0 ? std::to_string(s.soc_temp) : "null")
-        << ",\"batteryTemp\":" << (std::isfinite(s.battery_temp) && s.battery_temp >= 0.0 ? std::to_string(s.battery_temp) : "null")
-        << ",\"thermalPressure\":" << safe_num(s.thermal_pressure)
-        << ",\"thermalVelocityCpm\":" << safe_num(s.thermal_velocity_cpm)
-        << ",\"effectiveTargetC\":" << safe_num(s.effective_chassis_target_c, kChassisTargetCelsius)
-        << ",\"powerBudgetMw\":" << (s.power_budget_mw >= 0.0 ? std::to_string(safe_num(s.power_budget_mw)) : "null")
-        << ",\"modelValid\":" << (s.thermal_model.valid ? "true" : "false")
-        << ",\"modelConfidence\":" << s.thermal_model.confidence
-        << ",\"modelClosedLoop\":" << (s.thermal_model_closed_loop ? "true" : "false")
-        << ",\"chassisFused\":" << (s.thermal_chassis_fused ? "true" : "false")
-        << ",\"batteryCoarse1C\":" << (s.thermal_battery_coarse_1c ? "true" : "false")
-        << ",\"modelAmbientC\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.ambient_c)) : "null")
-        << ",\"modelRTheta\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.r_theta_c_per_w)) : "null")
-        << ",\"easTopAppCapPct\":" << s.envelope_stats.eas_top_app_cap_pct
-        << ",\"easCappedGroups\":" << s.envelope_stats.eas_capped_groups
-        << ",\"uclampMin\":" << s.thread_stats.last_util_min
-        << ",\"uclampMax\":" << s.thread_stats.last_util_max
-        << ",\"boostedTids\":" << s.thread_stats.active_boosted_tids
-        << ",\"framePacingAvailable\":" << (s.frame_pacing_available ? "true" : "false")
-        << ",\"framePacingVerified\":" << (s.frame_pacing_verified ? "true" : "false")
-        << ",\"framePacingSource\":" << json_str(s.frame_pacing_source)
-        << ",\"measuredFps\":" << safe_num(s.measured_fps)
-        << ",\"jankRatio\":" << (s.jank_ratio >= 0.0 ? std::to_string(safe_num(s.jank_ratio)) : "null")
-        << ",\"frameBudgetMs\":" << safe_num(s.frame_budget_ms, 16.6667)
-        << ",\"p99FrameTimeMs\":" << (s.p99_available ? std::to_string(safe_num(s.p99_frame_time_ms)) : "null")
-        << ",\"p99DeadlineUtil\":" << (s.p99_available && s.p99_deadline_util >= 0.0 ? std::to_string(safe_num(s.p99_deadline_util)) : "null")
-        << ",\"p99Available\":" << (s.p99_available ? "true" : "false")
-        << ",\"schedstatSupported\":" << (s.schedstat_supported ? "true" : "false")
-        << ",\"runqueueDelayMs\":" << safe_num(s.runqueue_delay_ms)
-        << ",\"starvationPressure\":" << (s.starvation_pressure >= 0.0 ? std::to_string(safe_num(s.starvation_pressure)) : "null")
-        << ",\"vmstatSupported\":" << (s.vmstat_supported ? "true" : "false")
-        << ",\"refaultFilePerSec\":" << safe_num(s.refault_file_per_sec)
-        << ",\"directReclaimPerSec\":" << safe_num(s.direct_reclaim_per_sec)
-        << ",\"thrashingPressure\":" << safe_num(s.thrashing_pressure)
-        << ",\"directReclaimStorm\":" << (s.direct_reclaim_storm ? "true" : "false")
-        << ",\"memoryHealthPct\":" << s.storage_stats.memory_health_pct
-        << ",\"readAheadKb\":" << s.storage_stats.active_read_ahead_kb
-        << ",\"backgroundIsolated\":" << (s.storage_stats.background_isolated ? "true" : "false")
-        << ",\"prereadFiles\":" << s.storage_stats.preread_files_total
-        << ",\"bypassSupported\":" << (s.battery.bypass_supported ? "true" : "false")
-        << ",\"bypassActive\":" << (s.battery.bypass_active ? "true" : "false")
-        << ",\"bypassReason\":" << json_str(s.battery.bypass_reason)
-        << ",\"chargingDamped\":" << (s.charging_damped ? "true" : "false")
-        << ",\"contendedNodes\":" << s.contended_paths.size()
-        << ",\"oemYieldedNodes\":" << s.oem_yielded_paths.size()
-        << ",\"oemYieldedPaths\":" << serialize_string_array(s.oem_yielded_paths)
-        << ",\"managedEnvelopeNodes\":" << s.envelope_stats.managed_nodes
-        << ",\"semanticKnobsActive\":" << s.semantic_stats.active_managed
-        << ",\"baselineNodes\":" << s.baseline_nodes
-        << ",\"journalEntries\":" << journal_entries;
-    std::vector<std::string> eff_domains;
-    std::vector<std::string> byp_domains;
-    for (size_t i = 0U; i < v6::CausalVerifier::kDomainCount; ++i) {
-        const auto dom = static_cast<v6::CausalDomain>(i);
-        if (s.causal_domains[i].state == v6::CausalState::VerifiedEffective) {
-            eff_domains.emplace_back(v6::CausalVerifier::domain_key(dom));
-        } else if (s.causal_domains[i].state == v6::CausalState::BypassedIneffective) {
-            byp_domains.emplace_back(v6::CausalVerifier::domain_key(dom));
-        }
-    }
-    out << ",\"lockedNodes\":" << s.locked_nodes
-        << ",\"quarantinedNodes\":" << s.quarantined_nodes
-        << ",\"causalEffectiveCount\":" << s.causal_effective_count
-        << ",\"causalBypassedCount\":" << s.causal_bypassed_count
-        << ",\"causalEffectiveDomains\":" << serialize_string_array(eff_domains)
-        << ",\"causalBypassedDomains\":" << serialize_string_array(byp_domains)
-        << ",\"edpCalibrated\":" << (s.silicon_edp.calibrated ? "true" : "false")
-        << ",\"edpConfidence\":" << s.silicon_edp.confidence
-        << ",\"edpKneeScale\":" << safe_num(s.silicon_edp.knee_scale, 0.78)
-        << ",\"edpPowerExponent\":" << safe_num(s.silicon_edp.power_exponent, 1.8)
-        << ",\"edpEffectiveExponent\":" << safe_num(s.silicon_edp.effective_exponent, 1.8)
-        << ",\"edpSamples\":" << s.silicon_edp.total_samples
-        << ",\"edpFlushCount\":" << s.silicon_edp.flush_count
-        << "}";
-    return out.str();
-}
-#endif
-
-} // namespace
+using namespace coreflow::daemon;
 
 int main(int argc, char* argv[]) {
     (void)::umask(0077);
     (void)::setenv("LC_ALL", "C", 1);
     (void)std::setlocale(LC_ALL, "C");
 
-    bool fork_daemon = false;
+    const CliDispatchResult cli = dispatch_cli_command(argc, argv);
+    if (cli.handled) return cli.exit_code;
+    const bool fork_daemon = cli.fork_daemon;
 #ifdef COREFLOW_ENABLE_TEST_HOOKS
-    SimLoopOptions sim_opts{};
-    if (argc >= 2 && std::string_view(argv[1]) == "--sim-loop") {
-        if (!parse_sim_loop_args(argc, argv, sim_opts)) {
-            std::cerr << "Usage: coreflowd_sim --sim-loop --sysfs-root /tmp/... --procfs-root /tmp/... --state-dir /tmp/... [--config /tmp/...] [--start-ms <ms>]\n";
-            return 2;
-        }
-        std::string sim_boot_id_path;
-        if (!prepare_sim_boot_id_file(sim_opts.state_dir, sim_boot_id_path)) {
-            std::cerr << "[CF-Sim] Unable to initialize isolated state directory: " << sim_opts.state_dir << "\n";
-            return 1;
-        }
-        (void)::setenv("COREFLOW_TEST_STATE_DIR", sim_opts.state_dir.c_str(), 1);
-        (void)::setenv("COREFLOW_STATE_DIR", sim_opts.state_dir.c_str(), 1);
-        (void)::setenv("COREFLOW_TEST_BOOT_ID_PATH", sim_boot_id_path.c_str(), 1);
-    } else
+    const SimLoopOptions& sim_opts = cli.sim_opts;
 #endif
-    if (argc >= 2 && std::string_view(argv[1]) == "--resolve-tamper") {
-        if (argc != 4) {
-            std::cerr << "Usage: coreflowd --resolve-tamper <node_path> <RESYNC|ENFORCE>\n";
-            return 2;
-        }
-        return handle_resolve_tamper_cli(argv[2], argv[3]);
-    } else if (argc >= 2 && std::string_view(argv[1]) == "--set-config") {
-        if (argc < 3) {
-            std::cerr << "Usage: coreflowd --set-config key=value [key=value ...]\n";
-            return 2;
-        }
-        std::vector<std::pair<std::string, std::string>> updates;
-        for (int i = 2; i < argc; ++i) {
-            const std::string_view arg(argv[i]);
-            const size_t eq = arg.find('=');
-            if (eq == std::string_view::npos || eq == 0U) {
-                std::cerr << "Invalid key=value argument: " << arg << "\n";
-                return 2;
-            }
-            updates.emplace_back(
-                DaemonConfig::trim(std::string(arg.substr(0, eq))),
-                DaemonConfig::trim(std::string(arg.substr(eq + 1U))));
-        }
-        (void)ensure_secure_state_dir();
-        const std::string conf_path = std::string(kStateDir) + "/coreflow.conf";
-        if (!DaemonConfig::update_config_file(conf_path, updates)) {
-            std::cerr << "Rejected or failed configuration update.\n";
-            return 1;
-        }
-        const pid_t pid = daemon_pid();
-        if (pid > 0) (void)::kill(pid, SIGHUP);
-        return 0;
-    } else if (argc == 2) {
-        const std::string_view cmd(argv[1]);
-        if (cmd == "--status") {
-            const pid_t live = daemon_pid();
-            if (live > 0 && print_live_status_snapshot(live)) return 0;
-            print_readonly_status();
-            return 0;
-        }
-        if (cmd == "--capabilities") {
-            print_capabilities();
-            return 0;
-        }
-        if (cmd == "--atlas") {
-            print_atlas();
-            return 0;
-        }
-        if (cmd == "--episodes") {
-            print_episodes();
-            return 0;
-        }
-        if (cmd == "--journal") {
-            print_journal();
-            return 0;
-        }
-        if (cmd == "--diag") {
-            print_diag();
-            return 0;
-        }
-        if (cmd == "--recover-only") {
-            if (daemon_pid() > 0) return 0;
-            return BaselineStore::instance().recover_pending() ? 0 : 1;
-        }
-        if (cmd == "--stop" || cmd == "--rollback-baseline") {
-            return stop_daemon();
-        }
-        if (cmd == "--learning-skip") {
-            (void)ensure_secure_state_dir();
-            HardwareProbe probe_cli;
-            const auto topo_cli = probe_cli.discover();
-            const std::string rom_cli = v6::OemCollaborationMap::discover_rom_fingerprint("/proc");
-            const bool ok = v6::SystemObservationLearner::write_skip_command(
-                kStateDir, kVersion, topo_cli.kernel_version, rom_cli, epoch_now_ms());
-            const pid_t pid = daemon_pid();
-            if (pid > 0) (void)::kill(pid, SIGHUP);
-            return ok ? 0 : 1;
-        }
-        if (cmd == "--learning-restart") {
-            (void)ensure_secure_state_dir();
-            HardwareProbe probe_cli;
-            const auto topo_cli = probe_cli.discover();
-            const std::string rom_cli = v6::OemCollaborationMap::discover_rom_fingerprint("/proc");
-            const bool ok = v6::SystemObservationLearner::write_restart_command(
-                kStateDir, kVersion, topo_cli.kernel_version, rom_cli, epoch_now_ms());
-            const pid_t pid = daemon_pid();
-            if (pid > 0) (void)::kill(pid, SIGHUP);
-            return ok ? 0 : 1;
-        }
-        if (cmd == "--daemon" || cmd == "-d") {
-            fork_daemon = true;
-        } else {
-            std::cerr << "Usage: coreflowd [--daemon|--status|--capabilities|--atlas|--episodes|--journal|--diag|--recover-only|--stop|--rollback-baseline|--learning-skip|--learning-restart|--set-config key=value ...|--resolve-tamper <node> <RESYNC|ENFORCE>]\n";
-            return 2;
-        }
-    } else if (argc != 1) {
-        std::cerr << "Usage: coreflowd [--daemon|--status|--capabilities|--atlas|--episodes|--journal|--diag|--recover-only|--stop|--rollback-baseline|--set-config key=value ...|--resolve-tamper <node> <RESYNC|ENFORCE>]\n";
-        return 2;
-    }
 
 #ifdef COREFLOW_ENABLE_TEST_HOOKS
     const bool sim_mode = sim_opts.enabled;
@@ -2105,7 +164,7 @@ int main(int argc, char* argv[]) {
         return sim_mode ? virtual_clock_ms : epoch_now_ms();
     };
 
-    // CFAE System Framework / CoreFlow Engine v6.2.2 Runtime Composition
+    // CFAE System Framework / CoreFlow Engine v6.2.3 Runtime Composition
     DaemonConfig config = load_active_config();
     HardwareProbe probe(sysfs_root, procfs_root);
     HardwareTopology topo = probe.discover();
@@ -2280,8 +339,8 @@ int main(int argc, char* argv[]) {
     decision_journal.record(
         clock_epoch_ms(), "context", "Boot",
         boot_dec.boot_settle_active
-            ? "CFAE System Framework v6.2.2 initialized in BOOT_SETTLE sanctuary (Zero-Profile Autonomous)"
-            : "CFAE System Framework v6.2.2 initialized (Zero-Profile Autonomous)",
+            ? "CFAE System Framework v6.2.3 initialized in BOOT_SETTLE sanctuary (Zero-Profile Autonomous)"
+            : "CFAE System Framework v6.2.3 initialized (Zero-Profile Autonomous)",
         "verified", -1.0, 0.0, 1.0);
     live_status.episodes = decision_journal.recent(16U);
     uint64_t last_sysfs_active_ms = 0U;
@@ -2290,6 +349,9 @@ int main(int argc, char* argv[]) {
     uint64_t last_touch_event_ms = 0U;
     uint64_t last_awake_activity_ms = 0U;
     uint32_t thermal_stale_ticks = 0U;
+    uint64_t last_thermal_rediscovery_ms = 0U;
+    bool prev_thermal_degraded = false;
+    bool prev_self_eval_drift = live_status.system_learning.self_evaluation.drift_detected;
     std::string pending_preload_pkg;
     uint64_t pending_preload_since_ms = 0U;
     bool pending_preload_committed = false;
@@ -2534,6 +596,82 @@ int main(int argc, char* argv[]) {
 
     const auto collect_contended_paths = [&](uint64_t now_ms) {
         return oem_map.active_contended_paths(now_ms);
+    };
+
+    // Single-source active actuator pipeline shared by both the 1s control tick and the 200ms
+    // fast foreground-switch path so actuator rules, thermal guard gates, and bypass transitions
+    // can never diverge between fast and slow paths.
+    const auto apply_active_actuators = [&](const ForegroundAppInfo& fg,
+                                            const std::vector<int32_t>& sf_tids,
+                                            uint64_t now_ms,
+                                            bool is_screen_off,
+                                            bool effective_guard,
+                                            bool fast_path,
+                                            float soc_temp_c,
+                                            uint64_t clock_override,
+                                            StorageMemoryTelemetry* out_storage_tel = nullptr,
+                                            bool* out_battery_sampled = nullptr) {
+        const auto chain_tids = is_screen_off
+            ? std::vector<int32_t>{}
+            : build_fg_chain_tids(fg, live_status.ctx.camera_boost_active, clock_override);
+        const auto helper_tids = is_screen_off ? std::vector<int32_t>{} : fg.helper_tids;
+        if (boot_dec.allow_uclamp) {
+            thread_scheduler.apply(
+                live_status.ctx.mode, live_status.ctx.effective_profile,
+                live_status.capacity_scale, effective_guard,
+                config.enable_frame_smoothness, sf_tids, chain_tids,
+                build_thread_demand(now_ms), helper_tids);
+        }
+        const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, fg);
+        const auto storage_tel = build_storage_telemetry(last_mem_snap);
+        if (out_storage_tel != nullptr) {
+            *out_storage_tel = storage_tel;
+        }
+        if (boot_dec.allow_storage_and_symbiotic) {
+            storage_memory.apply(
+                topo, sysfs_ctx, live_status.ctx.effective_profile,
+                config.enable_storage_burst, config.enable_memory_guard, now_ms,
+                storage_tel);
+        }
+        if (boot_dec.allow_envelope_and_semantic || (!fast_path && effective_guard)) {
+            thermal_envelope.apply(
+                topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
+                live_status.capacity_scale, effective_guard,
+                config.enable_thermal_pacing,
+                build_envelope_telemetry(), now_ms);
+        }
+        if (boot_dec.allow_envelope_and_semantic) {
+            semantic_knobs.apply(
+                sysfs_ctx.mode, live_status.ctx.effective_profile,
+                live_status.capacity_scale, effective_guard,
+                config.enable_thermal_pacing || config.enable_storage_burst,
+                last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
+                storage_tel.mem_psi, now_ms,
+                is_passive_media_only(live_status.ctx),
+                build_symbiotic_hints());
+        }
+        if (!fast_path) {
+            longevity.monitor_battery_thermals(soc_temp_c);
+        }
+        if (!fast_path || config.bypass_on_gaming) {
+            (void)longevity.apply_power_control(
+                config.bypass_charging,
+                live_status.ctx.mode == ContextMode::Gaming,
+                config.bypass_on_gaming,
+                config.charge_limit_pct);
+            const bool now_bypass = longevity.is_bypass_active();
+            if (now_bypass != prev_bypass_active) {
+                live_status.battery = longevity.sample_battery_telemetry();
+                if (out_battery_sampled != nullptr) *out_battery_sampled = true;
+                decision_journal.record(
+                    clock_epoch_ms(), "power",
+                    now_bypass ? "BypassEngaged" : "BypassReleased",
+                    now_bypass ? ("Charging bypassed (" + live_status.battery.bypass_reason + ")")
+                               : "Restored OEM charging path",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+                prev_bypass_active = now_bypass;
+            }
+        }
     };
 
     const std::string live_status_dir = resolve_live_status_dir(state_dir);
@@ -3225,7 +1363,15 @@ int main(int argc, char* argv[]) {
                 desired_delta = 0.0;
             }
             const double applied_delta = std::clamp(desired_delta, -max_drop, max_rise);
-            live_status.capacity_scale = std::clamp(prev_scale + applied_delta, 0.25, 1.0);
+            double next_scale = std::clamp(prev_scale + applied_delta, 0.25, 1.0);
+            if (!system_learner.is_observing()) {
+                const auto& se = system_learner.snapshot().self_evaluation;
+                if (se.thermal_drift_detected) {
+                    const double drift_cap = (se.health_score < 60U) ? 0.90 : 0.93;
+                    next_scale = std::min(next_scale, drift_cap);
+                }
+            }
+            live_status.capacity_scale = next_scale;
             if (applied_delta > 0.002) {
                 last_scale_dir = 1;
             } else if (applied_delta < -0.002) {
@@ -3437,11 +1583,28 @@ int main(int argc, char* argv[]) {
         // Sensor Watchdog & Adaptive Awake Cadence (1 Hz active -> 0.33 Hz cool-idle; <5ms epoll wake on touch)
         if (!std::isfinite(soc_temp) || soc_temp < 0.0f) {
             ++thermal_stale_ticks;
+            if (thermal_stale_ticks >= 10U &&
+                (last_thermal_rediscovery_ms == 0U || now_ms >= last_thermal_rediscovery_ms + 60'000ULL)) {
+                last_thermal_rediscovery_ms = now_ms;
+                thermal_mon.invalidate_discovery_cache();
+                decision_journal.record(
+                    clock_epoch_ms(), "thermal", "ThermalSensorRediscovery",
+                    "Thermal sensors stale for 10+ ticks; invalidated cache to self-heal zone topology",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+            }
         } else {
+            if (prev_thermal_degraded) {
+                decision_journal.record(
+                    clock_epoch_ms(), "thermal", "ThermalSensorRecovered",
+                    "Thermal sensor stream restored after degraded watchdog window",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+                prev_thermal_degraded = false;
+            }
             thermal_stale_ticks = 0U;
         }
         if (thermal_stale_ticks >= 5U) {
             live_status.sensor_health = "degraded_thermal";
+            prev_thermal_degraded = true;
         } else if (frame_pacing_quarantine_logged) {
             live_status.sensor_health = "degraded_fps";
         } else if (!live_status.battery.available) {
@@ -3589,6 +1752,7 @@ int main(int argc, char* argv[]) {
                 "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
         }
 
+        bool battery_sampled_this_tick = false;
         if (!config.inspection_mode) {
             if (boot_dec.boot_settle_active || system_learner.is_observing()) {
                 // Phase 1 (BOOT_SETTLE) or Multi-Day System Observation Learning Sanctuary:
@@ -3628,26 +1792,12 @@ int main(int argc, char* argv[]) {
             } else {
                 // Phase 3 (Exponential Soft-Start Ramp) & Steady Active Operation:
                 // 0-10s: UClamp only -> 10-20s: +ThermalEnvelope & SemanticKnobs -> 20-30s+: +Storage & Symbiotic
-                const auto& sf_tids = sf_tids_tick;
-                const auto chain_tids = screen_off
-                    ? std::vector<int32_t>{}
-                    : build_fg_chain_tids(last_fg, live_status.ctx.camera_boost_active, ctx_clock_override);
-                const auto helper_tids = screen_off ? std::vector<int32_t>{} : last_fg.helper_tids;
-                if (boot_dec.allow_uclamp) {
-                    thread_scheduler.apply(
-                        live_status.ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, effective_thermal_guard,
-                        config.enable_frame_smoothness, sf_tids, chain_tids,
-                        build_thread_demand(now_ms), helper_tids);
-                }
-                const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, last_fg);
-                const auto storage_tel = build_storage_telemetry(last_mem_snap);
-                if (boot_dec.allow_storage_and_symbiotic) {
-                    storage_memory.apply(
-                        topo, sysfs_ctx, live_status.ctx.effective_profile,
-                        config.enable_storage_burst, config.enable_memory_guard, now_ms,
-                        storage_tel);
+                StorageMemoryTelemetry storage_tel{};
+                apply_active_actuators(
+                    last_fg, sf_tids_tick, now_ms, screen_off, effective_thermal_guard,
+                    false, soc_temp, ctx_clock_override, &storage_tel, &battery_sampled_this_tick);
 
+                if (boot_dec.allow_storage_and_symbiotic) {
                     // HyperFluid 9-Hour Anti-Aging Guard: proactive idle memory compaction during cool ScreenOff
                     if (screen_off && config.enable_memory_guard && config.enable_idle_compaction) {
                         if (storage_memory.maybe_run_idle_compaction(topo, storage_tel, soc_temp, now_ms)) {
@@ -3659,8 +1809,11 @@ int main(int argc, char* argv[]) {
                     }
 
                     // HyperFluid Rust Predictive Preloader: warm top predicted next app during calm cool Efficiency
-                    // Self-gated against active /proc/vmstat thrashing so warm-up never worsens refault storms.
+                    // Self-gated against active /proc/vmstat thrashing and self-evaluation memory drift so warm-up
+                    // never worsens refault storms or ZRAM pressure.
+                    const bool mem_drift_active = system_learner.snapshot().self_evaluation.memory_drift_detected;
                     if (!screen_off && config.enable_memory_guard && config.enable_predictive_preload &&
+                        !mem_drift_active &&
                         live_status.ctx.mode == ContextMode::Efficiency &&
                         !last_fg.package_name.empty() &&
                         (!std::isfinite(soc_temp) || soc_temp < 42.0f) &&
@@ -3690,40 +1843,6 @@ int main(int argc, char* argv[]) {
                             }
                         }
                     }
-                }
-
-                if (boot_dec.allow_envelope_and_semantic || effective_thermal_guard) {
-                    thermal_envelope.apply(
-                        topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, effective_thermal_guard,
-                        config.enable_thermal_pacing,
-                        build_envelope_telemetry(), now_ms);
-                }
-                if (boot_dec.allow_envelope_and_semantic) {
-                    semantic_knobs.apply(
-                        sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, effective_thermal_guard,
-                        config.enable_thermal_pacing || config.enable_storage_burst,
-                        last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
-                        storage_tel.mem_psi, now_ms,
-                        is_passive_media_only(live_status.ctx),
-                        build_symbiotic_hints());
-                }
-                longevity.monitor_battery_thermals(soc_temp);
-                (void)longevity.apply_power_control(
-                    config.bypass_charging,
-                    live_status.ctx.mode == ContextMode::Gaming,
-                    config.bypass_on_gaming,
-                    config.charge_limit_pct);
-                const bool now_bypass = longevity.is_bypass_active();
-                if (now_bypass != prev_bypass_active) {
-                    const auto btel = longevity.sample_battery_telemetry();
-                    decision_journal.record(
-                        clock_epoch_ms(), "power",
-                        now_bypass ? "BypassEngaged" : "BypassReleased",
-                        now_bypass ? ("Charging bypassed (" + btel.bypass_reason + ")") : "Restored OEM charging path",
-                        "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
-                    prev_bypass_active = now_bypass;
                 }
             }
         } else {
@@ -3769,7 +1888,9 @@ int main(int argc, char* argv[]) {
             }
             if (khz_cnt > 0U) mean_khz /= static_cast<double>(khz_cnt);
 
-            live_status.battery = longevity.sample_battery_telemetry();
+            if (!battery_sampled_this_tick) {
+                live_status.battery = longevity.sample_battery_telemetry();
+            }
             const auto& batt_causal = live_status.battery;
             if (cap_weight_sum > 0.0 && !screen_off && !boot_dec.boot_settle_active &&
                 batt_causal.available && !batt_causal.charging &&
@@ -3908,6 +2029,15 @@ int main(int argc, char* argv[]) {
                     "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
             live_status.system_learning = system_learner.snapshot();
+            const auto& se_now = live_status.system_learning.self_evaluation;
+            if (!live_status.system_learning.active && se_now.drift_detected != prev_self_eval_drift) {
+                decision_journal.record(
+                    obs_in.now_epoch_ms, "learning",
+                    se_now.drift_detected ? "SelfEvalDrift" : "SelfEvalRecovered",
+                    se_now.summary,
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+            }
+            prev_self_eval_drift = se_now.drift_detected;
             live_status.autonomous_regime = compute_autonomous_regime(live_status);
         }
         record_history_and_publish(false);
@@ -4010,6 +2140,7 @@ int main(int argc, char* argv[]) {
                                                 resynced = true;
                                             }
                                         }
+                                        coordinator.clear_all_quarantines();
                                     } else {
                                         resynced = semantic_knobs.force_resync_node(node, now_sig_ms);
                                         coordinator.clear_node_quarantine(node);
@@ -4097,44 +2228,12 @@ int main(int argc, char* argv[]) {
                 live_status.active_app_bias = fg_learnable ? app_dna.uclamp_bias_for(fg.package_name) : 1.0;
             }
             if (changed || live_status.ctx.mode != prev_mode) {
-                if (boot_dec.allow_uclamp) {
-                    const auto sf_tids = context_engine.resolve_surfaceflinger_tids();
-                    const auto chain_tids = build_fg_chain_tids(fg, live_status.ctx.camera_boost_active);
-                    thread_scheduler.apply(
-                        live_status.ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, live_status.thermal_guard,
-                        config.enable_frame_smoothness, sf_tids, chain_tids,
-                        build_thread_demand(now_ms), fg.helper_tids);
-                }
-                const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, fg);
-                if (boot_dec.allow_storage_and_symbiotic) {
-                    storage_memory.apply(
-                        topo, sysfs_ctx, live_status.ctx.effective_profile,
-                        config.enable_storage_burst, config.enable_memory_guard, now_ms,
-                        build_storage_telemetry(last_mem_snap));
-                }
-                if (boot_dec.allow_envelope_and_semantic) {
-                    thermal_envelope.apply(
-                        topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, live_status.thermal_guard,
-                        config.enable_thermal_pacing,
-                        build_envelope_telemetry(), now_ms);
-                    semantic_knobs.apply(
-                        sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, live_status.thermal_guard,
-                        config.enable_thermal_pacing || config.enable_storage_burst,
-                        last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
-                        live_status.mem_psi.value_or(0.0), now_ms,
-                        is_passive_media_only(live_status.ctx),
-                        build_symbiotic_hints());
-                }
-                if (config.bypass_on_gaming) {
-                    (void)longevity.apply_power_control(
-                        config.bypass_charging,
-                        live_status.ctx.mode == ContextMode::Gaming,
-                        config.bypass_on_gaming,
-                        config.charge_limit_pct);
-                }
+                const auto sf_tids = boot_dec.allow_uclamp
+                    ? context_engine.resolve_surfaceflinger_tids()
+                    : std::vector<int32_t>{};
+                apply_active_actuators(
+                    fg, sf_tids, now_ms, false, live_status.thermal_guard,
+                    true, static_cast<float>(live_status.soc_temp), 0ULL);
                 live_status.thread_stats = thread_scheduler.stats();
                 live_status.storage_stats = storage_memory.stats();
                 live_status.envelope_stats = thermal_envelope.stats();
@@ -4161,7 +2260,7 @@ int main(int argc, char* argv[]) {
         update_timer_cadence(last_screen_off, live_status.battery.charging, false, false);
 
         (void)write_status_snapshot(build_status_json(live_status), live_status_dir);
-        emit_log(false, "[CFAE] CoreFlow Engine v6.2.2 Unified Autonomous Daemon started (mode=autonomous" +
+        emit_log(false, "[CFAE] CoreFlow Engine v6.2.3 Unified Autonomous Daemon started (mode=autonomous" +
                  std::string(", storage=") + HardwareProbe::storage_type_name(topo.primary_storage) +
                  ", hz=" + std::to_string(topo.refresh_hz) +
                  ", framePacing=" + (frame_pacing.supported() ? "yes" : "no") +
@@ -4183,6 +2282,7 @@ int main(int argc, char* argv[]) {
     (void)app_dna.flush_if_dirty();
     (void)causal_verifier.flush_if_dirty();
     (void)edp_calibrator.flush_now();
+    (void)system_learner.flush_now();
     if (preloader_dirty) {
         (void)save_preloader_state(*preloader, preloader_pkg_map, state_dir);
     }
@@ -4215,6 +2315,6 @@ int main(int argc, char* argv[]) {
         (void)::unlink(ram_status_path.c_str());
     }
     clear_pid(pid_lock);
-    emit_log(false, "[CFAE] CoreFlow Engine v6.2.2 Unified Autonomous Daemon stopped; OEM baseline restored.");
+    emit_log(false, "[CFAE] CoreFlow Engine v6.2.3 Unified Autonomous Daemon stopped; OEM baseline restored.");
     return 0;
 }
