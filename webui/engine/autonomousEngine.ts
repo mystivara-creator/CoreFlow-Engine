@@ -344,6 +344,8 @@ export interface SystemSelfEvaluation {
   lastEvalEpochMs: number;
   healthScore: number;
   driftDetected: boolean;
+  memoryDriftDetected: boolean;
+  thermalDriftDetected: boolean;
   summary: string;
 }
 
@@ -969,6 +971,8 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
           lastEvalEpochMs: isFiniteNum(se.lastEvalEpochMs) ? se.lastEvalEpochMs : 0,
           healthScore: isFiniteNum(se.healthScore) ? Math.max(0, Math.min(100, Math.round(se.healthScore))) : 100,
           driftDetected: se.driftDetected === true,
+          memoryDriftDetected: se.memoryDriftDetected === true,
+          thermalDriftDetected: se.thermalDriftDetected === true,
           summary: typeof se.summary === 'string' ? se.summary : '',
         },
         steps,
@@ -1261,6 +1265,8 @@ export function createPreviewStatus(): CoreFlowV5Status {
         lastEvalEpochMs: now - 1800 * 1000,
         healthScore: 94,
         driftDetected: false,
+        memoryDriftDetected: false,
+        thermalDriftDetected: false,
         summary: 'Healthy (score 94/100): mem 86%, 4 effective causal domains, 18 apps profiled',
       },
       steps: [

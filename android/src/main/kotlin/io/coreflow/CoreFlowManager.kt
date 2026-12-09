@@ -402,6 +402,8 @@ object CoreFlowManager {
         val lastEvalEpochMs: Long = 0L,
         val healthScore: Int = 100,
         val driftDetected: Boolean = false,
+        val memoryDriftDetected: Boolean = false,
+        val thermalDriftDetected: Boolean = false,
         val summary: String = "",
     )
 
@@ -1024,6 +1026,8 @@ object CoreFlowManager {
                             lastEvalEpochMs = se?.optLong("lastEvalEpochMs", 0L) ?: 0L,
                             healthScore = se?.optInt("healthScore", 100)?.coerceIn(0, 100) ?: 100,
                             driftDetected = se?.optBoolean("driftDetected", false) ?: false,
+                            memoryDriftDetected = se?.optBoolean("memoryDriftDetected", false) ?: false,
+                            thermalDriftDetected = se?.optBoolean("thermalDriftDetected", false) ?: false,
                             summary = se?.optString("summary", "").orEmpty(),
                         ),
                         steps = stepsList,
