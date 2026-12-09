@@ -2,6 +2,14 @@
 
 # CFAE System Framework Release History
 
+## v6.2.3 — Multi-SoC Fairness (Exynos / Tensor / MediaTek / Mali), Closed-Loop Self-Evaluation & Daemon Modularization
+- **Multi-SoC Fairness Across Chipset Vendors:**
+  - **Unified CPU `rate_limit_us` (`schedutil` / `sched_pixel`):** `HardwareProbe` and `ThermalEnvelopeActuator` now probe and adaptively tune unified `rate_limit_us` on Google Tensor (`sched_pixel`), Samsung Exynos, and generic GKI `schedutil` governors when split `up_rate_limit_us` is absent.
+  - **Non-Qualcomm GPU Floor Parity (`min_freq` / `gpu_min_clock`):** Mali, Immortalis, Xclipse, PowerVR, and MediaTek devfreq GPUs now receive a gentle `30–45%` OPP floor during cool heavy 3D Gaming with immediate OEM rollback whenever warm, idle, or under `thermalGuard`.
+  - **Multi-SoC Memory Bus Discovery:** Extended devfreq memory bus probing beyond Qualcomm (`ddr`/`llcc`/`bwmon`/`bus_dcvs`) to Samsung Exynos & Google Tensor (`devfreq_mif`, `devfreq_int`, `devfreq_dsu`, `devfreq_bci`) and MediaTek (`dvfsrc`, `emi`).
+- **Closed-Loop Self-Evaluation Drift Damping:** Continuous 6-hour self-evaluation (`SystemObservationLearner`) now feeds `driftDetected` directly into the daemon control loop, applying a gentle `0.92` capacity ceiling whenever memory or thermal drift is detected against the observed baseline.
+- **Daemon Architecture Refactor (Stage 1):** Extracted `CpuUtilSampler`, `RenderLoadSampler`, and clock/JSON helpers into standalone `include/coreflow/telemetry_samplers.hpp` & `src/daemon/telemetry_samplers.cpp` with dedicated unit test coverage (`TelemetrySamplersTest`, 26/26 CTests passing, `versionCode = 64900`).
+
 ## v6.2.2 — 1-2 Day System Observation Sanctuary, Continuous Self-Evaluation & Umbrella ZRAM/Jank Hardening
 - **Multi-Day System Observation & Continuous Self-Evaluation (`SystemObservationLearner`, `CFSL1`):**
   - Automatically enters a zero-mutation 24–48 hour observation sanctuary on fresh install, version upgrade, kernel change, or ROM change so the daemon calibrates Thermal Model, Silicon EDP knee, OEM baselines, memory/ZRAM patterns, and App DNA before actively mutating sysfs/cgroup nodes.
