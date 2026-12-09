@@ -729,7 +729,8 @@ void ThermalEnvelopeActuator::apply(
                 // gently lift min_freq during cool heavy 3D Gaming (30..45% OPP) to prevent frame-time drops,
                 // and immediately release back to OEM baseline whenever warm, calm, or thermal_guard is active.
                 if (!topo.gpu.devfreq_min_freq_path.empty()) {
-                    if (!thermal_guard && mode == ContextMode::Gaming && effective_scale >= 0.90 && gpu_norm >= 0.55) {
+                    if (!thermal_guard && !telemetry.low_battery_eco &&
+                        mode == ContextMode::Gaming && effective_scale >= 0.90 && gpu_norm >= 0.55) {
                         const double floor_tier = std::clamp(0.28 + gpu_norm * 0.17, 0.30, 0.45);
                         const uint64_t min_freq = select_opp(topo.gpu.devfreq_opps_hz, floor_tier);
                         if (min_freq > 0U) {

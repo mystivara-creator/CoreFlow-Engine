@@ -111,7 +111,6 @@ bool SystemObservationLearner::load_state_file() noexcept {
     std::string stored_kernel;
     std::string stored_rom;
     bool has_format = false;
-    bool has_domain_drift_keys = false;
 
     std::string line;
     while (std::getline(in, line)) {
@@ -157,19 +156,14 @@ bool SystemObservationLearner::load_state_file() noexcept {
             self_eval_.drift_detected = (v == "1" || v == "true");
         } else if (k == "self_eval_mem_drift") {
             self_eval_.memory_drift_detected = (v == "1" || v == "true");
-            has_domain_drift_keys = true;
         } else if (k == "self_eval_thermal_drift") {
             self_eval_.thermal_drift_detected = (v == "1" || v == "true");
-            has_domain_drift_keys = true;
         } else if (k == "self_eval_summary") {
             if (!v.empty()) self_eval_.summary = v;
         }
     }
 
     if (!has_format) return false;
-    if (!has_domain_drift_keys && self_eval_.drift_detected) {
-        self_eval_.thermal_drift_detected = true;
-    }
     previous_version_ = stored_prev;
     // Expose loaded identity temporarily via member fields for initialize() comparison.
     engine_version_ = stored_engine;
