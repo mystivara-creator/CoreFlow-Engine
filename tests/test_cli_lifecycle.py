@@ -6,7 +6,14 @@ import sys
 from pathlib import Path
 
 repo = Path(__file__).resolve().parents[1]
-source = (repo / "src/daemon/main.cpp").read_text()
+daemon_headers = [
+    repo / "include/coreflow/daemon_process.hpp",
+    repo / "include/coreflow/telemetry_samplers.hpp",
+    repo / "include/coreflow/status_serializer.hpp",
+    repo / "include/coreflow/cli_commands.hpp",
+]
+daemon_files = sorted((repo / "src/daemon").glob("*.cpp")) + [p for p in daemon_headers if p.is_file()]
+source = "\n".join(p.read_text() for p in daemon_files)
 config = (repo / "include/coreflow/config.hpp").read_text()
 
 # Core v6.2.3 Unified Zero-Profile Autonomous architecture & safety invariants

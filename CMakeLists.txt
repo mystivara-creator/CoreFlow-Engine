@@ -76,6 +76,7 @@ add_executable(coreflowd
     src/daemon/main.cpp
     src/daemon/reactor.cpp
     src/daemon/telemetry_samplers.cpp
+    src/daemon/daemon_process.cpp
     ${COREFLOW_V5_SOURCES}
 )
 target_link_libraries(coreflowd PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m)
@@ -316,6 +317,7 @@ if(CORE_FLOW_BUILD_TESTS)
             src/daemon/main.cpp
             src/daemon/reactor.cpp
             src/daemon/telemetry_samplers.cpp
+            src/daemon/daemon_process.cpp
             ${COREFLOW_V5_SOURCES}
         )
         target_link_libraries(coreflowd_sim PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m pthread)
