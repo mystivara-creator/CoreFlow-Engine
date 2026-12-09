@@ -69,6 +69,8 @@ fun AppsTab(
     onToggleExcluded: (String, Boolean) -> Unit,
     graphicsStackState: io.coreflow.GraphicsApiController.GraphicsStackState? = null,
     onSetAppGraphicsDriver: (String, io.coreflow.GraphicsApiController.AppGraphicsMode) -> Unit = { _, _ -> },
+    privilegeMode: CoreFlowManager.PrivilegeMode = CoreFlowManager.PrivilegeMode.ROOT_DAEMON,
+    onOptimizeAppArt: (String) -> Unit = {},
     proMode: Boolean = false,
     searchQuery: String = "",
     isSearchActive: Boolean = false,
@@ -433,24 +435,32 @@ fun AppsTab(
                                 Spacer(Modifier.height(10.dp))
                                 if (proMode) {
                                     if (dna != null) {
+                                        val v3Suffix = buildString {
+                                            if (dna.naturalFpsCap > 0) append(" · ~${dna.naturalFpsCap} FPS")
+                                            if (dna.thermalSensitivityCpm > 0.05f) {
+                                                append(String.format(Locale.US, " · +%.2f°C/m", dna.thermalSensitivityCpm))
+                                            }
+                                        }
                                         Text(
                                             text = if (strings.isIndonesian) {
                                                 String.format(
                                                     Locale.US,
-                                                    "App DNA Terpelajari: Bias UClamp %.2fx · Efisiensi %.2fx · %d sampel · %d launch",
+                                                    "App DNA v3: Bias %.2fx · Efisiensi %.2fx · %d sampel · %d launch%s",
                                                     dna.uclampBias,
                                                     dna.efficiencyWeight,
                                                     dna.samples,
                                                     dna.launches,
+                                                    v3Suffix,
                                                 )
                                             } else {
                                                 String.format(
                                                     Locale.US,
-                                                    "Learned App DNA: UClamp Bias %.2fx · Efficiency %.2fx · %d samples · %d launches",
+                                                    "App DNA v3: Bias %.2fx · Efficiency %.2fx · %d samples · %d launches%s",
                                                     dna.uclampBias,
                                                     dna.efficiencyWeight,
                                                     dna.samples,
                                                     dna.launches,
+                                                    v3Suffix,
                                                 )
                                             },
                                             fontSize = 11.sp,
@@ -479,12 +489,14 @@ fun AppsTab(
                                                 "This app runs in stock factory mode without CoreFlow tuning."
                                             }
                                             dna != null -> if (strings.isIndonesian) {
-                                                "CoreFlow telah mempelajari pola pemakaian aplikasi ini (${dna.launches} kali dibuka) untuk kelancaran & hemat daya optimal."
+                                                val fpsNote = if (dna.naturalFpsCap > 0) " (~${dna.naturalFpsCap} FPS)" else ""
+                                                "CoreFlow telah mempelajari pola pemakaian aplikasi ini (${dna.launches}x dibuka$fpsNote) untuk kelancaran & hemat daya optimal."
                                             } else {
-                                                "CoreFlow has learned this app's usage pattern (${dna.launches} launches) for optimal smoothness and efficiency."
+                                                val fpsNote = if (dna.naturalFpsCap > 0) " (~${dna.naturalFpsCap} FPS)" else ""
+                                                "CoreFlow has learned this app's usage pattern (${dna.launches} launches$fpsNote) for optimal smoothness and efficiency."
                                             }
                                             else -> if (strings.isIndonesian) {
-                                                "Dioptimalkan otomatis — CoreFlow menyesuaikan tenaga CPU & suhu saat aplikasi ini dibuka."
+                                                "Dioptimalkan otomatis — CoreFlow menyesuaikan tenaga & suhu saat aplikasi ini dibuka."
                                             } else {
                                                 "Automatically optimized — CoreFlow balances speed and temperature whenever you open this app."
                                             }
@@ -505,11 +517,11 @@ fun AppsTab(
                                     Spacer(Modifier.height(8.dp))
                                 }
 
-                                val wellBg = if (dark) Color(0xFF28282C) else Color(0xFFF3F4F6)
+                                val wellBg = if (dark) Color(0xFF1A1A1A) else Color(0xFFF0F0F0)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(14.dp))
                                         .background(wellBg),
                                 ) {
                                     CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides wellBg) {
@@ -528,6 +540,37 @@ fun AppsTab(
                                             } else {
                                                 "Bypass CoreFlow completely while this app is in foreground"
                                             },
+                                        )
+                                    }
+                                }
+
+                                if (privilegeMode != CoreFlowManager.PrivilegeMode.LOCAL_READONLY) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .border(
+                                                1.dp,
+                                                MiuixTheme.colorScheme.outline.copy(alpha = 0.28f),
+                                                RoundedCornerShape(12.dp),
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onOptimizeAppArt(app.packageName)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (strings.isIndonesian) {
+                                                "Optimalkan ART Speed-Profile (Percepat Launch)"
+                                            } else {
+                                                "Optimize ART Speed-Profile (Faster Launch)"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MiuixTheme.colorScheme.onSurface,
                                         )
                                     }
                                 }
@@ -588,7 +631,7 @@ fun AppsTab(
                                                     fontSize = 11.sp,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                     color = when {
-                                                        selected -> Color.White
+                                                        selected -> if (dark) Color(0xFF0A0A0A) else Color.White
                                                         !supported -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f)
                                                         else -> MiuixTheme.colorScheme.onSurface
                                                     },

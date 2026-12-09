@@ -75,6 +75,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Unified Shizuku & AxManager 3.0+ non-root UID 2000 binder provider -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- ACTION_BATTERY_CHANGED is a sticky broadcast and cannot be received via manifest declaration;
              CoreFlowThermalReceiver queries it sticky on power-state transitions. -->
         <receiver
