@@ -349,6 +349,9 @@ int main(int argc, char* argv[]) {
     uint64_t last_touch_event_ms = 0U;
     uint64_t last_awake_activity_ms = 0U;
     uint32_t thermal_stale_ticks = 0U;
+    uint64_t last_thermal_rediscovery_ms = 0U;
+    bool prev_thermal_degraded = false;
+    bool prev_self_eval_drift = live_status.system_learning.self_evaluation.drift_detected;
     std::string pending_preload_pkg;
     uint64_t pending_preload_since_ms = 0U;
     bool pending_preload_committed = false;
@@ -593,6 +596,82 @@ int main(int argc, char* argv[]) {
 
     const auto collect_contended_paths = [&](uint64_t now_ms) {
         return oem_map.active_contended_paths(now_ms);
+    };
+
+    // Single-source active actuator pipeline shared by both the 1s control tick and the 200ms
+    // fast foreground-switch path so actuator rules, thermal guard gates, and bypass transitions
+    // can never diverge between fast and slow paths.
+    const auto apply_active_actuators = [&](const ForegroundAppInfo& fg,
+                                            const std::vector<int32_t>& sf_tids,
+                                            uint64_t now_ms,
+                                            bool is_screen_off,
+                                            bool effective_guard,
+                                            bool fast_path,
+                                            float soc_temp_c,
+                                            uint64_t clock_override,
+                                            StorageMemoryTelemetry* out_storage_tel = nullptr,
+                                            bool* out_battery_sampled = nullptr) {
+        const auto chain_tids = is_screen_off
+            ? std::vector<int32_t>{}
+            : build_fg_chain_tids(fg, live_status.ctx.camera_boost_active, clock_override);
+        const auto helper_tids = is_screen_off ? std::vector<int32_t>{} : fg.helper_tids;
+        if (boot_dec.allow_uclamp) {
+            thread_scheduler.apply(
+                live_status.ctx.mode, live_status.ctx.effective_profile,
+                live_status.capacity_scale, effective_guard,
+                config.enable_frame_smoothness, sf_tids, chain_tids,
+                build_thread_demand(now_ms), helper_tids);
+        }
+        const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, fg);
+        const auto storage_tel = build_storage_telemetry(last_mem_snap);
+        if (out_storage_tel != nullptr) {
+            *out_storage_tel = storage_tel;
+        }
+        if (boot_dec.allow_storage_and_symbiotic) {
+            storage_memory.apply(
+                topo, sysfs_ctx, live_status.ctx.effective_profile,
+                config.enable_storage_burst, config.enable_memory_guard, now_ms,
+                storage_tel);
+        }
+        if (boot_dec.allow_envelope_and_semantic || (!fast_path && effective_guard)) {
+            thermal_envelope.apply(
+                topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
+                live_status.capacity_scale, effective_guard,
+                config.enable_thermal_pacing,
+                build_envelope_telemetry(), now_ms);
+        }
+        if (boot_dec.allow_envelope_and_semantic) {
+            semantic_knobs.apply(
+                sysfs_ctx.mode, live_status.ctx.effective_profile,
+                live_status.capacity_scale, effective_guard,
+                config.enable_thermal_pacing || config.enable_storage_burst,
+                last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
+                storage_tel.mem_psi, now_ms,
+                is_passive_media_only(live_status.ctx),
+                build_symbiotic_hints());
+        }
+        if (!fast_path) {
+            longevity.monitor_battery_thermals(soc_temp_c);
+        }
+        if (!fast_path || config.bypass_on_gaming) {
+            (void)longevity.apply_power_control(
+                config.bypass_charging,
+                live_status.ctx.mode == ContextMode::Gaming,
+                config.bypass_on_gaming,
+                config.charge_limit_pct);
+            const bool now_bypass = longevity.is_bypass_active();
+            if (now_bypass != prev_bypass_active) {
+                live_status.battery = longevity.sample_battery_telemetry();
+                if (out_battery_sampled != nullptr) *out_battery_sampled = true;
+                decision_journal.record(
+                    clock_epoch_ms(), "power",
+                    now_bypass ? "BypassEngaged" : "BypassReleased",
+                    now_bypass ? ("Charging bypassed (" + live_status.battery.bypass_reason + ")")
+                               : "Restored OEM charging path",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+                prev_bypass_active = now_bypass;
+            }
+        }
     };
 
     const std::string live_status_dir = resolve_live_status_dir(state_dir);
@@ -1285,9 +1364,12 @@ int main(int argc, char* argv[]) {
             }
             const double applied_delta = std::clamp(desired_delta, -max_drop, max_rise);
             double next_scale = std::clamp(prev_scale + applied_delta, 0.25, 1.0);
-            if (!system_learner.is_observing() &&
-                system_learner.snapshot().self_evaluation.drift_detected) {
-                next_scale = std::min(next_scale, 0.92);
+            if (!system_learner.is_observing()) {
+                const auto& se = system_learner.snapshot().self_evaluation;
+                if (se.thermal_drift_detected) {
+                    const double drift_cap = (se.health_score < 60U) ? 0.90 : 0.93;
+                    next_scale = std::min(next_scale, drift_cap);
+                }
             }
             live_status.capacity_scale = next_scale;
             if (applied_delta > 0.002) {
@@ -1501,11 +1583,28 @@ int main(int argc, char* argv[]) {
         // Sensor Watchdog & Adaptive Awake Cadence (1 Hz active -> 0.33 Hz cool-idle; <5ms epoll wake on touch)
         if (!std::isfinite(soc_temp) || soc_temp < 0.0f) {
             ++thermal_stale_ticks;
+            if (thermal_stale_ticks >= 10U &&
+                (last_thermal_rediscovery_ms == 0U || now_ms >= last_thermal_rediscovery_ms + 60'000ULL)) {
+                last_thermal_rediscovery_ms = now_ms;
+                thermal_mon.invalidate_discovery_cache();
+                decision_journal.record(
+                    clock_epoch_ms(), "thermal", "ThermalSensorRediscovery",
+                    "Thermal sensors stale for 10+ ticks; invalidated cache to self-heal zone topology",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+            }
         } else {
+            if (prev_thermal_degraded) {
+                decision_journal.record(
+                    clock_epoch_ms(), "thermal", "ThermalSensorRecovered",
+                    "Thermal sensor stream restored after degraded watchdog window",
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+                prev_thermal_degraded = false;
+            }
             thermal_stale_ticks = 0U;
         }
         if (thermal_stale_ticks >= 5U) {
             live_status.sensor_health = "degraded_thermal";
+            prev_thermal_degraded = true;
         } else if (frame_pacing_quarantine_logged) {
             live_status.sensor_health = "degraded_fps";
         } else if (!live_status.battery.available) {
@@ -1653,6 +1752,7 @@ int main(int argc, char* argv[]) {
                 "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
         }
 
+        bool battery_sampled_this_tick = false;
         if (!config.inspection_mode) {
             if (boot_dec.boot_settle_active || system_learner.is_observing()) {
                 // Phase 1 (BOOT_SETTLE) or Multi-Day System Observation Learning Sanctuary:
@@ -1692,26 +1792,12 @@ int main(int argc, char* argv[]) {
             } else {
                 // Phase 3 (Exponential Soft-Start Ramp) & Steady Active Operation:
                 // 0-10s: UClamp only -> 10-20s: +ThermalEnvelope & SemanticKnobs -> 20-30s+: +Storage & Symbiotic
-                const auto& sf_tids = sf_tids_tick;
-                const auto chain_tids = screen_off
-                    ? std::vector<int32_t>{}
-                    : build_fg_chain_tids(last_fg, live_status.ctx.camera_boost_active, ctx_clock_override);
-                const auto helper_tids = screen_off ? std::vector<int32_t>{} : last_fg.helper_tids;
-                if (boot_dec.allow_uclamp) {
-                    thread_scheduler.apply(
-                        live_status.ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, effective_thermal_guard,
-                        config.enable_frame_smoothness, sf_tids, chain_tids,
-                        build_thread_demand(now_ms), helper_tids);
-                }
-                const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, last_fg);
-                const auto storage_tel = build_storage_telemetry(last_mem_snap);
-                if (boot_dec.allow_storage_and_symbiotic) {
-                    storage_memory.apply(
-                        topo, sysfs_ctx, live_status.ctx.effective_profile,
-                        config.enable_storage_burst, config.enable_memory_guard, now_ms,
-                        storage_tel);
+                StorageMemoryTelemetry storage_tel{};
+                apply_active_actuators(
+                    last_fg, sf_tids_tick, now_ms, screen_off, effective_thermal_guard,
+                    false, soc_temp, ctx_clock_override, &storage_tel, &battery_sampled_this_tick);
 
+                if (boot_dec.allow_storage_and_symbiotic) {
                     // HyperFluid 9-Hour Anti-Aging Guard: proactive idle memory compaction during cool ScreenOff
                     if (screen_off && config.enable_memory_guard && config.enable_idle_compaction) {
                         if (storage_memory.maybe_run_idle_compaction(topo, storage_tel, soc_temp, now_ms)) {
@@ -1723,8 +1809,11 @@ int main(int argc, char* argv[]) {
                     }
 
                     // HyperFluid Rust Predictive Preloader: warm top predicted next app during calm cool Efficiency
-                    // Self-gated against active /proc/vmstat thrashing so warm-up never worsens refault storms.
+                    // Self-gated against active /proc/vmstat thrashing and self-evaluation memory drift so warm-up
+                    // never worsens refault storms or ZRAM pressure.
+                    const bool mem_drift_active = system_learner.snapshot().self_evaluation.memory_drift_detected;
                     if (!screen_off && config.enable_memory_guard && config.enable_predictive_preload &&
+                        !mem_drift_active &&
                         live_status.ctx.mode == ContextMode::Efficiency &&
                         !last_fg.package_name.empty() &&
                         (!std::isfinite(soc_temp) || soc_temp < 42.0f) &&
@@ -1754,40 +1843,6 @@ int main(int argc, char* argv[]) {
                             }
                         }
                     }
-                }
-
-                if (boot_dec.allow_envelope_and_semantic || effective_thermal_guard) {
-                    thermal_envelope.apply(
-                        topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, effective_thermal_guard,
-                        config.enable_thermal_pacing,
-                        build_envelope_telemetry(), now_ms);
-                }
-                if (boot_dec.allow_envelope_and_semantic) {
-                    semantic_knobs.apply(
-                        sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, effective_thermal_guard,
-                        config.enable_thermal_pacing || config.enable_storage_burst,
-                        last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
-                        storage_tel.mem_psi, now_ms,
-                        is_passive_media_only(live_status.ctx),
-                        build_symbiotic_hints());
-                }
-                longevity.monitor_battery_thermals(soc_temp);
-                (void)longevity.apply_power_control(
-                    config.bypass_charging,
-                    live_status.ctx.mode == ContextMode::Gaming,
-                    config.bypass_on_gaming,
-                    config.charge_limit_pct);
-                const bool now_bypass = longevity.is_bypass_active();
-                if (now_bypass != prev_bypass_active) {
-                    const auto btel = longevity.sample_battery_telemetry();
-                    decision_journal.record(
-                        clock_epoch_ms(), "power",
-                        now_bypass ? "BypassEngaged" : "BypassReleased",
-                        now_bypass ? ("Charging bypassed (" + btel.bypass_reason + ")") : "Restored OEM charging path",
-                        "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
-                    prev_bypass_active = now_bypass;
                 }
             }
         } else {
@@ -1833,7 +1888,9 @@ int main(int argc, char* argv[]) {
             }
             if (khz_cnt > 0U) mean_khz /= static_cast<double>(khz_cnt);
 
-            live_status.battery = longevity.sample_battery_telemetry();
+            if (!battery_sampled_this_tick) {
+                live_status.battery = longevity.sample_battery_telemetry();
+            }
             const auto& batt_causal = live_status.battery;
             if (cap_weight_sum > 0.0 && !screen_off && !boot_dec.boot_settle_active &&
                 batt_causal.available && !batt_causal.charging &&
@@ -1972,6 +2029,15 @@ int main(int argc, char* argv[]) {
                     "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
             live_status.system_learning = system_learner.snapshot();
+            const auto& se_now = live_status.system_learning.self_evaluation;
+            if (!live_status.system_learning.active && se_now.drift_detected != prev_self_eval_drift) {
+                decision_journal.record(
+                    obs_in.now_epoch_ms, "learning",
+                    se_now.drift_detected ? "SelfEvalDrift" : "SelfEvalRecovered",
+                    se_now.summary,
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+            }
+            prev_self_eval_drift = se_now.drift_detected;
             live_status.autonomous_regime = compute_autonomous_regime(live_status);
         }
         record_history_and_publish(false);
@@ -2074,6 +2140,7 @@ int main(int argc, char* argv[]) {
                                                 resynced = true;
                                             }
                                         }
+                                        coordinator.clear_all_quarantines();
                                     } else {
                                         resynced = semantic_knobs.force_resync_node(node, now_sig_ms);
                                         coordinator.clear_node_quarantine(node);
@@ -2161,44 +2228,12 @@ int main(int argc, char* argv[]) {
                 live_status.active_app_bias = fg_learnable ? app_dna.uclamp_bias_for(fg.package_name) : 1.0;
             }
             if (changed || live_status.ctx.mode != prev_mode) {
-                if (boot_dec.allow_uclamp) {
-                    const auto sf_tids = context_engine.resolve_surfaceflinger_tids();
-                    const auto chain_tids = build_fg_chain_tids(fg, live_status.ctx.camera_boost_active);
-                    thread_scheduler.apply(
-                        live_status.ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, live_status.thermal_guard,
-                        config.enable_frame_smoothness, sf_tids, chain_tids,
-                        build_thread_demand(now_ms), fg.helper_tids);
-                }
-                const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, fg);
-                if (boot_dec.allow_storage_and_symbiotic) {
-                    storage_memory.apply(
-                        topo, sysfs_ctx, live_status.ctx.effective_profile,
-                        config.enable_storage_burst, config.enable_memory_guard, now_ms,
-                        build_storage_telemetry(last_mem_snap));
-                }
-                if (boot_dec.allow_envelope_and_semantic) {
-                    thermal_envelope.apply(
-                        topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, live_status.thermal_guard,
-                        config.enable_thermal_pacing,
-                        build_envelope_telemetry(), now_ms);
-                    semantic_knobs.apply(
-                        sysfs_ctx.mode, live_status.ctx.effective_profile,
-                        live_status.capacity_scale, live_status.thermal_guard,
-                        config.enable_thermal_pacing || config.enable_storage_burst,
-                        last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
-                        live_status.mem_psi.value_or(0.0), now_ms,
-                        is_passive_media_only(live_status.ctx),
-                        build_symbiotic_hints());
-                }
-                if (config.bypass_on_gaming) {
-                    (void)longevity.apply_power_control(
-                        config.bypass_charging,
-                        live_status.ctx.mode == ContextMode::Gaming,
-                        config.bypass_on_gaming,
-                        config.charge_limit_pct);
-                }
+                const auto sf_tids = boot_dec.allow_uclamp
+                    ? context_engine.resolve_surfaceflinger_tids()
+                    : std::vector<int32_t>{};
+                apply_active_actuators(
+                    fg, sf_tids, now_ms, false, live_status.thermal_guard,
+                    true, static_cast<float>(live_status.soc_temp), 0ULL);
                 live_status.thread_stats = thread_scheduler.stats();
                 live_status.storage_stats = storage_memory.stats();
                 live_status.envelope_stats = thermal_envelope.stats();
@@ -2247,6 +2282,7 @@ int main(int argc, char* argv[]) {
     (void)app_dna.flush_if_dirty();
     (void)causal_verifier.flush_if_dirty();
     (void)edp_calibrator.flush_now();
+    (void)system_learner.flush_now();
     if (preloader_dirty) {
         (void)save_preloader_state(*preloader, preloader_pkg_map, state_dir);
     }

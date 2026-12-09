@@ -205,6 +205,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
           << ",\"lastEvalEpochMs\":" << sl.self_evaluation.last_eval_epoch_ms
           << ",\"healthScore\":" << sl.self_evaluation.health_score
           << ",\"driftDetected\":" << (sl.self_evaluation.drift_detected ? "true" : "false")
+          << ",\"memoryDriftDetected\":" << (sl.self_evaluation.memory_drift_detected ? "true" : "false")
+          << ",\"thermalDriftDetected\":" << (sl.self_evaluation.thermal_drift_detected ? "true" : "false")
           << ",\"summary\":" << json_str(sl.self_evaluation.summary)
           << "},\"steps\":[";
         for (size_t i = 0U; i < sl.steps.size(); ++i) {

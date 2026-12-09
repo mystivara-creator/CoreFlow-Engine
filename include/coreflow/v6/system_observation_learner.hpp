@@ -39,6 +39,8 @@ struct SelfEvaluationSnapshot {
     uint64_t last_eval_epoch_ms{0};
     uint32_t health_score{100};
     bool drift_detected{false};
+    bool memory_drift_detected{false};
+    bool thermal_drift_detected{false};
     std::string summary{"Waiting for initial observation phase to complete"};
 };
 
@@ -113,6 +115,7 @@ public:
     static constexpr uint64_t kMinObservationSec = 24ULL * 3600ULL;  // 1 full day minimum
     static constexpr uint64_t kMaxObservationSec = 48ULL * 3600ULL;  // 2 full days maximum
     static constexpr uint64_t kSelfEvalIntervalSec = 6ULL * 3600ULL; // 6-hour autonomous self-audit
+    static constexpr uint64_t kDriftRecoveryEvalIntervalSec = 900ULL; // 15-min recovery check when drift is active
     static constexpr uint64_t kPersistIntervalSec = 600ULL;          // Persist at most every 10 min
 
     static constexpr const char* kStateFilename = "system_learning.cfsl";
@@ -149,6 +152,11 @@ public:
     bool restart_observation(uint64_t now_epoch_ms, const std::string& reason = "manual_restart") noexcept;
 
     /**
+     * @brief Durably persists current observation/self-evaluation state immediately (e.g. on clean shutdown).
+     */
+    bool flush_now() noexcept;
+
+    /**
      * @brief Static CLI helpers that mutate system_learning.cfsl directly before sending SIGHUP.
      */
     static bool write_skip_command(const std::string& state_dir,
@@ -173,6 +181,7 @@ private:
     void refresh_snapshot(const SystemObservationInput* in, uint64_t now_epoch_ms) noexcept;
     void run_self_evaluation(const SystemObservationInput& in) noexcept;
 
+    std::string state_dir_;
     std::string state_path_;
     std::string engine_version_;
     std::string previous_version_;

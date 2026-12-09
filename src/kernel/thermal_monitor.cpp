@@ -1089,5 +1089,13 @@ void ThermalMonitor::record_temperature_sample(float celsius, uint64_t timestamp
     trend_tracker_.record_sample(celsius, timestamp_ns);
 }
 
+void ThermalMonitor::invalidate_discovery_cache() const noexcept {
+    std::lock_guard<std::mutex> lock(monitor_mutex_);
+    sensors_.clear();
+    discovery_at_ = {};
+    discovery_at_virtual_ns_ = 0U;
+    trend_tracker_.reset();
+}
+
 } // namespace coreflow
 

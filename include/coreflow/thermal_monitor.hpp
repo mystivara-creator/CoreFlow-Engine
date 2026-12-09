@@ -157,6 +157,7 @@ public:
     [[nodiscard]] ThermalBundle sample_bundle(bool headroom = true, uint64_t virtual_now_ns = 0) const;
     [[nodiscard]] TemperatureVelocityReading current_temperature_velocity() const;
     void record_temperature_sample(float celsius, uint64_t timestamp_ns) const;
+    void invalidate_discovery_cache() const noexcept;
 private:
     struct Sensor {
         std::string path;

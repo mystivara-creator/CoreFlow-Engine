@@ -142,6 +142,7 @@ public:
         const std::string& reason,
         uint64_t epoch_ms) noexcept;
     void clear_node_quarantine(const std::string& node_path) noexcept;
+    void clear_all_quarantines() noexcept;
     [[nodiscard]] std::vector<TamperEvent> recent_tamper_events(size_t limit = 16U) const;
     [[nodiscard]] size_t quarantined_node_count(uint64_t now_ms) const noexcept;
     [[nodiscard]] uint32_t breaker_trip_count(const std::string& node_path) const noexcept;

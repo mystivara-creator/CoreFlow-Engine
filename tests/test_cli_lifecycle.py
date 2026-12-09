@@ -162,6 +162,12 @@ if len(sys.argv) >= 2:
             assert payload["aiBackend"] in (
                 "embedded-rls-mlp", "cfw2-micro-mlp", "custom-cfw-rls-mlp", "onnx-runtime-live"
             )
+            sl = payload.get("systemLearning")
+            assert isinstance(sl, dict)
+            se = sl.get("selfEvaluation")
+            assert isinstance(se, dict)
+            for se_key in ("enabled", "driftDetected", "memoryDriftDetected", "thermalDriftDetected"):
+                assert isinstance(se.get(se_key), bool), f"Missing bool selfEvaluation.{se_key}"
             assert "vulkan" not in payload
         elif flag == "--capabilities":
             assert payload.get("version") == "6.2.3"

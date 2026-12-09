@@ -579,6 +579,11 @@ void CentralMutationCoordinator::clear_node_quarantine(const std::string& node_p
     tamper_trackers_.erase(node_path);
 }
 
+void CentralMutationCoordinator::clear_all_quarantines() noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    tamper_trackers_.clear();
+}
+
 std::vector<TamperEvent> CentralMutationCoordinator::recent_tamper_events(size_t limit) const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (tamper_history_.empty() || limit == 0U) return {};

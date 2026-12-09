@@ -487,7 +487,13 @@ void dispatch_tamper_broadcast(const TamperEvent& ev) noexcept {
     if (::access("/system/bin/am", X_OK) != 0) return;
     const std::string payload = serialize_tamper_event_json(ev);
     constexpr const char* kPackages[] = {"io.coreflow.companion", "io.coreflow.companion.debug"};
-    for (const char* pkg : kPackages) {
+    for (size_t idx = 0U; idx < 2U; ++idx) {
+        const char* pkg = kPackages[idx];
+        if (idx == 1U &&
+            ::access("/data/data/io.coreflow.companion.debug", F_OK) != 0 &&
+            ::access("/data/user/0/io.coreflow.companion.debug", F_OK) != 0) {
+            continue;
+        }
         const pid_t child = ::fork();
         if (child < 0) continue;
         if (child == 0) {
