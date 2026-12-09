@@ -356,8 +356,7 @@ private fun AboutOverviewPage(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(cardShape)
-                                .border(0.8.dp, cardRim, cardShape),
+                                .clip(cardShape),
                             colors = cardColors,
                             cornerRadius = 26.dp,
                             insideMargin = PaddingValues(0.dp),
@@ -400,8 +399,7 @@ private fun AboutOverviewPage(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(cardShape)
-                                .border(0.8.dp, cardRim, cardShape),
+                                .clip(cardShape),
                             colors = cardColors,
                             cornerRadius = 26.dp,
                             insideMargin = PaddingValues(0.dp),
@@ -508,7 +506,10 @@ private fun AboutOverviewPage(
                                     summary = "t.me/VaraProjects",
                                     startAction = {
                                         AboutBrandIconBadge(tint = IosPalette.blue(dark)) {
-                                            TelegramGlyph(color = Color.White, modifier = Modifier.size(16.dp))
+                                            TelegramGlyph(
+                                                color = if (dark) Color(0xFF0A0A0A) else Color.White,
+                                                modifier = Modifier.size(16.dp),
+                                            )
                                         }
                                     },
                                     onClick = {
@@ -618,8 +619,7 @@ private fun AboutOverviewPage(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(cardShape)
-                                .border(0.8.dp, cardRim, cardShape),
+                                .clip(cardShape),
                             colors = cardColors,
                             cornerRadius = 26.dp,
                             insideMargin = PaddingValues(0.dp),

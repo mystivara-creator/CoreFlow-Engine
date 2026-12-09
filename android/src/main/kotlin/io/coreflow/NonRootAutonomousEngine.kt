@@ -277,6 +277,8 @@ object NonRootAutonomousEngine {
             // Single batched lightweight shell call to minimize IPC/battery overhead.
             val batchCmd = buildString {
                 append("echo '---BATT---'; dumpsys battery 2>/dev/null; ")
+                append("echo \"sys_current_now: \$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)\"; ")
+                append("echo \"sys_voltage_now: \$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)\"; ")
                 append("echo '---THERM---'; dumpsys thermalservice 2>/dev/null | head -n 90; ")
                 append("echo '---MEM---'; head -n 20 /proc/meminfo 2>/dev/null; ")
                 append("echo '---STAT---'; head -n 1 /proc/stat 2>/dev/null; ")
@@ -638,6 +640,8 @@ object NonRootAutonomousEngine {
         var currentUa = 0f
         var statusCode = 1
         var plugged = 0
+        var sysCurrentRaw: Float? = null
+        var sysVoltageRaw: Float? = null
         for (line in raw.lineSequence()) {
             val t = line.trim()
             when {
@@ -645,13 +649,25 @@ object NonRootAutonomousEngine {
                 t.startsWith("temperature:") -> tempDeciC = t.substringAfter(':').trim().toIntOrNull()
                 t.startsWith("voltage:") -> voltageMv = t.substringAfter(':').trim().toFloatOrNull() ?: 0f
                 t.startsWith("current now:") -> currentUa = t.substringAfter(':').trim().toFloatOrNull() ?: 0f
+                t.startsWith("sys_current_now:") -> sysCurrentRaw = t.substringAfter(':').trim().toFloatOrNull()
+                t.startsWith("sys_voltage_now:") -> sysVoltageRaw = t.substringAfter(':').trim().toFloatOrNull()
                 t.startsWith("status:") -> statusCode = t.substringAfter(':').trim().toIntOrNull() ?: 1
                 t.startsWith("AC powered: true") || t.startsWith("USB powered: true") || t.startsWith("Wireless powered: true") ->
                     plugged = 1
             }
         }
         val charging = statusCode == 2 || plugged == 1
-        val currentMa = abs(currentUa) / 1000f
+        val fuelGaugeUsesMicroUnits = sysVoltageRaw != null && sysVoltageRaw > 20_000f
+        if (voltageMv <= 0f && sysVoltageRaw != null && sysVoltageRaw > 0f) {
+            voltageMv = if (fuelGaugeUsesMicroUnits) sysVoltageRaw / 1000f else sysVoltageRaw
+        }
+        val currentMa = when {
+            abs(currentUa) > 0f ->
+                if (fuelGaugeUsesMicroUnits || abs(currentUa) > 20_000f) abs(currentUa) / 1000f else abs(currentUa)
+            sysCurrentRaw != null && abs(sysCurrentRaw) > 0f ->
+                if (fuelGaugeUsesMicroUnits || abs(sysCurrentRaw) > 20_000f) abs(sysCurrentRaw) / 1000f else abs(sysCurrentRaw)
+            else -> 0f
+        }
         val powerMw = if (voltageMv > 0f && currentMa > 0f) (voltageMv * currentMa) / 1000f else 0f
         val statusLabel = when (statusCode) {
             2 -> "Charging"

@@ -152,7 +152,16 @@ fun CoreFlowApp(
         if (updateBusy) return
         updateBusy = true
         runCatching {
-            val modMeta = CoreFlowManager.getInstalledModuleMeta(status?.version)
+            val isRootMode = privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON
+            val modMeta = if (isRootMode) {
+                CoreFlowManager.getInstalledModuleMeta(status?.version)
+            } else {
+                CoreFlowManager.InstalledModuleMeta(
+                    version = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    installed = true,
+                )
+            }
             val installed = CoreFlowUpdateChecker.InstalledSnapshot(
                 appVersion = BuildConfig.VERSION_NAME,
                 appVersionCode = BuildConfig.VERSION_CODE,

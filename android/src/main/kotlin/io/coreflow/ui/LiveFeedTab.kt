@@ -223,8 +223,7 @@ fun LiveFeedTab(
             item { IosSectionHeader(title = strings.sectionDialogueConsole) }
 
             item {
-                val consoleBg = Color(0xFF0B0B0B)
-                val consoleBorder = Color(0xFF262626)
+                val consoleBg = Color(0xFF141414)
                 val consoleBlue = IosPalette.blue(true)
                 val consoleGreen = IosPalette.green(true)
                 val consoleIndigo = IosPalette.indigo(true)
@@ -239,9 +238,7 @@ fun LiveFeedTab(
                 val busScale = status?.coupledOrchestration?.memoryBusScale ?: 1.0f
 
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(BorderStroke(1.dp, consoleBorder), RoundedCornerShape(20.dp)),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.defaultColors(color = consoleBg),
                     cornerRadius = 20.dp,
                     insideMargin = PaddingValues(16.dp),
@@ -610,7 +607,6 @@ fun LiveFeedTab(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(anomColor.copy(alpha = 0.10f))
-                                .border(BorderStroke(0.75.dp, anomColor.copy(alpha = 0.35f)), RoundedCornerShape(14.dp))
                                 .padding(12.dp),
                         ) {
                             Row(

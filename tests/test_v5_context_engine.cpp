@@ -296,6 +296,8 @@ int main() {
 
     // 15. System Launcher detection excludes launchers from LaunchBurst preread & BOOT_SETTLE soft bypass
     assert(ContextEngine::is_system_launcher_package("com.miui.home"));
+    assert(ContextEngine::is_system_launcher_package("com.mi.globalminusscreen"));
+    assert(ContextEngine::is_system_launcher_package("com.miui.personalassistant"));
     assert(ContextEngine::is_system_launcher_package("com.android.launcher3"));
     assert(ContextEngine::is_system_launcher_package("com.google.android.apps.nexuslauncher"));
     assert(!ContextEngine::is_system_launcher_package("com.whatsapp"));

@@ -478,14 +478,13 @@ fun HomeTab(
                             1f to Color.White.copy(alpha = 0.80f),
                         )
                     }
-                    val cardBase = if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
+                    val cardBase = if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(cardShape)
-                            .border(0.8.dp, glassRim, cardShape),
-                        cornerRadius = 26.dp,
+                            .clip(cardShape),
+                        cornerRadius = 20.dp,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -569,11 +568,6 @@ fun HomeTab(
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(
                                         if (dark) Color.Black.copy(alpha = 0.30f) else Color(0xFFF2F2F7),
-                                    )
-                                    .border(
-                                        0.6.dp,
-                                        if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
-                                        RoundedCornerShape(18.dp),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -785,18 +779,13 @@ fun HomeTab(
                     else -> status.autonomousRegimeLabel(strings.isIndonesian)
                 }
 
-                val proHeroShape = RoundedCornerShape(26.dp)
+                val proHeroShape = RoundedCornerShape(20.dp)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(proHeroShape)
-                        .border(
-                            0.75.dp,
-                            if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                            proHeroShape,
-                        ),
-                    colors = CardDefaults.defaultColors(color = heroBgColor),
-                    cornerRadius = 26.dp,
+                        .clip(proHeroShape),
+                    colors = CardDefaults.defaultColors(color = if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)),
+                    cornerRadius = 20.dp,
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {

@@ -1180,11 +1180,6 @@ private fun XiaomiHyperOsGlassStyleCard(
                 .fillMaxWidth()
                 .height(156.dp)
                 .clip(bannerShape)
-                .border(
-                    0.7.dp,
-                    if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
-                    bannerShape,
-                )
                 .graphicsLayer { alpha = if (advancedTextures) 1f else 0.58f }
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInRoot()

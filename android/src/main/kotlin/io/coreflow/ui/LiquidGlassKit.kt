@@ -1693,9 +1693,9 @@ internal fun IosLiquidGlassSwitch(
         label = "iosSwitchLiquidMorph",
     )
 
-    // Nothing OS signature red active track with crisp white thumb
-    val activeGreen = IosPalette.nothingRed
-    val offTrack = if (dark) Color(0xFF2A2A2A) else Color(0xFFD6D6D6)
+    // Classic crisp green active switch track
+    val activeGreen = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+    val offTrack = if (dark) Color(0xFF2C2C2E) else Color(0xFFD6D6D6)
     val isOnAmountState: State<Float> = animateFloatAsState(
         targetValue = if (targetIsOn) 1f else 0f,
         animationSpec = tween(170),
@@ -2242,19 +2242,18 @@ internal fun IosGroupedCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredBorder = borderColor
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val shape = RoundedCornerShape(cornerRadius)
-    val cardBg = containerColor ?: if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
-    val rimColor = borderColor ?: if (dark) Color(0xFF262626) else Color(0xFFDFDFDF)
-    val rimWidth = if (borderColor != null) 1.05.dp else 0.9.dp
+    val cardBg = containerColor ?: if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)
 
     CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides cardBg) {
         if (onClick != null) {
             Card(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .border(rimWidth, rimColor, shape),
+                    .clip(shape),
                 colors = CardDefaults.defaultColors(color = cardBg),
                 cornerRadius = cornerRadius,
                 insideMargin = insideMargin,
@@ -2266,8 +2265,7 @@ internal fun IosGroupedCard(
             Card(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .border(rimWidth, rimColor, shape),
+                    .clip(shape),
                 colors = CardDefaults.defaultColors(color = cardBg),
                 cornerRadius = cornerRadius,
                 insideMargin = insideMargin,
@@ -2298,7 +2296,7 @@ internal fun IosInsetDivider(
 
 /**
  * Nothing Phone Monochrome Hardware Glyph Badge (30.dp, 8.dp corners):
- * Matte neutral squircle with crisp 1.dp hairline border and high-contrast monochrome glyph;
+ * Clean borderless matte squircle with high-contrast monochrome glyph;
  * preserves signature Nothing Red (#D71921) strictly when explicitly requested for alerts/red accents.
  */
 @Composable
@@ -2312,13 +2310,8 @@ internal fun IosIconBadge(
     val shape = RoundedCornerShape(8.dp)
     val bgColor = when {
         isNothingRed -> IosPalette.nothingRed
-        dark -> Color(0xFF1B1B1B)
+        dark -> Color(0xFF1F1F1F)
         else -> Color(0xFFEDEDED)
-    }
-    val borderColor = when {
-        isNothingRed -> Color.White.copy(alpha = 0.22f)
-        dark -> Color(0xFF303030)
-        else -> Color(0xFFD6D6D6)
     }
     val iconColor = when {
         isNothingRed -> Color.White
@@ -2329,8 +2322,7 @@ internal fun IosIconBadge(
         modifier = modifier
             .size(30.dp)
             .clip(shape)
-            .background(bgColor)
-            .border(0.9.dp, borderColor, shape),
+            .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
