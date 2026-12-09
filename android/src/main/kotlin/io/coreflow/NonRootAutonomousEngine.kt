@@ -1,6 +1,9 @@
 package io.coreflow
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -296,7 +299,7 @@ object NonRootAutonomousEngine {
             }
 
             val sections = splitSections(res.output)
-            val battery = parseBattery(sections["BATT"].orEmpty())
+            val battery = parseBattery(context, sections["BATT"].orEmpty())
             val (thermalStatus, zones, socTempC) = parseThermal(sections["THERM"].orEmpty(), battery.temperatureCelsius)
             val memory = parseMemInfo(sections["MEM"].orEmpty())
             val cpuUtil = parseCpuUtil(sections["STAT"].orEmpty())
@@ -600,7 +603,12 @@ object NonRootAutonomousEngine {
                 put("socTempC", st.socTempCelsius)
                 put("batteryTempC", st.batteryTempCelsius)
                 put("batteryPct", st.batteryPower.capacityPct ?: -1)
+                put("charging", st.batteryPower.charging)
+                put("voltageMv", st.batteryPower.voltageMv)
+                put("currentMa", st.batteryPower.currentMa)
                 put("powerMw", st.batteryPower.powerMw)
+                put("cpuUtilPct", st.cpuUtilPct)
+                put("thermalZonesCount", st.thermalZones.size)
                 put("autonomousRegime", st.autonomousRegime)
                 put("appliedGameModes", JSONObject().apply {
                     for ((k, v) in appliedGameModes.toMap()) put(k, v)
@@ -633,7 +641,7 @@ object NonRootAutonomousEngine {
         return map.mapValues { it.value.toString() }
     }
 
-    private fun parseBattery(raw: String): CoreFlowManager.BatteryPower {
+    private fun parseBattery(context: Context, raw: String): CoreFlowManager.BatteryPower {
         var level: Int? = null
         var tempDeciC: Int? = null
         var voltageMv = 0f
@@ -661,12 +669,48 @@ object NonRootAutonomousEngine {
         if (voltageMv <= 0f && sysVoltageRaw != null && sysVoltageRaw > 0f) {
             voltageMv = if (fuelGaugeUsesMicroUnits) sysVoltageRaw / 1000f else sysVoltageRaw
         }
-        val currentMa = when {
+        if (voltageMv <= 0f) {
+            val stickyVoltage = runCatching {
+                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    ?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            }.getOrDefault(0)
+            if (stickyVoltage > 0) {
+                voltageMv = if (stickyVoltage > 20_000) stickyVoltage / 1000f else stickyVoltage.toFloat()
+            }
+        }
+        var currentMa = when {
             abs(currentUa) > 0f ->
                 if (fuelGaugeUsesMicroUnits || abs(currentUa) > 20_000f) abs(currentUa) / 1000f else abs(currentUa)
             sysCurrentRaw != null && abs(sysCurrentRaw) > 0f ->
                 if (fuelGaugeUsesMicroUnits || abs(sysCurrentRaw) > 20_000f) abs(sysCurrentRaw) / 1000f else abs(sysCurrentRaw)
             else -> 0f
+        }
+        // Android 15+ SELinux denies UID 2000 (shell) direct reads of /sys/class/power_supply/battery/current_now,
+        // while dumpsys battery omits current_now on AOSP/MediaTek. Android's public BatteryManager SDK talks
+        // directly to the IHealth AIDL HAL inside the app process with zero SELinux restriction.
+        if (currentMa <= 0f) {
+            val bm = runCatching {
+                context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            }.getOrNull()
+            if (bm != null) {
+                val nowProp = runCatching {
+                    bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                }.getOrDefault(Int.MIN_VALUE)
+                val avgProp = runCatching {
+                    bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
+                }.getOrDefault(Int.MIN_VALUE)
+                val validNow = nowProp != Int.MIN_VALUE && nowProp != 0
+                val validAvg = avgProp != Int.MIN_VALUE && avgProp != 0
+                val chosen = when {
+                    validNow -> nowProp
+                    validAvg -> avgProp
+                    else -> 0
+                }
+                if (chosen != 0) {
+                    val absVal = abs(chosen.toFloat())
+                    currentMa = if (absVal > 10_000f) absVal / 1000f else absVal
+                }
+            }
         }
         val powerMw = if (voltageMv > 0f && currentMa > 0f) (voltageMv * currentMa) / 1000f else 0f
         val statusLabel = when (statusCode) {
