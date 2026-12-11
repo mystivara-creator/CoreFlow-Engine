@@ -637,8 +637,10 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 break;
             }
         }
-        // MediaTek Dimensity GED / gpufreqv2 telemetry discovery (when devfreq is absent)
-        if (!topo.gpu.available) {
+        // MediaTek Dimensity/Helio GED / gpufreqv2 telemetry discovery:
+        // runs both when devfreq is absent AND when Mali devfreq (e.g. 13040000.mali) exposes OPPs
+        // without a devfreq-local load/utilization file.
+        if (!topo.gpu.available || (!topo.gpu.is_kgsl && topo.gpu.busy_path.empty())) {
             const std::array<fs::path, 4> mtk_busy_candidates{
                 sys / "kernel/ged/hal/gpu_utilization",
                 sys / "module/ged/parameters/gpu_loading",
@@ -647,14 +649,17 @@ HardwareTopology HardwareProbe::discover() const noexcept {
             };
             for (const auto& cand : mtk_busy_candidates) {
                 if (!is_regular_readable(cand)) continue;
+                const bool had_devfreq = topo.gpu.available;
                 topo.gpu.available = true;
                 topo.gpu.is_kgsl = false;
                 topo.gpu.is_mtk_ged = true;
-                topo.gpu.device_path = cand.parent_path().string();
                 topo.gpu.busy_path = cand.string();
-                const auto model_txt = read_first_line(sys / "kernel/gpu/gpu_model");
-                topo.gpu.model = model_txt.empty() ? "MediaTek Mali/Immortalis (GED)" : model_txt;
-                if (is_regular_writable(sys / "kernel/gpu/gpu_max_clock")) {
+                if (!had_devfreq) {
+                    topo.gpu.device_path = cand.parent_path().string();
+                    const auto model_txt = read_first_line(sys / "kernel/gpu/gpu_model");
+                    topo.gpu.model = model_txt.empty() ? "MediaTek Mali/Immortalis (GED)" : model_txt;
+                }
+                if (topo.gpu.devfreq_opps_hz.size() < 2U && is_regular_writable(sys / "kernel/gpu/gpu_max_clock")) {
                     const auto opps = parse_u64_list_sorted(read_first_line(sys / "kernel/gpu/gpu_freq_table"));
                     if (opps.size() >= 2U) {
                         topo.gpu.devfreq_opps_hz = opps;

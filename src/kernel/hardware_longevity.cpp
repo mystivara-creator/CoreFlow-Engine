@@ -490,8 +490,10 @@ void HardwareLongevityManager::discover_battery_node() {
         const std::string& candidate = discovered.charge_max_node;
         uint64_t current = 0;
         auto& store = BaselineStore::instance();
+        // Standard Linux power_supply constant_charge_current_max is in microamperes (100 mA..20 A).
+        // Reject tiny non-uA enum/register values (e.g. "8" on Huaqin/MediaTek hq_chg_manager).
         if (::access(candidate.c_str(), R_OK | W_OK) == 0 &&
-            positive(line(candidate), current) && current <= 20000000U &&
+            positive(line(candidate), current) && current >= 100000U && current <= 20000000U &&
             store.capture(candidate)) {
             const auto audit = store.get_audit_trail();
             const auto* snapshot = find_snapshot(audit, candidate);
@@ -1003,7 +1005,7 @@ BatteryPowerTelemetry HardwareLongevityManager::probe_battery_telemetry(std::str
     uint64_t charge_limit_ua = 0;
     if (!discovered.charge_max_node.empty()) {
         uint64_t parsed = 0;
-        if (positive(line(discovered.charge_max_node), parsed) && parsed <= 20000000U) {
+        if (positive(line(discovered.charge_max_node), parsed) && parsed >= 100000U && parsed <= 20000000U) {
             charge_limit_ua = parsed;
         }
     }

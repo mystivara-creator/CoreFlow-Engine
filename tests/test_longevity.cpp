@@ -321,6 +321,23 @@ int main() {
         assert(!mgr5.is_bypass_active());
         assert(get(usb_bp_usb / "input_suspend") == "0");
         assert(coord2.active_leases().empty());
+
+        // 8. Reject non-microampere enum/register values (e.g. "8" on Huaqin/MediaTek hq_chg_manager)
+        const fs::path hq_sys = root / "sys_hq_enum";
+        const fs::path hq_bat = hq_sys / "class" / "power_supply" / "battery";
+        put(hq_bat / "type", "Battery");
+        put(hq_bat / "temp", "350");
+        put(hq_bat / "status", "Discharging");
+        put(hq_bat / "capacity", "66");
+        put(hq_bat / "constant_charge_current_max", "8");
+
+        coreflow::HardwareLongevityManager mgr6(coord2, hq_sys.string(), (root / "proc").string());
+        mgr6.initialize({true, false, 41.5f, 1500, 800, 50});
+        const auto tel = mgr6.sample_battery_telemetry();
+        assert(tel.oem_baseline_ua == 0U);
+        assert(tel.charge_limit_ua == 0U);
+        const auto probed = coreflow::HardwareLongevityManager::probe_battery_telemetry(hq_sys.string());
+        assert(probed.charge_limit_ua == 0U);
     }
 
     fs::remove_all(root);

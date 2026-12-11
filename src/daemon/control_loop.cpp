@@ -1459,7 +1459,9 @@ int ControlLoopOrchestrator::run() {
                 live_status.capacity_scale,
                 effective_thermal_guard,
                 live_status.starvation_pressure});
-            if (symbiotic_plan.regime != 0U && symbiotic_plan.regime != prev_symbiotic_regime &&
+            const bool symbiotic_actuation_allowed = !system_learner.is_observing() && !config.inspection_mode;
+            if (symbiotic_actuation_allowed &&
+                symbiotic_plan.regime != 0U && symbiotic_plan.regime != prev_symbiotic_regime &&
                 (last_symbiotic_episode_ms == 0U || now_ms >= last_symbiotic_episode_ms + 30'000ULL)) {
                 last_symbiotic_episode_ms = now_ms;
                 const std::string desc = symbiotic_plan.regime == 4U
@@ -1475,7 +1477,7 @@ int ControlLoopOrchestrator::run() {
                     clock_epoch_ms(), "uclamp", "SymbioticBalance", desc,
                     "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
-            prev_symbiotic_regime = symbiotic_plan.regime;
+            prev_symbiotic_regime = symbiotic_actuation_allowed ? symbiotic_plan.regime : 0U;
         } else {
             symbiotic_plan = {0, 0.0, 1.0, 0.65, false, false, false, 1.0, 1.0, 0.0, 0};
             prev_symbiotic_regime = 0U;
