@@ -63,6 +63,7 @@ object NonRootAutonomousEngine {
     private var peakSocC = -1f
     private var thermalGuardEvents = 0L
     private var prevThermalGuard = false
+    private var lastDnaForegroundPackage = ""
 
     private data class MutableAppDna(
         var samples: Int = 0,
@@ -220,10 +221,18 @@ object NonRootAutonomousEngine {
             val p = prefs(context)
             if (p.getBoolean(KEY_FREEZER_MODIFIED, false)) {
                 val orig = p.getString(KEY_FREEZER_BASELINE, null)
-                if (orig.isNullOrBlank() || orig == "null") {
-                    ShizukuBridge.exec("settings delete global cached_apps_freezer >/dev/null 2>&1 || true")
+                val restore = if (orig.isNullOrBlank() || orig == "null") {
+                    ShizukuBridge.exec("settings delete global cached_apps_freezer")
                 } else {
-                    ShizukuBridge.exec("settings put global cached_apps_freezer '$orig' >/dev/null 2>&1 || true")
+                    ShizukuBridge.exec("settings put global cached_apps_freezer '$orig'")
+                }
+                if (!restore.success) {
+                    throw IllegalStateException("cached_apps_freezer restore failed: ${restore.output}")
+                }
+                val readback = ShizukuBridge.exec("settings get global cached_apps_freezer")
+                val expected = if (orig.isNullOrBlank() || orig == "null") "null" else orig
+                if (!readback.success || readback.output.trim() != expected) {
+                    throw IllegalStateException("cached_apps_freezer restore not verified; rollback marker retained")
                 }
                 p.edit().putBoolean(KEY_FREEZER_MODIFIED, false).apply()
             }
@@ -243,13 +252,27 @@ object NonRootAutonomousEngine {
         val p = prefs(context)
         val persisted = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty()
         val allPkgs = (persisted + appliedGameModes.keys).toSet()
+        val restored = mutableSetOf<String>()
+        val failures = mutableListOf<String>()
         for (pkg in allPkgs) {
-            if (PACKAGE_REGEX.matches(pkg)) {
-                ShizukuBridge.exec("cmd game mode standard '$pkg' >/dev/null 2>&1 || true")
+            if (!PACKAGE_REGEX.matches(pkg)) continue
+            val result = ShizukuBridge.exec("cmd game mode standard '$pkg'")
+            if (result.success) {
+                restored.add(pkg)
+                appliedGameModes.remove(pkg)
+            } else {
+                failures.add("$pkg: ${result.output}")
             }
         }
-        appliedGameModes.clear()
-        p.edit().remove(KEY_GAME_MODES_MODIFIED).apply()
+        val remaining = allPkgs - restored
+        if (remaining.isEmpty()) {
+            p.edit().remove(KEY_GAME_MODES_MODIFIED).apply()
+        } else {
+            p.edit().putStringSet(KEY_GAME_MODES_MODIFIED, remaining).apply()
+        }
+        if (failures.isNotEmpty()) {
+            throw IllegalStateException("Game Mode rollback incomplete; recovery state retained: ${failures.joinToString()}")
+        }
     }
 
     suspend fun sampleStatus(context: Context): Result<CoreFlowManager.DaemonStatus> = withContext(Dispatchers.IO) {
@@ -294,8 +317,8 @@ object NonRootAutonomousEngine {
             }
 
             val res = ShizukuBridge.exec(batchCmd)
-            if (!res.success && res.output.isBlank()) {
-                throw IllegalStateException("Shizuku/AxManager shell unavailable")
+            if (!res.success) {
+                throw IllegalStateException("Shizuku/AxManager telemetry command failed (exit ${res.exitCode}): ${res.output}")
             }
 
             val sections = splitSections(res.output)
@@ -350,7 +373,10 @@ object NonRootAutonomousEngine {
             var jankRatio: Float? = null
             var p99Ms: Float? = null
             if (fgPkg.isNotBlank() && !fgPkg.contains("launcher") && fgPkg != BuildConfig.APPLICATION_ID) {
-                val gfx = ShizukuBridge.exec("dumpsys gfxinfo '$fgPkg' 2>/dev/null | grep -E 'Total frames rendered|Janky frames|99th percentile' | head -n 4")
+                val gfx = ShizukuBridge.exec(
+                    "dumpsys gfxinfo '$fgPkg' 2>/dev/null | grep -E 'Total frames rendered|Janky frames|99th percentile' | head -n 4; " +
+                        "echo ---FRAMESTATS---; dumpsys gfxinfo '$fgPkg' framestats 2>/dev/null | tail -n 220",
+                )
                 if (gfx.success) {
                     val parsedGfx = parseGfxInfo(gfx.output, refreshHz)
                     measuredFps = parsedGfx.first
@@ -424,15 +450,23 @@ object NonRootAutonomousEngine {
             }
 
             // Observe App DNA v3 in memory (natural FPS & thermal sensitivity)
+            if (fgPkg.isBlank() || fgPkg.contains("launcher") || fgPkg == BuildConfig.APPLICATION_ID) {
+                lastDnaForegroundPackage = ""
+            }
             if (fgPkg.isNotBlank() && !fgPkg.contains("launcher") && fgPkg != BuildConfig.APPLICATION_ID) {
                 synchronized(lock) {
-                    val dna = appDnaMap.getOrPut(fgPkg) { MutableAppDna(launches = 1) }
+                    val dna = appDnaMap.getOrPut(fgPkg) { MutableAppDna() }
+                    if (fgPkg != lastDnaForegroundPackage) {
+                        dna.launches = (dna.launches + 1).coerceAtMost(100_000)
+                        lastDnaForegroundPackage = fgPkg
+                    }
                     dna.samples++
                     if (measuredFps >= 15f) {
                         dna.fpsSum += measuredFps
                         dna.fpsCount++
                     }
-                    if (abs(lastThermalVelocityCpm) > 0.01f) {
+                    // Cooling is not a zero-heating observation for positive thermal sensitivity.
+                    if (lastThermalVelocityCpm > 0.01f) {
                         dna.heatVelocitySum += lastThermalVelocityCpm
                         dna.heatCount++
                     }
@@ -866,6 +900,9 @@ object NonRootAutonomousEngine {
         var total = 0L
         var janky = 0L
         var p99: Float? = null
+        var completedColumn = -1
+        val completionTimes = ArrayList<Long>(180)
+        var inFrameStats = false
         for (line in raw.lineSequence()) {
             val t = line.trim()
             when {
@@ -875,11 +912,25 @@ object NonRootAutonomousEngine {
                     janky = t.substringAfter(':').trim().substringBefore(' ').toLongOrNull() ?: 0L
                 t.startsWith("99th percentile:") ->
                     p99 = t.substringAfter(':').trim().removeSuffix("ms").trim().toFloatOrNull()
+                t.startsWith("Flags,") -> {
+                    completedColumn = t.split(',').indexOf("FrameCompleted")
+                    inFrameStats = completedColumn >= 0
+                }
+                inFrameStats && t.isNotEmpty() && !t.startsWith("---") -> {
+                    val columns = t.split(',')
+                    if (completedColumn in columns.indices) {
+                        columns[completedColumn].trim().toLongOrNull()
+                            ?.takeIf { it > 0L }?.let(completionTimes::add)
+                    }
+                }
             }
         }
-        if (total < 15L) return Triple(0f, null, p99)
-        val ratio = (janky.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-        val estFps = (refreshHz.toFloat() * (1f - ratio * 0.45f)).coerceIn(15f, refreshHz.toFloat())
-        return Triple(estFps, ratio, p99)
+        val ratio = if (total >= 15L) (janky.toFloat() / total.toFloat()).coerceIn(0f, 1f) else null
+        // FPS comes from actual frame completion timestamps, never from panel refresh rate.
+        val measuredFps = if (completionTimes.size >= 15) {
+            val spanNs = completionTimes.last() - completionTimes.first()
+            if (spanNs > 0L) ((completionTimes.size - 1) * 1_000_000_000.0 / spanNs).toFloat() else 0f
+        } else 0f
+        return Triple(measuredFps.takeIf { it in 1f..240f } ?: 0f, ratio, p99)
     }
 }
