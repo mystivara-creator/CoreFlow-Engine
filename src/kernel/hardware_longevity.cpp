@@ -486,7 +486,8 @@ void HardwareLongevityManager::discover_battery_node() {
     bypass_enable_val_ = discovered.bypass_enable_val;
     bypass_disable_val_ = discovered.bypass_disable_val;
 
-    if (config_.enable_battery_step_charging && !discovered.charge_max_node.empty()) {
+    if ((config_.enable_battery_step_charging || config_.night_trickle_charge) &&
+        !discovered.charge_max_node.empty()) {
         const std::string& candidate = discovered.charge_max_node;
         uint64_t current = 0;
         auto& store = BaselineStore::instance();
@@ -517,7 +518,8 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (!config_.enable_battery_step_charging || battery_node_.empty()) return false;
+        if ((!config_.enable_battery_step_charging && !config_.night_trickle_charge) ||
+            battery_node_.empty()) return false;
 
         auto& store = BaselineStore::instance();
         const auto battery_audit = store.get_audit_trail();
@@ -584,9 +586,11 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
                 in_night_window = (local_tm.tm_hour >= 23 || local_tm.tm_hour < 6);
             }
         }
-        const bool heat_rate_taper = (charging_heat_rate_cpm_ >= 0.45 &&
-                                      temperature >= (config_.battery_step_temp_threshold - 3.5));
-        const bool thermal_step_trigger = (temperature >= config_.battery_step_temp_threshold) || heat_rate_taper;
+        const bool heat_rate_taper = config_.enable_battery_step_charging &&
+            (charging_heat_rate_cpm_ >= 0.45 &&
+             temperature >= (config_.battery_step_temp_threshold - 3.5));
+        const bool thermal_step_trigger = config_.enable_battery_step_charging &&
+            ((temperature >= config_.battery_step_temp_threshold) || heat_rate_taper);
         const bool night_trickle_trigger = in_night_window && temperature >= 30.0;
 
         if ((thermal_step_trigger || night_trickle_trigger) && !battery_stepped_) {
@@ -600,9 +604,10 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
             target_node = battery_node_;
             night_trickle_active_ = (!thermal_step_trigger && night_trickle_trigger);
             need_step_down = true;
-        } else if (battery_stepped_ && !night_trickle_trigger &&
-                   temperature <= config_.battery_step_temp_threshold - 3.0 &&
-                   charging_heat_rate_cpm_ < 0.25) {
+        } else if (battery_stepped_ &&
+                   ((!night_trickle_trigger && temperature <= config_.battery_step_temp_threshold - 3.0 &&
+                     charging_heat_rate_cpm_ < 0.25) ||
+                    (!config_.enable_battery_step_charging && !night_trickle_trigger)) {
             night_trickle_active_ = false;
             rolled_back = rollback_battery_locked(releases);
         } else if (battery_stepped_) {
