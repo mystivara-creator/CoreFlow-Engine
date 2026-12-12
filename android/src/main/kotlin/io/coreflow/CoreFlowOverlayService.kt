@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -14,6 +16,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
@@ -32,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -121,11 +125,35 @@ class CoreFlowOverlayService : Service() {
     private var lastFlipCount: Long? = null
     private var lastFlipTimeMs: Long = 0L
     private var lastFpsText: String = "-- FPS"
+    private val screenInteractive = MutableStateFlow(true)
+    private var screenStateReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        screenInteractive.value = pm?.isInteractive ?: true
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> screenInteractive.value = true
+                    Intent.ACTION_SCREEN_OFF -> screenInteractive.value = false
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+        screenStateReceiver = receiver
+
         createNotificationChannel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -185,6 +213,10 @@ class CoreFlowOverlayService : Service() {
 
     override fun onDestroy() {
         pollJob?.cancel()
+        screenStateReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        screenStateReceiver = null
         hudView?.let { view ->
             runCatching { windowManager?.removeView(view) }
         }
@@ -374,6 +406,7 @@ class CoreFlowOverlayService : Service() {
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
             val mode = CoreFlowManager.detectPrivilegeMode(applicationContext)
             if (!recoveryChecked && mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
                 // Recover any override left by a previous process before adapting the current foreground app.
@@ -381,6 +414,17 @@ class CoreFlowOverlayService : Service() {
                 recoveryChecked = true
             }
             while (isActive) {
+                val interactive = pm?.isInteractive ?: screenInteractive.value
+                if (!interactive) {
+                    screenInteractive.value = false
+                    if (mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER &&
+                        NonRootAutonomousEngine.hasPendingGameModeRecovery(applicationContext)) {
+                        NonRootAutonomousEngine.restoreGameModeOverrides(applicationContext)
+                    }
+                    // Zero-wakeup deep sleep: suspend until ACTION_SCREEN_ON without spawning shell/dumpsys.
+                    screenInteractive.first { it }
+                    continue
+                }
                 // The foreground companion owns polling while visible; this service takes over only in background.
                 if (!headlessMode || !companionUiVisible) refreshOnce()
                 if (headlessMode && NonRootAutonomousEngine.isPaused(applicationContext) &&
