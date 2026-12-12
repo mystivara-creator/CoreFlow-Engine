@@ -26,9 +26,10 @@ class CoreFlowTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val targetPaused = !isPaused
         scope.launch {
             CoreFlowManager.detectPrivilegeMode(applicationContext)
+            val currentPaused = CoreFlowManager.getStatus().getOrNull()?.inspectionMode ?: isPaused
+            val targetPaused = !currentPaused
             val res = CoreFlowManager.setPaused(targetPaused)
             if (res.isSuccess) {
                 isPaused = targetPaused
