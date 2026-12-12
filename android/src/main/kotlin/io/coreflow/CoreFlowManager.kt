@@ -1282,6 +1282,7 @@ object CoreFlowManager {
                 JSONObject().apply {
                     put("bypass_on_gaming", status.powerConfig.bypassOnGaming)
                     put("charge_limit_pct", status.powerConfig.chargeLimitPct)
+                    put("night_trickle_charge", status.powerConfig.nightTrickleCharge)
                 },
             )
             put(
@@ -1325,6 +1326,9 @@ object CoreFlowManager {
                 if (pwr.has("charge_limit_pct")) {
                     val limit = pwr.optInt("charge_limit_pct", 0)
                     updates.add("charge_limit_pct=${if (limit in 60..95) limit else 0}")
+                }
+                if (pwr.has("night_trickle_charge")) {
+                    updates.add("night_trickle_charge=${if (pwr.optBoolean("night_trickle_charge", false)) "true" else "false"}")
                 }
             }
             root.optJSONObject("apps")?.let { apps ->
