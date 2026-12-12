@@ -122,6 +122,8 @@ void AppDnaStore::initialize(const std::string& state_dir) noexcept {
         e.persisted_uclamp_bias = e.uclamp_bias;
         e.persisted_efficiency_weight = e.efficiency_weight;
         e.persisted_natural_fps_cap = e.natural_fps_cap;
+        e.persisted_thermal_sensitivity_cpm = e.thermal_sensitivity_cpm;
+        e.persisted_launch_count = e.launch_count;
         e.persisted_on_disk = true;
         entries_[e.package_name] = std::move(e);
     }
@@ -261,10 +263,12 @@ void AppDnaStore::observe_context(
         ? vel
         : (e.avg_thermal_slope * 0.85 + vel * 0.15);
 
-    const double pos_vel = std::max(0.0, vel);
-    e.thermal_sensitivity_cpm = e.sample_count <= 1U
-        ? pos_vel
-        : (e.thermal_sensitivity_cpm * 0.85 + pos_vel * 0.15);
+    // Cooling is not a zero-heating observation: only positive rise samples update this EWMA.
+    if (vel > 0.05) {
+        e.thermal_sensitivity_cpm = e.thermal_sensitivity_cpm <= 0.0
+            ? vel
+            : (e.thermal_sensitivity_cpm * 0.85 + vel * 0.15);
+    }
 
     const double pwr = (std::isfinite(sample.power_mw) && sample.power_mw > 0.0)
         ? std::clamp(sample.power_mw, 0.0, 30000.0)
@@ -403,8 +407,17 @@ bool AppDnaStore::has_significant_drift() const noexcept {
         }
         if (std::abs(e.uclamp_bias - e.persisted_uclamp_bias) >= kMinBiasDriftForFlush) return true;
         if (std::abs(e.efficiency_weight - e.persisted_efficiency_weight) >= kMinEfficiencyDriftForFlush) return true;
-        if (e.persisted_natural_fps_cap > 0.0 && e.sample_count >= kMinSamplesForCommit &&
+        if (e.sample_count >= kMinSamplesForCommit &&
             std::abs(e.natural_fps_cap - e.persisted_natural_fps_cap) >= kMinFpsDriftForFlush) {
+            return true;
+        }
+        if (e.sample_count >= kMinSamplesForCommit &&
+            std::abs(e.thermal_sensitivity_cpm - e.persisted_thermal_sensitivity_cpm) >=
+                kMinThermalSensitivityDriftForFlush) {
+            return true;
+        }
+        if (e.launch_count >= kMinSamplesForCommit &&
+            e.launch_count >= e.persisted_launch_count + kMinLaunchDriftForFlush) {
             return true;
         }
     }
@@ -444,6 +457,8 @@ bool AppDnaStore::flush_atomic_now(bool skip_probation) noexcept {
         e.persisted_uclamp_bias = e.uclamp_bias;
         e.persisted_efficiency_weight = e.efficiency_weight;
         e.persisted_natural_fps_cap = e.natural_fps_cap;
+        e.persisted_thermal_sensitivity_cpm = e.thermal_sensitivity_cpm;
+        e.persisted_launch_count = e.launch_count;
         e.persisted_on_disk = true;
     }
     dirty_ = false;
