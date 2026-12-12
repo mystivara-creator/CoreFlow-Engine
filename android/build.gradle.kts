@@ -23,8 +23,8 @@ android {
         applicationId = "io.coreflow.companion"
         minSdk = 33
         targetSdk = 36
-        versionCode = 64900 + ciBuildNumber
-        versionName = "6.2.3"
+        versionCode = 65000 + ciBuildNumber
+        versionName = "6.2.4"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -68,6 +68,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     compileOptions {
@@ -102,6 +103,10 @@ dependencies {
 
     // Persistent root shell for Magisk, KernelSU, KernelSU-Next & APatch
     implementation("com.github.topjohnwu.libsu:core:6.0.0")
+
+    // Non-root UID 2000 bridge compatible with both Shizuku & AxManager 3.0+
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     // Phase B: On-demand ONNX Runtime (lazy-loaded on dialogue/analysis open, closed on ON_STOP)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.19.2")

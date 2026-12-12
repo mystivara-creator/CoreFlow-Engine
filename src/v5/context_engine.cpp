@@ -273,6 +273,8 @@ bool ContextEngine::is_system_launcher_package(std::string_view pkg) noexcept {
     };
     return lower == "com.miui.home" ||
            lower == "com.mi.android.globallauncher" ||
+           lower == "com.mi.globalminusscreen" ||
+           lower == "com.miui.personalassistant" ||
            starts_with("com.android.launcher") ||
            lower == "com.google.android.apps.nexuslauncher" ||
            lower == "com.sec.android.app.launcher" ||

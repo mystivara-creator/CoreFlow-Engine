@@ -30,6 +30,7 @@ enum class StorageType : uint8_t {
 struct CpuClusterInfo {
     std::string policy_path;
     std::string governor;
+    std::string governor_path;
     std::vector<std::string> available_governors;
     std::string cur_freq_path;
     ClusterRole role{ClusterRole::Unknown};
@@ -71,6 +72,8 @@ struct StorageQueueInfo {
     std::string read_ahead_kb_path;
     std::string nr_requests_path;
     std::string scheduler_path;
+    std::string add_random_path;
+    std::string active_scheduler;
     uint64_t baseline_read_ahead_kb{128};
     uint64_t max_sectors_kb{0};
     uint64_t nr_requests{0};
@@ -81,8 +84,13 @@ struct StorageQueueInfo {
 struct VmNodesInfo {
     std::string swappiness_path;
     uint32_t baseline_swappiness{0};
+    std::string zram_comp_algorithm;
     std::string page_cluster_path;
     std::string vfs_cache_pressure_path;
+    std::string dirty_ratio_path;
+    std::string dirty_background_ratio_path;
+    std::string dirty_writeback_cs_path;
+    std::string stat_interval_path;
     std::string mglru_enabled_path;
     std::string mglru_min_ttl_path;
     bool mglru_oem_enabled{false};
@@ -91,6 +99,17 @@ struct VmNodesInfo {
     uint32_t baseline_watermark_scale_factor{10};
     std::string compact_memory_path;
     std::string extra_free_kbytes_path;
+};
+
+struct NetworkStackInfo {
+    std::string tcp_congestion_path;
+    std::string baseline_tcp_congestion;
+    std::vector<std::string> available_tcp_congestion;
+    std::string preferred_bbr_algo; // "bbr3" > "bbr2" > "bbr", or empty if kernel lacks BBR
+    std::string default_qdisc_path;
+    std::string baseline_qdisc;
+    std::string tcp_fastopen_path;
+    std::string tcp_ecn_path;
 };
 
 struct CgroupPathsInfo {
@@ -167,6 +186,7 @@ struct HardwareTopology {
     std::vector<MemoryBusNodeInfo> memory_bus_nodes;
     std::vector<StorageQueueInfo> storage_queues;
     VmNodesInfo vm;
+    NetworkStackInfo network;
     CgroupPathsInfo cgroups;
     std::vector<std::string> backlight_dirs;
     std::vector<std::string> drm_dpms_paths;
@@ -189,6 +209,8 @@ public:
     [[nodiscard]] std::optional<double> read_psi_avg10(const std::string& resource) const noexcept;
     [[nodiscard]] MemorySnapshot read_memory_snapshot() const noexcept;
     [[nodiscard]] std::optional<uint64_t> read_cluster_cur_freq_khz(const CpuClusterInfo& cluster) const noexcept;
+    // Refreshes live scaling_governor and re-binds governor tunable paths if the governor changed.
+    bool refresh_cluster_governor(CpuClusterInfo& cluster) const noexcept;
 
     [[nodiscard]] static const char* storage_type_name(StorageType type) noexcept;
     [[nodiscard]] static const char* cluster_role_name(ClusterRole role) noexcept;

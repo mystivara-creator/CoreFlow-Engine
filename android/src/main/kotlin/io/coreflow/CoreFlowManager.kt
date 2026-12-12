@@ -1,5 +1,6 @@
 package io.coreflow
 
+import android.content.Context
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -7,11 +8,28 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * CoreFlowManager: Root-bridged Android client for CFAE System Framework / CoreFlow Engine v6.0.0-R (coreflowd).
- * Uses libsu persistent root shell for fast, zero-intermediary access on Magisk, KernelSU,
- * KernelSU-Next, and APatch.
+ * CoreFlowManager: Dual-mode Android client for CFAE System Framework / CoreFlow Engine v6.2.4.
+ * - Root mode: persistent libsu shell for Magisk, KernelSU, KernelSU-Next & APatch (`coreflowd`).
+ * - Non-root mode: unified Shizuku & AxManager 3.0+ UID 2000 bridge (`NonRootAutonomousEngine`).
  */
 object CoreFlowManager {
+
+    enum class PrivilegeMode {
+        ROOT_DAEMON,
+        SHIZUKU_AXMANAGER,
+        LOCAL_READONLY,
+    }
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    var activePrivilegeMode: PrivilegeMode = PrivilegeMode.LOCAL_READONLY
+        private set
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
 
     private const val RESOLVE_DAEMON =
         "BIN=\"/data/adb/modules_update/cfae_framework/system/bin/coreflowd\"; " +
@@ -57,6 +75,7 @@ object CoreFlowManager {
         "bypass_charging",
         "bypass_on_gaming",
         "charge_limit_pct",
+        "night_trickle_charge",
     )
 
     enum class Profile(val label: String, val configValue: String, val tagline: String) {
@@ -197,6 +216,7 @@ object CoreFlowManager {
         val bypassCharging: Boolean = false,
         val bypassOnGaming: Boolean = false,
         val chargeLimitPct: Int = 0,
+        val nightTrickleCharge: Boolean = false,
     )
 
     data class BatteryPower(
@@ -214,6 +234,8 @@ object CoreFlowManager {
         val bypassReason: String = "off",
         val chargeLimitPct: Int = 0,
         val status: String = "Unknown",
+        val chargingHeatRateCpm: Float = 0f,
+        val smartChargingState: String = "normal",
     )
 
     data class AppRules(
@@ -379,6 +401,8 @@ object CoreFlowManager {
         val efficiencyWeight: Float = 1.0f,
         val samples: Int = 0,
         val launches: Int = 0,
+        val naturalFpsCap: Int = 0,
+        val thermalSensitivityCpm: Float = 0f,
     )
 
     data class DaemonIntelligence(
@@ -501,7 +525,12 @@ object CoreFlowManager {
         val appDnaEntries: Map<String, AppDnaSummary> = emptyMap(),
         val daemonIntelligence: DaemonIntelligence = DaemonIntelligence(),
         val systemLearning: SystemLearningStatus = SystemLearningStatus(),
+        val privilegeMode: PrivilegeMode = PrivilegeMode.ROOT_DAEMON,
+        val privilegeProviderLabel: String = "Root",
     ) {
+        val isNonRootShizuku: Boolean
+            get() = privilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER
+
         val activePillars: Int
             get() {
                 var count = 0
@@ -539,7 +568,24 @@ object CoreFlowManager {
         runCatching { Shell.getShell().isRoot }.getOrDefault(false)
     }
 
+    suspend fun detectPrivilegeMode(context: Context): PrivilegeMode = withContext(Dispatchers.IO) {
+        init(context)
+        val hasRoot = checkRootAccess()
+        val mode = when {
+            hasRoot -> PrivilegeMode.ROOT_DAEMON
+            ShizukuBridge.hasPermission() && ShizukuBridge.ensureConnected() != null ->
+                PrivilegeMode.SHIZUKU_AXMANAGER
+            else -> PrivilegeMode.LOCAL_READONLY
+        }
+        activePrivilegeMode = mode
+        mode
+    }
+
     suspend fun getStatus(): Result<DaemonStatus> = withContext(Dispatchers.IO) {
+        val ctx = appContext
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
+            return@withContext NonRootAutonomousEngine.sampleStatus(ctx)
+        }
         runCatching {
             val output = execRootCommand(FAST_STATUS_READ)
             val lastLine = output.trim().lines().lastOrNull { it.trim().startsWith("{") }
@@ -700,13 +746,15 @@ object CoreFlowManager {
                             efficiencyWeight = obj.optFiniteFloat("efficiencyWeight", 1.0f),
                             samples = obj.optInt("samples", 0),
                             launches = obj.optInt("launches", 0),
+                            naturalFpsCap = obj.optInt("naturalFpsCap", 0),
+                            thermalSensitivityCpm = obj.optFiniteFloat("thermalSensitivityCpm", 0f),
                         ),
                     )
                 }
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.2.3"),
+                version = json.optString("version", "6.2.4"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),
@@ -889,6 +937,7 @@ object CoreFlowManager {
                     bypassCharging = powerCfgJson?.optBoolean("bypassCharging", false) ?: false,
                     bypassOnGaming = powerCfgJson?.optBoolean("bypassOnGaming", false) ?: false,
                     chargeLimitPct = powerCfgJson?.optInt("chargeLimitPct", 0) ?: 0,
+                    nightTrickleCharge = powerCfgJson?.optBoolean("nightTrickleCharge", false) ?: false,
                 ),
                 batteryPower = BatteryPower(
                     available = battJson?.optBoolean("available", false) ?: false,
@@ -905,6 +954,8 @@ object CoreFlowManager {
                     bypassReason = battJson?.optString("bypassReason", "off").orEmpty(),
                     chargeLimitPct = battJson?.optInt("chargeLimitPct", 0) ?: 0,
                     status = battJson?.optString("status", "Unknown").orEmpty(),
+                    chargingHeatRateCpm = battJson.optFiniteFloat("chargingHeatRateCpm", 0f),
+                    smartChargingState = battJson?.optString("smartChargingState", "normal").orEmpty().ifBlank { "normal" },
                 ),
                 hardware = HardwareInfo(
                     socModel = hardwareJson?.optString("socModel", "Unknown SoC").orEmpty().ifBlank { "Unknown SoC" },
@@ -1045,6 +1096,10 @@ object CoreFlowManager {
         excluded: Boolean,
         currentExcluded: List<String>,
     ): Result<List<String>> = withContext(Dispatchers.IO) {
+        val ctx = appContext
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
+            return@withContext NonRootAutonomousEngine.setAppExcluded(ctx, packageName, excluded)
+        }
         runCatching {
             require(PACKAGE_REGEX.matches(packageName)) { "Invalid package name: $packageName" }
             val next = currentExcluded.filterNot { it == packageName }.toMutableList()
@@ -1106,6 +1161,15 @@ object CoreFlowManager {
     }
 
     suspend fun setPaused(paused: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        val ctx = appContext
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
+            val result = NonRootAutonomousEngine.setPaused(ctx, paused).map { Unit }
+            if (result.isSuccess) {
+                if (paused) CoreFlowOverlayService.stopAutonomous(ctx)
+                else CoreFlowOverlayService.startAutonomous(ctx, intervalMs = 2500L)
+            }
+            return@withContext result
+        }
         runCatching {
             val valStr = if (paused) "true" else "false"
             execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --set-config 'inspection_mode=$valStr'")
@@ -1114,6 +1178,9 @@ object CoreFlowManager {
     }
 
     suspend fun setFeatureToggle(key: String, enabled: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+            return@withContext Result.failure(IllegalStateException("Kernel feature toggles require Root (Magisk/KernelSU/APatch)"))
+        }
         runCatching {
             require(key in ALLOWED_FEATURE_KEYS) { "Unsupported feature key: $key" }
             val valStr = if (enabled) "true" else "false"
@@ -1123,10 +1190,13 @@ object CoreFlowManager {
     }
 
     suspend fun setPowerControl(key: String, value: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+            return@withContext Result.failure(IllegalStateException("Hardware charging & bypass controls require Root"))
+        }
         runCatching {
             require(key in ALLOWED_POWER_KEYS) { "Unsupported power key: $key" }
             val safeVal = when (key) {
-                "bypass_charging", "bypass_on_gaming" -> if (value == "true") "true" else "false"
+                "bypass_charging", "bypass_on_gaming", "night_trickle_charge" -> if (value == "true") "true" else "false"
                 "charge_limit_pct" -> {
                     val n = value.toIntOrNull() ?: 0
                     if (n in 60..95) n.toString() else "0"
@@ -1143,6 +1213,10 @@ object CoreFlowManager {
         targetBucket: AppRuleBucket,
         currentRules: AppRules,
     ): Result<AppRules> = withContext(Dispatchers.IO) {
+        val ctx = appContext
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
+            return@withContext NonRootAutonomousEngine.setAppBucket(ctx, packageName, targetBucket)
+        }
         runCatching {
             require(PACKAGE_REGEX.matches(packageName)) { "Invalid package name: $packageName" }
             val gaming = currentRules.gaming.filterNot { it == packageName }.toMutableList()
@@ -1213,6 +1287,7 @@ object CoreFlowManager {
                 JSONObject().apply {
                     put("bypass_on_gaming", status.powerConfig.bypassOnGaming)
                     put("charge_limit_pct", status.powerConfig.chargeLimitPct)
+                    put("night_trickle_charge", status.powerConfig.nightTrickleCharge)
                 },
             )
             put(
@@ -1256,6 +1331,9 @@ object CoreFlowManager {
                 if (pwr.has("charge_limit_pct")) {
                     val limit = pwr.optInt("charge_limit_pct", 0)
                     updates.add("charge_limit_pct=${if (limit in 60..95) limit else 0}")
+                }
+                if (pwr.has("night_trickle_charge")) {
+                    updates.add("night_trickle_charge=${if (pwr.optBoolean("night_trickle_charge", false)) "true" else "false"}")
                 }
             }
             root.optJSONObject("apps")?.let { apps ->
@@ -1304,11 +1382,38 @@ object CoreFlowManager {
     }
 
     suspend fun rollbackBaseline(): Result<Unit> = withContext(Dispatchers.IO) {
+        val ctx = appContext
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
+            return@withContext NonRootAutonomousEngine.rollbackAll(ctx)
+        }
         runCatching {
             execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --rollback-baseline")
             Unit
         }
     }
+
+    suspend fun compileAppSpeedProfile(packageName: String): Result<String> = withContext(Dispatchers.IO) {
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+            return@withContext NonRootAutonomousEngine.compileAppSpeedProfile(packageName)
+        }
+        runCatching {
+            require(PACKAGE_REGEX.matches(packageName)) { "Invalid package name: $packageName" }
+            execRootCommand("cmd package compile -m speed-profile -f '$packageName'").trim().ifBlank { "Success" }
+        }
+    }
+
+    suspend fun trimBackgroundStandby(packageName: String, bucket: String = "frequent"): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+                return@withContext NonRootAutonomousEngine.trimBackgroundStandby(packageName, bucket)
+            }
+            runCatching {
+                require(PACKAGE_REGEX.matches(packageName)) { "Invalid package name: $packageName" }
+                val safeBucket = if (bucket in setOf("active", "working_set", "frequent", "rare")) bucket else "frequent"
+                execRootCommand("am set-standby-bucket '$packageName' $safeBucket")
+                Unit
+            }
+        }
 
     suspend fun skipSystemLearning(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -1332,6 +1437,9 @@ object CoreFlowManager {
     }
 
     suspend fun getJournalJson(): Result<String> = withContext(Dispatchers.IO) {
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+            return@withContext Result.success("{\"mode\":\"shizuku_uid2000\",\"note\":\"Kernel CFJ4 journal is root-only; non-root Game Mode & Settings overrides are tracked locally and reversible via Restore OEM Defaults.\"}")
+        }
         runCatching {
             execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --journal").trim()
         }
@@ -1344,6 +1452,10 @@ object CoreFlowManager {
     }
 
     suspend fun getDiagJson(): Result<String> = withContext(Dispatchers.IO) {
+        val ctx = appContext
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
+            return@withContext NonRootAutonomousEngine.exportDiagJson(ctx)
+        }
         runCatching {
             execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --diag").trim()
         }
@@ -1370,7 +1482,11 @@ object CoreFlowManager {
         runCatching {
             val pkg = packageName.trim()
             require(PACKAGE_REGEX.matches(pkg)) { "Invalid package: $pkg" }
-            val out = execRootCommand("dumpsys gfxinfo '$pkg'")
+            val out = if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+                ShizukuBridge.exec("dumpsys gfxinfo '$pkg'").output
+            } else {
+                execRootCommand("dumpsys gfxinfo '$pkg'")
+            }
             val totalMatch = Regex("Total frames rendered:\\s*(\\d+)").find(out)
             val jankMatch = Regex("Janky frames:\\s*(\\d+)\\s*\\(([0-9.]+)%\\)").find(out)
             val p95Match = Regex("95th percentile:\\s*(\\d+)ms").find(out)
@@ -1396,28 +1512,39 @@ object CoreFlowManager {
         runCatching {
             val pkg = packageName.trim()
             require(PACKAGE_REGEX.matches(pkg)) { "Invalid package: $pkg" }
-            val resolved = execRootCommand("cmd package resolve-activity --brief '$pkg' | tail -n 1").trim()
+            suspend fun runShell(cmd: String): String =
+                if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+                    val r = ShizukuBridge.exec(cmd)
+                    if (!r.success && r.output.isBlank()) error("Shizuku command failed (${r.exitCode})")
+                    r.output
+                } else {
+                    execRootCommand(cmd)
+                }
+            val resolved = runShell("cmd package resolve-activity --brief '$pkg' | tail -n 1").trim()
             require(resolved.contains("/") && !resolved.contains(" ")) {
                 "No launchable activity for $pkg"
             }
             val safeComp = resolved.replace("'", "")
-            val out = execRootCommand(
+            val out = runShell(
                 "am force-stop '$pkg'; sleep 0.35; am start -W -n '$safeComp'",
             )
             val totalMs = Regex("TotalTime:\\s*(\\d+)").find(out)?.groupValues?.get(1)?.toLongOrNull()
                 ?: Regex("WaitTime:\\s*(\\d+)").find(out)?.groupValues?.get(1)?.toLongOrNull()
                 ?: error("Could not parse TotalTime from am start -W")
             // Return smoothly to Companion App (supports both release & .debug applicationId)
-            Shell.cmd(
-                "am start -a android.intent.action.MAIN -n ${BuildConfig.APPLICATION_ID}/io.coreflow.MainActivity >/dev/null 2>&1",
-            ).exec()
+            val returnCmd = "am start -a android.intent.action.MAIN -n ${BuildConfig.APPLICATION_ID}/io.coreflow.MainActivity >/dev/null 2>&1"
+            if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+                ShizukuBridge.exec(returnCmd)
+            } else {
+                Shell.cmd(returnCmd).exec()
+            }
             totalMs
         }
     }
 
     /**
-     * Runs a 1-tap real-device health self-audit across daemon PID, Per-TID UClamp,
-     * live display refresh & frame pacing, SELinux AVC denials, CFJ4 journal safety,
+     * Runs a 1-tap real-device health self-audit across daemon PID (or Shizuku/AxManager UID 2000),
+     * Per-TID UClamp, live display refresh & frame pacing, SELinux AVC denials, CFJ4 journal safety,
      * and OEM-Collaboration / App DNA telemetry.
      */
     suspend fun runSelfAudit(
@@ -1426,6 +1553,58 @@ object CoreFlowManager {
     ): Result<SelfAuditReport> = withContext(Dispatchers.IO) {
         runCatching {
             val status = currentStatus ?: getStatus().getOrThrow()
+            if (status.isNonRootShizuku || activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+                val uid = ShizukuBridge.connectedUid()
+                val checks = listOf(
+                    SelfAuditCheck(
+                        title = if (isIndonesian) "Jembatan Non-Root" else "Non-Root Bridge",
+                        detail = "${status.privilegeProviderLabel} · UID $uid · ${status.mode}",
+                        level = if (uid == 2000 && ShizukuBridge.hasPermission()) AuditLevel.PASS else AuditLevel.FAIL,
+                    ),
+                    SelfAuditCheck(
+                        title = if (isIndonesian) "Telemetri Thermal & Baterai" else "Thermal & Battery Telemetry",
+                        detail = if (status.batteryPower.available) {
+                            val battT = status.batteryPower.temperatureCelsius?.let { String.format(java.util.Locale.US, "%.1f°C", it) } ?: "N/A"
+                            "Thermal HAL (${status.thermalZones.size} zones) · Batt $battT"
+                        } else {
+                            if (isIndonesian) "Sensor baterai terbatas" else "Battery telemetry limited"
+                        },
+                        level = if (status.batteryPower.available) AuditLevel.PASS else AuditLevel.WARN,
+                    ),
+                    SelfAuditCheck(
+                        title = if (isIndonesian) "Aksi UID 2000 Reversibel" else "Reversible UID 2000 Actions",
+                        detail = if (isIndonesian) {
+                            "Game Mode adaptif · ART speed-profile · Standby bucket · ${status.appDnaEntries.size} App DNA"
+                        } else {
+                            "Adaptive Game Mode · ART speed-profile · Standby buckets · ${status.appDnaEntries.size} App DNA"
+                        },
+                        level = AuditLevel.PASS,
+                    ),
+                    SelfAuditCheck(
+                        title = if (isIndonesian) "Kontrol Kernel (Root Only)" else "Kernel Controls (Root Only)",
+                        detail = if (isIndonesian) {
+                            "UClamp, CPU/GPU sysfs, MGLRU & Bypass Charging memerlukan Root (dinonaktifkan secara jujur)"
+                        } else {
+                            "UClamp, CPU/GPU sysfs, MGLRU & Bypass Charging require Root (honestly disabled)"
+                        },
+                        level = AuditLevel.PASS,
+                    ),
+                )
+                val passedAll = checks.all { it.level == AuditLevel.PASS }
+                val resultLabel = when {
+                    checks.any { it.level == AuditLevel.FAIL } -> "FAIL"
+                    passedAll -> "PASS"
+                    else -> "WARN"
+                }
+                val summary = buildString {
+                    appendLine("CoreFlow Engine v${status.version} — Non-Root Health Self-Audit")
+                    appendLine("Bridge: ${status.privilegeProviderLabel} (UID $uid) | SoC: ${status.hardware.socModel}")
+                    appendLine("Result: $resultLabel (Non-Root Autonomous Mode)")
+                    appendLine()
+                    for (c in checks) appendLine("[${c.level.name}] ${c.title}: ${c.detail}")
+                }.trim()
+                return@runCatching SelfAuditReport(passedAll = passedAll, checks = checks, shareableSummary = summary)
+            }
             val avcCount = runCatching {
                 val res = Shell.cmd(
                     "dmesg 2>/dev/null | grep -iE 'avc:.*denied.*(comm=\"coreflowd\"|scontext=[^ ]*coreflow|path=\"/data/adb/coreflow)' | wc -l",

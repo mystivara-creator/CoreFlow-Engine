@@ -456,7 +456,11 @@ HardwareTopology HardwareProbe::discover() const noexcept {
 
             CpuClusterInfo info{};
             info.policy_path = pdir.string();
-            info.governor = read_first_line(pdir / "scaling_governor");
+            const fs::path gov_path = pdir / "scaling_governor";
+            info.governor = read_first_line(gov_path);
+            if (is_regular_writable(gov_path)) {
+                info.governor_path = gov_path.string();
+            }
             {
                 std::istringstream gov_ss(read_first_line(pdir / "scaling_available_governors"));
                 std::string gov;
@@ -637,8 +641,10 @@ HardwareTopology HardwareProbe::discover() const noexcept {
                 break;
             }
         }
-        // MediaTek Dimensity GED / gpufreqv2 telemetry discovery (when devfreq is absent)
-        if (!topo.gpu.available) {
+        // MediaTek Dimensity/Helio GED / gpufreqv2 telemetry discovery:
+        // runs both when devfreq is absent AND when Mali devfreq (e.g. 13040000.mali) exposes OPPs
+        // without a devfreq-local load/utilization file.
+        if (!topo.gpu.available || (!topo.gpu.is_kgsl && topo.gpu.busy_path.empty())) {
             const std::array<fs::path, 4> mtk_busy_candidates{
                 sys / "kernel/ged/hal/gpu_utilization",
                 sys / "module/ged/parameters/gpu_loading",
@@ -647,14 +653,17 @@ HardwareTopology HardwareProbe::discover() const noexcept {
             };
             for (const auto& cand : mtk_busy_candidates) {
                 if (!is_regular_readable(cand)) continue;
+                const bool had_devfreq = topo.gpu.available;
                 topo.gpu.available = true;
                 topo.gpu.is_kgsl = false;
                 topo.gpu.is_mtk_ged = true;
-                topo.gpu.device_path = cand.parent_path().string();
                 topo.gpu.busy_path = cand.string();
-                const auto model_txt = read_first_line(sys / "kernel/gpu/gpu_model");
-                topo.gpu.model = model_txt.empty() ? "MediaTek Mali/Immortalis (GED)" : model_txt;
-                if (is_regular_writable(sys / "kernel/gpu/gpu_max_clock")) {
+                if (!had_devfreq) {
+                    topo.gpu.device_path = cand.parent_path().string();
+                    const auto model_txt = read_first_line(sys / "kernel/gpu/gpu_model");
+                    topo.gpu.model = model_txt.empty() ? "MediaTek Mali/Immortalis (GED)" : model_txt;
+                }
+                if (topo.gpu.devfreq_opps_hz.size() < 2U && is_regular_writable(sys / "kernel/gpu/gpu_max_clock")) {
                     const auto opps = parse_u64_list_sorted(read_first_line(sys / "kernel/gpu/gpu_freq_table"));
                     if (opps.size() >= 2U) {
                         topo.gpu.devfreq_opps_hz = opps;
@@ -788,8 +797,21 @@ HardwareTopology HardwareProbe::discover() const noexcept {
             if (is_regular_writable(qdir / "nr_requests")) {
                 qi.nr_requests_path = (qdir / "nr_requests").string();
             }
-            if (is_regular_writable(qdir / "scheduler")) {
-                qi.scheduler_path = (qdir / "scheduler").string();
+            if (is_regular_writable(qdir / "add_random")) {
+                qi.add_random_path = (qdir / "add_random").string();
+            }
+            if (is_regular_readable(qdir / "scheduler")) {
+                const std::string sched_raw = read_first_line(qdir / "scheduler");
+                const size_t lb = sched_raw.find('[');
+                const size_t rb = (lb != std::string::npos) ? sched_raw.find(']', lb + 1U) : std::string::npos;
+                if (lb != std::string::npos && rb != std::string::npos && rb > lb + 1U) {
+                    qi.active_scheduler = sched_raw.substr(lb + 1U, rb - lb - 1U);
+                } else {
+                    qi.active_scheduler = sched_raw;
+                }
+                if (is_regular_writable(qdir / "scheduler")) {
+                    qi.scheduler_path = (qdir / "scheduler").string();
+                }
             }
             if (!is_dm && (topo.primary_storage == StorageType::Unknown ||
                 (topo.primary_storage == StorageType::SolidState && qi.type != StorageType::SolidState))) {
@@ -807,8 +829,20 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
     }
 
-    // 6. VM & MGLRU nodes
+    // 6. VM, ZRAM Compression & MGLRU nodes
     {
+        const fs::path zram_comp = sys / "block/zram0/comp_algorithm";
+        if (is_regular_readable(zram_comp)) {
+            const std::string raw = read_first_line(zram_comp);
+            const size_t lb = raw.find('[');
+            const size_t rb = (lb != std::string::npos) ? raw.find(']', lb + 1U) : std::string::npos;
+            if (lb != std::string::npos && rb != std::string::npos && rb > lb + 1U) {
+                topo.vm.zram_comp_algorithm = raw.substr(lb + 1U, rb - lb - 1U);
+            } else if (!raw.empty()) {
+                std::istringstream ss(raw);
+                ss >> topo.vm.zram_comp_algorithm;
+            }
+        }
         const fs::path vm_root = proc / "sys/vm";
         if (is_regular_writable(vm_root / "swappiness")) {
             topo.vm.swappiness_path = (vm_root / "swappiness").string();
@@ -820,6 +854,10 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
         if (is_regular_writable(vm_root / "page-cluster")) topo.vm.page_cluster_path = (vm_root / "page-cluster").string();
         if (is_regular_writable(vm_root / "vfs_cache_pressure")) topo.vm.vfs_cache_pressure_path = (vm_root / "vfs_cache_pressure").string();
+        if (is_regular_writable(vm_root / "dirty_ratio")) topo.vm.dirty_ratio_path = (vm_root / "dirty_ratio").string();
+        if (is_regular_writable(vm_root / "dirty_background_ratio")) topo.vm.dirty_background_ratio_path = (vm_root / "dirty_background_ratio").string();
+        if (is_regular_writable(vm_root / "dirty_writeback_centisecs")) topo.vm.dirty_writeback_cs_path = (vm_root / "dirty_writeback_centisecs").string();
+        if (is_regular_writable(vm_root / "stat_interval")) topo.vm.stat_interval_path = (vm_root / "stat_interval").string();
         if (is_regular_writable(vm_root / "compaction_proactiveness")) topo.vm.compaction_proactiveness_path = (vm_root / "compaction_proactiveness").string();
         if (is_regular_writable(vm_root / "watermark_scale_factor")) {
             topo.vm.watermark_scale_factor_path = (vm_root / "watermark_scale_factor").string();
@@ -848,6 +886,52 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
         const fs::path mglru = sys / "kernel/mm/lru_gen/min_ttl_ms";
         if (is_regular_writable(mglru)) topo.vm.mglru_min_ttl_path = mglru.string();
+    }
+
+    // 6b. Network / TCP Congestion Control & Queue Discipline discovery
+    {
+        const fs::path net_ipv4 = proc / "sys/net/ipv4";
+        const fs::path net_core = proc / "sys/net/core";
+        const fs::path tcp_cc = net_ipv4 / "tcp_congestion_control";
+        if (is_regular_readable(tcp_cc)) {
+            topo.network.baseline_tcp_congestion = read_first_line(tcp_cc);
+            if (is_regular_writable(tcp_cc)) {
+                topo.network.tcp_congestion_path = tcp_cc.string();
+            }
+        }
+        const fs::path tcp_avail = net_ipv4 / "tcp_available_congestion_control";
+        if (is_regular_readable(tcp_avail)) {
+            std::istringstream ss(read_first_line(tcp_avail));
+            std::string alg;
+            while (ss >> alg && topo.network.available_tcp_congestion.size() < 16U) {
+                if (std::find(topo.network.available_tcp_congestion.begin(),
+                              topo.network.available_tcp_congestion.end(), alg) ==
+                    topo.network.available_tcp_congestion.end()) {
+                    topo.network.available_tcp_congestion.push_back(alg);
+                }
+            }
+            for (const char* pref : {"bbr3", "bbr2", "bbr"}) {
+                if (std::find(topo.network.available_tcp_congestion.begin(),
+                              topo.network.available_tcp_congestion.end(), pref) !=
+                    topo.network.available_tcp_congestion.end()) {
+                    topo.network.preferred_bbr_algo = pref;
+                    break;
+                }
+            }
+        }
+        const fs::path qdisc = net_core / "default_qdisc";
+        if (is_regular_readable(qdisc)) {
+            topo.network.baseline_qdisc = read_first_line(qdisc);
+            if (is_regular_writable(qdisc)) {
+                topo.network.default_qdisc_path = qdisc.string();
+            }
+        }
+        if (is_regular_writable(net_ipv4 / "tcp_fastopen")) {
+            topo.network.tcp_fastopen_path = (net_ipv4 / "tcp_fastopen").string();
+        }
+        if (is_regular_writable(net_ipv4 / "tcp_ecn")) {
+            topo.network.tcp_ecn_path = (net_ipv4 / "tcp_ecn").string();
+        }
     }
 
     // 7. Backlights, Display Power (OLED/DRM/FB) & Live Refresh Rate (DRM + Graphics + Xiaomi mi_display + SDE CRTC)
@@ -1274,6 +1358,48 @@ std::optional<uint64_t> HardwareProbe::read_cluster_cur_freq_khz(const CpuCluste
         return khz;
     }
     return std::nullopt;
+}
+
+bool HardwareProbe::refresh_cluster_governor(CpuClusterInfo& cluster) const noexcept {
+    if (cluster.policy_path.empty()) return false;
+    const fs::path pdir(cluster.policy_path);
+    const std::string live_gov = read_first_line(pdir / "scaling_governor");
+    if (live_gov.empty() || live_gov == cluster.governor) return false;
+
+    cluster.governor = live_gov;
+    cluster.hispeed_freq_path.clear();
+    cluster.hispeed_load_path.clear();
+    cluster.up_rate_limit_path.clear();
+    cluster.down_rate_limit_path.clear();
+    cluster.rate_limit_path.clear();
+    cluster.boost_path.clear();
+    cluster.baseline_up_rate_limit_us = 0U;
+    cluster.has_baseline_up_rate_limit = false;
+    cluster.baseline_down_rate_limit_us = 0U;
+    cluster.has_baseline_down_rate_limit = false;
+
+    if (live_gov != "performance" && live_gov != "powersave" && live_gov != "userspace") {
+        cluster.hispeed_freq_path = find_governor_tunable(pdir, live_gov, "hispeed_freq").string();
+        cluster.hispeed_load_path = find_governor_tunable(pdir, live_gov, "hispeed_load").string();
+        cluster.up_rate_limit_path = find_governor_tunable(pdir, live_gov, "up_rate_limit_us").string();
+        cluster.down_rate_limit_path = find_governor_tunable(pdir, live_gov, "down_rate_limit_us").string();
+        if (cluster.up_rate_limit_path.empty()) {
+            cluster.rate_limit_path = find_governor_tunable(pdir, live_gov, "rate_limit_us").string();
+        }
+        cluster.boost_path = find_governor_tunable(pdir, live_gov, "boost").string();
+        uint64_t rate_val = 0U;
+        if (!cluster.up_rate_limit_path.empty() &&
+            parse_u64(read_first_line(cluster.up_rate_limit_path), rate_val)) {
+            cluster.baseline_up_rate_limit_us = rate_val;
+            cluster.has_baseline_up_rate_limit = true;
+        }
+        if (!cluster.down_rate_limit_path.empty() &&
+            parse_u64(read_first_line(cluster.down_rate_limit_path), rate_val)) {
+            cluster.baseline_down_rate_limit_us = rate_val;
+            cluster.has_baseline_down_rate_limit = true;
+        }
+    }
+    return true;
 }
 
 } // namespace coreflow::v5

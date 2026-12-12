@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -14,6 +16,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
@@ -32,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -52,19 +56,51 @@ class CoreFlowOverlayService : Service() {
         private const val NOTIF_ID = 5101
         const val ACTION_STOP = "io.coreflow.overlay.STOP"
         const val EXTRA_INTERVAL_MS = "interval_ms"
+        const val EXTRA_HEADLESS = "headless"
+        private const val SERVICE_PREFS = "coreflow_service_state"
+        private const val KEY_HEADLESS = "headless_autonomous"
 
         private val _running = MutableStateFlow(false)
+        @Volatile private var companionUiVisible = false
         val running: StateFlow<Boolean> = _running.asStateFlow()
+
+        fun setCompanionUiVisible(visible: Boolean) {
+            companionUiVisible = visible
+        }
 
         fun start(context: Context, intervalMs: Long = 1500L) {
             if (!Settings.canDrawOverlays(context)) return
+            context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, false).apply()
             val intent = Intent(context, CoreFlowOverlayService::class.java)
                 .putExtra(EXTRA_INTERVAL_MS, intervalMs.coerceIn(750L, 5000L))
+                .putExtra(EXTRA_HEADLESS, false)
             context.startForegroundService(intent)
         }
 
-        fun stop(context: Context) {
+        /** Starts the adaptive UID 2000 control loop without creating a visible HUD window. */
+        fun startAutonomous(context: Context, intervalMs: Long = 2500L) {
+            if (_running.value || (NonRootAutonomousEngine.isPaused(context) &&
+                    !NonRootAutonomousEngine.hasPendingGameModeRecovery(context))) {
+                return // Visible HUD owns polling; a paused engine only runs to finish pending recovery.
+            }
+            context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, true).apply()
+            val intent = Intent(context, CoreFlowOverlayService::class.java)
+                .putExtra(EXTRA_INTERVAL_MS, intervalMs.coerceIn(2000L, 5000L))
+                .putExtra(EXTRA_HEADLESS, true)
+            context.startForegroundService(intent)
+        }
+
+        fun stopAutonomous(context: Context) {
+            if (_running.value) return // Preserve a user-visible HUD; only stop the headless control loop.
+            context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, false).apply()
             context.stopService(Intent(context, CoreFlowOverlayService::class.java))
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, CoreFlowOverlayService::class.java).setAction(ACTION_STOP))
         }
     }
 
@@ -83,41 +119,104 @@ class CoreFlowOverlayService : Service() {
     private var isBypassConfig = false
     private var isExpanded = false
     private var intervalMs = 1500L
+    private var headlessMode = false
+    private var recoveryChecked = false
 
     private var lastFlipCount: Long? = null
     private var lastFlipTimeMs: Long = 0L
     private var lastFpsText: String = "-- FPS"
+    private val screenInteractive = MutableStateFlow(true)
+    private var screenStateReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        screenInteractive.value = pm?.isInteractive ?: true
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                when (intent?.action) {
+                    Intent.ACTION_SCREEN_ON -> screenInteractive.value = true
+                    Intent.ACTION_SCREEN_OFF -> screenInteractive.value = false
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+        screenStateReceiver = receiver
+
         createNotificationChannel()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIF_ID, buildNotification())
         }
-        if (!Settings.canDrawOverlays(this)) {
-            stopSelf()
-            return
-        }
-        attachHudOverlay()
-        _running.value = true
+        // Window attachment is deferred until onStartCommand so headless mode needs no overlay permission.
+        _running.value = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            scope.launch {
+                val restored = if (headlessMode) {
+                    NonRootAutonomousEngine.setPaused(this@CoreFlowOverlayService, true).map { Unit }
+                } else {
+                    NonRootAutonomousEngine.restoreGameModeOverrides(this@CoreFlowOverlayService)
+                }
+                if (restored.isSuccess) {
+                    getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                        .edit().putBoolean(KEY_HEADLESS, false).apply()
+                    stopSelf()
+                } else {
+                    // Keep the foreground service alive and its recovery journal intact; retry on next user action.
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(NOTIF_ID, buildNotification())
+                }
+            }
+            return START_STICKY
+        }
+        headlessMode = intent?.getBooleanExtra(EXTRA_HEADLESS, false)
+            ?: getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HEADLESS, false)
+        intervalMs = intent?.getLongExtra(EXTRA_INTERVAL_MS, if (headlessMode) 2500L else 1500L)
+            ?.coerceIn(if (headlessMode) 2000L else 750L, 5000L)
+            ?: if (headlessMode) 2500L else 1500L
+        if (headlessMode && NonRootAutonomousEngine.isPaused(this) &&
+            !NonRootAutonomousEngine.hasPendingGameModeRecovery(this)) {
+            getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, false).apply()
             stopSelf()
             return START_NOT_STICKY
         }
-        intervalMs = intent?.getLongExtra(EXTRA_INTERVAL_MS, 1500L)?.coerceIn(750L, 5000L) ?: 1500L
+        if (headlessMode) {
+            _running.value = false
+        } else {
+            if (!Settings.canDrawOverlays(this)) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            if (hudView == null) attachHudOverlay()
+            _running.value = true
+        }
+        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
         startPolling()
         return START_STICKY
     }
 
     override fun onDestroy() {
         pollJob?.cancel()
+        screenStateReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+        }
+        screenStateReceiver = null
         hudView?.let { view ->
             runCatching { windowManager?.removeView(view) }
         }
@@ -307,33 +406,59 @@ class CoreFlowOverlayService : Service() {
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val mode = CoreFlowManager.detectPrivilegeMode(applicationContext)
+            if (!recoveryChecked && mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
+                // Recover any override left by a previous process before adapting the current foreground app.
+                NonRootAutonomousEngine.restoreGameModeOverrides(applicationContext)
+                recoveryChecked = true
+            }
             while (isActive) {
-                refreshOnce()
+                val interactive = pm?.isInteractive ?: screenInteractive.value
+                if (!interactive) {
+                    screenInteractive.value = false
+                    if (mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER &&
+                        NonRootAutonomousEngine.hasPendingGameModeRecovery(applicationContext)) {
+                        NonRootAutonomousEngine.restoreGameModeOverrides(applicationContext)
+                    }
+                    // Zero-wakeup deep sleep: suspend until ACTION_SCREEN_ON without spawning shell/dumpsys.
+                    screenInteractive.first { it }
+                    continue
+                }
+                // The foreground companion owns polling while visible; this service takes over only in background.
+                if (!headlessMode || !companionUiVisible) refreshOnce()
+                if (headlessMode && NonRootAutonomousEngine.isPaused(applicationContext) &&
+                    !NonRootAutonomousEngine.hasPendingGameModeRecovery(applicationContext)) {
+                    stopSelf()
+                    break
+                }
                 delay(intervalMs)
             }
         }
     }
 
     private suspend fun refreshOnce() {
-        val nowMs = SystemClock.elapsedRealtime()
-        val elapsedMs = nowMs - lastFlipTimeMs
-        if (lastFlipCount == null || elapsedMs >= 450L) {
-            val flips = CoreFlowManager.readSurfaceFlingerFlipCount()
-            if (flips != null && lastFlipCount != null && elapsedMs >= 450L) {
-                val dFrames = flips - lastFlipCount!!
-                val dtSec = elapsedMs / 1000.0
-                if (dFrames >= 0L) {
-                    val fps = (dFrames / dtSec).roundToInt().coerceIn(0, 240)
-                    lastFpsText = "$fps FPS"
+        if (!headlessMode) {
+            val nowMs = SystemClock.elapsedRealtime()
+            val elapsedMs = nowMs - lastFlipTimeMs
+            if (lastFlipCount == null || elapsedMs >= 450L) {
+                val flips = CoreFlowManager.readSurfaceFlingerFlipCount()
+                if (flips != null && lastFlipCount != null && elapsedMs >= 450L) {
+                    val dFrames = flips - lastFlipCount!!
+                    val dtSec = elapsedMs / 1000.0
+                    if (dFrames >= 0L) {
+                        val fps = (dFrames / dtSec).roundToInt().coerceIn(0, 240)
+                        lastFpsText = "$fps FPS"
+                    }
+                } else if (flips == null) {
+                    lastFpsText = "-- FPS"
                 }
-            } else if (flips == null) {
-                lastFpsText = "-- FPS"
+                if (flips != null) {
+                    lastFlipCount = flips
+                    lastFlipTimeMs = nowMs
+                }
             }
-            if (flips != null) {
-                lastFlipCount = flips
-                lastFlipTimeMs = nowMs
             }
-        }
         val fpsText = lastFpsText
 
         val status = CoreFlowManager.getStatus().getOrNull()
@@ -394,10 +519,10 @@ class CoreFlowOverlayService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "CoreFlow Live HUD",
+            "CoreFlow Autonomous Control",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Keeps the draggable CoreFlow v6 Game HUD & mini panel active."
+            description = "Keeps the user-initiated CoreFlow adaptive system optimization loop active."
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)
@@ -418,12 +543,12 @@ class CoreFlowOverlayService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_coreflow_tile)
-            .setContentTitle("CoreFlow v6 Live HUD Active")
-            .setContentText("Tap HUD to expand Game Panel, or tap Stop to dismiss.")
+            .setContentTitle(if (headlessMode) "CoreFlow Autonomous Optimization Active" else "CoreFlow v6 Live HUD Active")
+            .setContentText(if (headlessMode) "UID 2000 adaptive control loop active. Tap Stop to restore Game Mode and exit." else "Tap HUD to expand Game Panel, or tap Stop to dismiss.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(
-                Notification.Action.Builder(null, "Stop HUD", stopIntent).build(),
+                Notification.Action.Builder(null, if (headlessMode) "Stop CoreFlow" else "Stop HUD", stopIntent).build(),
             )
             .build()
     }

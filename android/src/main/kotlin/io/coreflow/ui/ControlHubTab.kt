@@ -737,12 +737,44 @@ fun ControlHubTab(
                         IosInsetDivider()
                     }
 
+                    val rootOnly = status?.isNonRootShizuku == true
+                    val smartSummary = when {
+                        rootOnly -> if (strings.isIndonesian) "Memerlukan Root (sysfs power_supply)" else "Root Only (kernel power_supply sysfs)"
+                        batt.smartChargingState == "night_trickle" ->
+                            if (strings.isIndonesian) "Night Trickle aktif (23:00–06:00)" else "Night Trickle active (23:00–06:00)"
+                        batt.thermalStepActive ->
+                            String.format(Locale.US, "Thermal taper active (+%.2f°C/min)", batt.chargingHeatRateCpm)
+                        batt.charging && batt.chargingHeatRateCpm > 0.05f ->
+                            String.format(Locale.US, "Smart Charging 2.0 · +%.2f°C/min", batt.chargingHeatRateCpm)
+                        else ->
+                            if (strings.isIndonesian) "Smart Charging 2.0 · Lindungi baterai dari panas & lonjakan arus" else "Smart Charging 2.0 · Protects battery from heat-rate spikes"
+                    }
                     IosSwitchRow(
                         checked = features.batteryStepCharging,
-                        onCheckedChange = { onToggleFeature("enable_battery_step_charging", "Thermal Step Charging", it) },
-                        title = "Thermal Step Charging Guard",
-                        summary = if (batt.thermalStepActive) "Stepped down due to battery heat" else "Protects battery longevity during hot fast-charging",
-                        enabled = !busy,
+                        onCheckedChange = { onToggleFeature("enable_battery_step_charging", "Smart Charging 2.0", it) },
+                        title = "Smart Charging 2.0 Guard",
+                        summary = smartSummary,
+                        enabled = !busy && !rootOnly,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = powerCfg.nightTrickleCharge,
+                        onCheckedChange = {
+                            onSetPowerControl(
+                                "night_trickle_charge",
+                                if (it) "true" else "false",
+                                if (it) "Night Trickle Charge (23:00–06:00) enabled" else "Night Trickle Charge disabled",
+                            )
+                        },
+                        title = if (strings.isIndonesian) "Pengisian Malam Lembut (23:00–06:00)" else "Night Trickle Charge (23:00–06:00)",
+                        summary = if (rootOnly) {
+                            if (strings.isIndonesian) "Memerlukan Root" else "Root Only"
+                        } else if (strings.isIndonesian) {
+                            "Turunkan arus pengisian otomatis saat tidur untuk umur baterai lebih panjang"
+                        } else {
+                            "Gently steps down charging current overnight to reduce Li-Ion wear"
+                        },
+                        enabled = !busy && !rootOnly,
                     )
                 }
             }

@@ -53,6 +53,8 @@ import io.coreflow.AppCatalog
 import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
+import io.coreflow.CoreFlowOverlayService
+import io.coreflow.NonRootAutonomousEngine
 import io.coreflow.CoreFlowUpdateChecker
 import io.coreflow.InstalledAppEntry
 import kotlinx.coroutines.Dispatchers
@@ -86,6 +88,7 @@ fun CoreFlowApp(
     pendingTab: Int? = null,
     pendingDialoguePrompt: String? = null,
     onConsumeDeepLink: () -> Unit = {},
+    shizukuRefreshToken: Int = 0,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -105,6 +108,9 @@ fun CoreFlowApp(
     val strings = rememberAppStrings(languageIndex)
 
     var hasRoot by remember { mutableStateOf<Boolean?>(null) }
+    var privilegeMode by remember { mutableStateOf(CoreFlowManager.PrivilegeMode.LOCAL_READONLY) }
+    var shizukuBinderAlive by remember { mutableStateOf(false) }
+    var shizukuProviderLabel by remember { mutableStateOf("Shizuku / AxManager") }
     var status by remember { mutableStateOf<CoreFlowManager.DaemonStatus?>(null) }
     var lastError by remember { mutableStateOf<String?>(null) }
     var busyAction by remember { mutableStateOf(false) }
@@ -148,7 +154,16 @@ fun CoreFlowApp(
         if (updateBusy) return
         updateBusy = true
         runCatching {
-            val modMeta = CoreFlowManager.getInstalledModuleMeta(status?.version)
+            val isRootMode = privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON
+            val modMeta = if (isRootMode) {
+                CoreFlowManager.getInstalledModuleMeta(status?.version)
+            } else {
+                CoreFlowManager.InstalledModuleMeta(
+                    version = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    installed = true,
+                )
+            }
             val installed = CoreFlowUpdateChecker.InstalledSnapshot(
                 appVersion = BuildConfig.VERSION_NAME,
                 appVersionCode = BuildConfig.VERSION_CODE,
@@ -194,20 +209,40 @@ fun CoreFlowApp(
         }
     }
 
+    suspend fun syncPrivilegeState(): CoreFlowManager.PrivilegeMode {
+        val detected = CoreFlowManager.detectPrivilegeMode(context)
+        if (detected == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER &&
+            (!NonRootAutonomousEngine.isPaused(context.applicationContext) ||
+                NonRootAutonomousEngine.hasPendingGameModeRecovery(context.applicationContext))) {
+            CoreFlowOverlayService.startAutonomous(context.applicationContext, intervalMs = 2500L)
+        }
+        privilegeMode = detected
+        hasRoot = detected == CoreFlowManager.PrivilegeMode.ROOT_DAEMON
+        shizukuBinderAlive = io.coreflow.ShizukuBridge.isBinderAlive()
+        shizukuProviderLabel = io.coreflow.ShizukuBridge.detectProviderKind(context).let {
+            if (it == io.coreflow.ShizukuBridge.ProviderKind.NONE) "Shizuku / AxManager" else it.displayName
+        }
+        return detected
+    }
+
     LaunchedEffect(Unit) {
         val startedMs = System.currentTimeMillis()
-        startupStatusLabel = if (strings.isIndonesian) "Memeriksa akses root..." else "Checking root access..."
-        withTimeoutOrNull(1800L) {
-            hasRoot = CoreFlowManager.checkRootAccess()
-            if (hasRoot == true) {
-                startupStatusLabel = if (strings.isIndonesian) "Menyelaraskan telemetri coreflowd..." else "Syncing coreflowd telemetry..."
+        startupStatusLabel = if (strings.isIndonesian) "Memeriksa Root / Shizuku / AxManager..." else "Checking Root / Shizuku / AxManager..."
+        withTimeoutOrNull(2200L) {
+            val mode = syncPrivilegeState()
+            if (mode != CoreFlowManager.PrivilegeMode.LOCAL_READONLY) {
+                startupStatusLabel = if (mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
+                    if (strings.isIndonesian) "Menyelaraskan telemetri $shizukuProviderLabel..." else "Syncing $shizukuProviderLabel telemetry..."
+                } else {
+                    if (strings.isIndonesian) "Menyelaraskan telemetri coreflowd..." else "Syncing coreflowd telemetry..."
+                }
                 CoreFlowManager.getStatus()
                     .onSuccess {
                         status = it
                         lastError = null
                     }
                     .onFailure { err ->
-                        lastError = err.message ?: "Unable to reach coreflowd"
+                        lastError = err.message ?: "Unable to reach CoreFlow backend"
                     }
             }
         }
@@ -221,9 +256,13 @@ fun CoreFlowApp(
     }
 
     suspend fun refreshStatus() {
-        val rootOk = hasRoot ?: CoreFlowManager.checkRootAccess().also { hasRoot = it }
-        if (!rootOk) {
-            lastError = "Root access not granted. Allow superuser in Magisk, KernelSU, or APatch."
+        val mode = if (privilegeMode == CoreFlowManager.PrivilegeMode.LOCAL_READONLY) {
+            syncPrivilegeState()
+        } else {
+            privilegeMode
+        }
+        if (mode == CoreFlowManager.PrivilegeMode.LOCAL_READONLY) {
+            lastError = null
             return
         }
         CoreFlowManager.getStatus()
@@ -232,21 +271,37 @@ fun CoreFlowApp(
                 lastError = null
             }
             .onFailure { err ->
-                lastError = err.message ?: "Unable to reach coreflowd"
+                lastError = err.message ?: "Unable to reach CoreFlow backend"
             }
+    }
+
+    LaunchedEffect(shizukuRefreshToken) {
+        if (shizukuRefreshToken > 0) {
+            val mode = syncPrivilegeState()
+            if (mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
+                refreshStatus()
+                snackbarHostState.showSnackbar(
+                    if (strings.isIndonesian) {
+                        "Terhubung ke $shizukuProviderLabel (UID 2000)"
+                    } else {
+                        "Connected to $shizukuProviderLabel (UID 2000)"
+                    },
+                )
+            }
+        }
     }
 
     fun triggerPullRefresh() {
         if (isManualRefreshing) return
         scope.launch {
             isManualRefreshing = true
-            hasRoot = CoreFlowManager.checkRootAccess()
+            syncPrivilegeState()
             refreshStatus()
-            if (selectedTab == 4) {
+            if (selectedTab == 4 && privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON) {
                 neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
                 neuralModelLoaded = true
             }
-            if (selectedTab == 3 || selectedTab == 4) {
+            if ((selectedTab == 3 || selectedTab == 4) && privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON) {
                 graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
             }
             delay(360L)
@@ -347,10 +402,16 @@ fun CoreFlowApp(
         if (startupLoading) return@LaunchedEffect
         val intervalMs = AppPreferences.pollIntervalValuesMs[pollIntervalIndex]
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            hasRoot = CoreFlowManager.checkRootAccess()
-            while (isActive) {
-                delay(intervalMs)
+            CoreFlowOverlayService.setCompanionUiVisible(true)
+            try {
+                syncPrivilegeState()
                 refreshStatus()
+                while (isActive) {
+                    delay(intervalMs)
+                    refreshStatus()
+                }
+            } finally {
+                CoreFlowOverlayService.setCompanionUiVisible(false)
             }
         }
     }
@@ -376,16 +437,16 @@ fun CoreFlowApp(
                 installedApps = AppCatalog.loadLaunchableApps(context)
                 appsLoading = false
             }
-            if (graphicsStackState == null) {
+            if (graphicsStackState == null && privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON) {
                 graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
             }
         }
         if (selectedTab == 4) {
-            if (!neuralModelLoaded) {
+            if (!neuralModelLoaded && privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON) {
                 neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
                 neuralModelLoaded = true
             }
-            if (graphicsStackState == null) {
+            if (graphicsStackState == null && privilegeMode == CoreFlowManager.PrivilegeMode.ROOT_DAEMON) {
                 graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
             }
         }
@@ -835,6 +896,45 @@ fun CoreFlowApp(
                                 )
                             }
                         },
+                        privilegeMode = privilegeMode,
+                        shizukuProviderLabel = shizukuProviderLabel,
+                        shizukuBinderAlive = shizukuBinderAlive,
+                        onConnectShizuku = {
+                            scope.launch {
+                                val alive = io.coreflow.ShizukuBridge.isBinderAlive()
+                                shizukuBinderAlive = alive
+                                if (!alive) {
+                                    snackbarHostState.showSnackbar(
+                                        if (strings.isIndonesian) {
+                                            "Jalankan Shizuku atau AxManager terlebih dahulu (via Wireless Debugging), lalu ketuk lagi."
+                                        } else {
+                                            "Start Shizuku or AxManager first (via Wireless Debugging), then tap again."
+                                        },
+                                    )
+                                } else if (io.coreflow.ShizukuBridge.hasPermission()) {
+                                    syncPrivilegeState()
+                                    refreshStatus()
+                                    snackbarHostState.showSnackbar(
+                                        if (strings.isIndonesian) {
+                                            "Terhubung ke $shizukuProviderLabel (UID 2000)"
+                                        } else {
+                                            "Connected to $shizukuProviderLabel (UID 2000)"
+                                        },
+                                    )
+                                } else {
+                                    val requested = io.coreflow.ShizukuBridge.requestPermission()
+                                    if (!requested) {
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) {
+                                                "Gagal meminta izin Shizuku/AxManager"
+                                            } else {
+                                                "Unable to request Shizuku/AxManager permission"
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        },
                     )
 
                     1 -> ControlHubTab(
@@ -967,6 +1067,26 @@ fun CoreFlowApp(
                                 val (_, msg) = io.coreflow.GraphicsApiController.setAppGraphicsDriver(pkg, mode, current)
                                 graphicsStackState = io.coreflow.GraphicsApiController.inspectGraphicsStack(status?.graphics)
                                 snackbarHostState.showSnackbar(msg)
+                                busyAction = false
+                            }
+                        },
+                        privilegeMode = privilegeMode,
+                        onOptimizeAppArt = { pkg ->
+                            scope.launch {
+                                busyAction = true
+                                snackbarHostState.showSnackbar(
+                                    if (strings.isIndonesian) "Mengompilasi ART speed-profile untuk $pkg..." else "Compiling ART speed-profile for $pkg...",
+                                )
+                                CoreFlowManager.compileAppSpeedProfile(pkg)
+                                    .onSuccess {
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) "ART speed-profile selesai untuk $pkg" else "ART speed-profile compiled for $pkg",
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "ART optimization failed")
+                                    }
                                 busyAction = false
                             }
                         },

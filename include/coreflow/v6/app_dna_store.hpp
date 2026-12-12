@@ -40,12 +40,17 @@ struct AppDnaEntry {
     double avg_jank_ratio{0.0};               // EWMA missed-frame ratio (0.0..1.0)
     double avg_power_mw{0.0};                 // EWMA power draw in mW
     double efficiency_weight{1.0};            // 0.80..1.15 cost-to-gain efficiency weight
+    double natural_fps_cap{0.0};              // App DNA v3: learned natural FPS ceiling (0 = unknown)
+    double thermal_sensitivity_cpm{0.0};      // App DNA v3: positive heating sensitivity (°C/min)
     uint32_t launch_count{0};
     uint32_t sample_count{0};
     uint64_t last_seen_ms{0};
     // Persisted snapshot baselines for zero-wear significant-drift flush gating:
     double persisted_uclamp_bias{1.0};
     double persisted_efficiency_weight{1.0};
+    double persisted_natural_fps_cap{0.0};
+    double persisted_thermal_sensitivity_cpm{0.0};
+    uint32_t persisted_launch_count{0};
     bool persisted_on_disk{false};
 };
 
@@ -57,10 +62,13 @@ public:
     static constexpr uint32_t kMinSamplesForCommit = 15U;
     static constexpr double kMinBiasDriftForFlush = 0.025;
     static constexpr double kMinEfficiencyDriftForFlush = 0.05;
+    static constexpr double kMinFpsDriftForFlush = 6.0;
+    static constexpr double kMinThermalSensitivityDriftForFlush = 0.35;
+    static constexpr uint32_t kMinLaunchDriftForFlush = 1U;
 
     AppDnaStore() noexcept = default;
 
-    // Loads existing DNA table (CFDNA2 or backward-compatible CFDNA1) from <state_dir>/app_dna.map.
+    // Loads existing DNA table (CFDNA3, CFDNA2, or backward-compatible CFDNA1) from <state_dir>/app_dna.map.
     void initialize(const std::string& state_dir) noexcept;
 
     // Removes entries matching predicate (e.g., legacy background services, launchers, or IMEs)
@@ -97,10 +105,16 @@ public:
     // Returns the learned cost-to-gain efficiency weight for this package (1.0 if unknown).
     [[nodiscard]] double efficiency_weight_for(const std::string& package_name) const noexcept;
 
+    // App DNA v3: Returns learned natural FPS ceiling (0.0 if unknown).
+    [[nodiscard]] double natural_fps_cap_for(const std::string& package_name) const noexcept;
+
+    // App DNA v3: Returns learned positive thermal heating rate in °C/min (0.0 if unknown).
+    [[nodiscard]] double thermal_sensitivity_for(const std::string& package_name) const noexcept;
+
     // True iff a committed app (>= kMinSamplesForCommit) was learned or drifted past thresholds.
     [[nodiscard]] bool has_significant_drift() const noexcept;
 
-    // Zero-wear atomic flush: writes CFDNA2 ONLY when has_significant_drift() is true, skipping
+    // Zero-wear atomic flush: writes CFDNA3 ONLY when has_significant_drift() is true, skipping
     // unpersisted probation entries (< kMinSamplesForCommit) so transient overlays never touch flash.
     bool flush_if_significant() noexcept;
 

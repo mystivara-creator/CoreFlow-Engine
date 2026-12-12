@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(CoreFlowEngine VERSION 6.2.3 LANGUAGES CXX)
+project(CoreFlowEngine VERSION 6.2.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,6 +79,7 @@ add_executable(coreflowd
     src/daemon/daemon_process.cpp
     src/daemon/status_serializer.cpp
     src/daemon/cli_commands.cpp
+    src/daemon/control_loop.cpp
     ${COREFLOW_V5_SOURCES}
 )
 target_link_libraries(coreflowd PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m)
@@ -122,6 +123,7 @@ if(CORE_FLOW_BUILD_TESTS)
         src/v6/oem_collaboration_map.cpp
         src/v6/causal_verifier.cpp
         src/kernel/baseline_store.cpp
+        src/kernel/mutation_coordinator.cpp
     )
     target_compile_definitions(test_v5_storage_memory_actuator PRIVATE COREFLOW_ENABLE_TEST_HOOKS=1)
     if(NOT ANDROID)
@@ -322,6 +324,7 @@ if(CORE_FLOW_BUILD_TESTS)
             src/daemon/daemon_process.cpp
             src/daemon/status_serializer.cpp
             src/daemon/cli_commands.cpp
+            src/daemon/control_loop.cpp
             ${COREFLOW_V5_SOURCES}
         )
         target_link_libraries(coreflowd_sim PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m pthread)

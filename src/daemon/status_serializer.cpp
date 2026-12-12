@@ -98,6 +98,8 @@ std::string serialize_app_dna_entries(const std::vector<v6::AppDnaEntry>& entrie
         out << "{\"pkg\":" << json_str(e.package_name)
             << ",\"uclampBias\":" << safe_num(e.uclamp_bias, 1.0)
             << ",\"efficiencyWeight\":" << safe_num(e.efficiency_weight, 1.0)
+            << ",\"naturalFpsCap\":" << static_cast<int>(std::lround(std::clamp(e.natural_fps_cap, 0.0, 240.0)))
+            << ",\"thermalSensitivityCpm\":" << safe_num(e.thermal_sensitivity_cpm, 0.0)
             << ",\"samples\":" << e.sample_count
             << ",\"launches\":" << e.launch_count << '}';
     }
@@ -323,6 +325,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << "\"bypassCharging\":" << (s.config.bypass_charging ? "true" : "false")
         << ",\"bypassOnGaming\":" << (s.config.bypass_on_gaming ? "true" : "false")
         << ",\"chargeLimitPct\":" << s.config.charge_limit_pct
+        << ",\"nightTrickleCharge\":" << (s.config.night_trickle_charge ? "true" : "false")
         << "}"
         << ",\"apps\":{"
         << "\"gaming\":" << serialize_string_array(gaming_list)
@@ -481,6 +484,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"bypassReason\":" << json_str(s.battery.bypass_reason)
         << ",\"chargeLimitPct\":" << s.battery.charge_limit_pct
         << ",\"status\":" << json_str(s.battery.status)
+        << ",\"chargingHeatRateCpm\":" << safe_num(s.battery.charging_heat_rate_cpm, 0.0)
+        << ",\"smartChargingState\":" << json_str(s.battery.smart_charging_state)
         << "}"
         << ",\"session\":{"
         << "\"uptimeSec\":" << s.session.uptime_sec
@@ -567,10 +572,17 @@ std::string build_atlas_json() {
         << ",\"refreshHz\":" << topo.refresh_hz
         << ",\"ramBytes\":" << topo.total_ram_bytes
         << ",\"zramBytes\":" << topo.zram_bytes
+        << ",\"zramCompAlgorithm\":" << json_str(topo.vm.zram_comp_algorithm)
         << ",\"perThreadUclampSupported\":" << (per_thread_uclamp ? "true" : "false")
         << ",\"cgroupV2Available\":" << (!topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
         << ",\"mglruAvailable\":" << (!topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
         << ",\"oledDisplayPowerNodes\":" << (topo.drm_dpms_paths.size() + topo.fb_blank_paths.size())
+        << ",\"network\":{\"tcpCongestion\":" << json_str(topo.network.baseline_tcp_congestion)
+        << ",\"availableTcp\":" << serialize_string_array(topo.network.available_tcp_congestion)
+        << ",\"bbrAvailable\":" << (!topo.network.preferred_bbr_algo.empty() ? "true" : "false")
+        << ",\"preferredBbr\":" << json_str(topo.network.preferred_bbr_algo)
+        << ",\"defaultQdisc\":" << json_str(topo.network.baseline_qdisc)
+        << "}"
         << ",\"gpu\":{\"available\":" << (topo.gpu.available ? "true" : "false")
         << ",\"model\":" << json_str(topo.gpu.model)
         << ",\"isKgsl\":" << (topo.gpu.is_kgsl ? "true" : "false")

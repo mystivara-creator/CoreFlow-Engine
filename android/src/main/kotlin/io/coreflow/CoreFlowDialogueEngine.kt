@@ -489,7 +489,7 @@ object CoreFlowDialogueEngine {
         isIndonesian: Boolean,
         journalEntryCount: Int?,
     ): DialogueResolution {
-        val ver = status?.version ?: "6.2.3"
+        val ver = status?.version ?: "6.2.4"
         val regime = status?.autonomousRegimeLabel(isIndonesian) ?: if (isIndonesian) "Offline" else "Offline"
         val temp = formatTemp(status?.socTempCelsius ?: -1f)
         val journalPart = journalEntryCount?.let { " · CFJ4: $it node" }.orEmpty()

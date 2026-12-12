@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.2.3">
+  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.2.4">
 </p>
 
 <p align="center">
-  <strong>Android 13+ (API 33+) · ARM64 · 100% Zero-Profile Autonomous C++23 + Rust Daemon · Hybrid CFW2/ONNX Neural Engine · Miuix Compose Companion App · Magisk / KernelSU / APatch</strong>
+  <strong>Android 13+ (API 33+) · ARM64 · 100% Zero-Profile Autonomous C++23 + Rust Daemon · Hybrid CFW2/ONNX Neural Engine · Nothing Monochrome Companion App · Magisk / KernelSU / APatch + Shizuku / AxManager (Non-Root)</strong>
 </p>
 
 <p align="center">
@@ -29,9 +29,11 @@
 
 ## In Ten Seconds
 
-**CFAE System Framework / CoreFlow Engine `v6.2.3`** is a **100% Zero-Profile Unified Autonomous** performance, thermal, and power orchestration framework for rooted Android — engineered in **C++23 + Rust** (compact native binary targeting `< 0.3%` idle CPU and `< 3 MB` RSS, verifiable via `coreflowd --diag` and `/proc/<pid>/status`) paired with a native **Miuix Compose Companion App** (with on-demand ARM64 ONNX Runtime) and bundled **MD3 WebUI**.
+**CFAE System Framework / CoreFlow Engine `v6.2.4`** is a **100% Zero-Profile Unified Autonomous** performance, thermal, and power orchestration framework for Android — supporting **Rooted devices** (Magisk / KernelSU / APatch with native **C++23 + Rust** `coreflowd` targeting `< 0.3%` idle CPU and `< 3 MB` RSS) AND **Non-Root devices** via **Shizuku & AxManager 3.0+** (`UID 2000` honest telemetry, adaptive Game Mode, and ART `speed-profile` hygiene), paired with a **Nothing Phone Monochrome Industrial** Companion App and bundled WebUI.
 
 All semi-manual profile switches (`Balanced / Smoothness / Gaming / Battery`) and manual per-app override buckets are unified into **one real-time physics-driven autonomous loop** that adapts continuously per millisecond:
+- **Dual-Mode Architecture (Root + Non-Root Shizuku / AxManager 3.0+)**: Full kernel orchestration (`UClamp`, EAS, devfreq, MGLRU, CFJ4 Bypass Charging, Smart Charging 2.0) on Rooted devices; honest `UID 2000` thermal/FPS/battery telemetry, thermal-aware `cmd game mode`, standby bucket hygiene, and 1-tap ART `speed-profile` optimization on Non-Root devices without faking kernel controls.
+- **App DNA v3 (`CFDNA3`) & Smart Charging 2.0**: Learns each app's natural FPS ceiling (`naturalFpsCap`) and heating sensitivity (`thermalSensitivityCpm`), tracks battery charging heat-rate (`chargingHeatRateCpm`) for earlier thermal current taper, and supports optional gentle `night_trickle_charge` (`23:00–06:00`).
 - **1–2 Day Zero-Mutation System Observation & Continuous Self-Evaluation (`CFSL1`)**: On fresh install, version upgrade, or kernel/ROM change, CoreFlow observes device thermals, silicon EDP curve, ZRAM/memory patterns, and user habits for 24–48 hours without mutating sysfs, then graduates to autonomous control with periodic 6-hour self-audits (and fast 15-minute drift auto-recovery).
 - **Multi-SoC Fairness Across Vendors**: Full parity across **Qualcomm (`walt`/KGSL/DDR)**, **Samsung Exynos & Google Tensor (`sched_pixel` unified `rate_limit_us`, `devfreq_mif`/`int`/`dsu`/`bci`, Mali/Xclipse devfreq GPU floor)**, and **MediaTek Dimensity/Helio (`dvfsrc`/`emi`, `gpu_min_clock`/GED)**, plus native **Umbrella Kernel** capability contract v1 detection.
 - **Zero-Lag Scrolling & Smoothness**: `< 5 ms` touchscreen boost + refresh-rate-adaptive `OverScroller` fling hold (`60Hz: 750ms`, `90Hz: 850ms`, `120Hz+: 950ms`) + corroborated frame-drop jank rescue.

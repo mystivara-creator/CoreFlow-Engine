@@ -21,7 +21,7 @@ namespace coreflow::daemon {
 inline constexpr char kStateDir[] = "/data/adb/coreflow";
 inline constexpr char kRamStatusDir[] = "/dev/.coreflow";
 inline constexpr char kPidPath[] = "/data/adb/coreflow/coreflowd.pid";
-inline constexpr char kVersion[] = "6.2.3";
+inline constexpr char kVersion[] = "6.2.4";
 // Nominal chassis (battery/skin node) comfort target; closed-loop equilibrium adapts
 // effective target between 38.0 C and 41.5 C when online RC ambient identification has confidence >= 45.
 inline constexpr double kChassisTargetCelsius = 38.0;

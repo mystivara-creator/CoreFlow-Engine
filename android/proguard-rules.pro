@@ -6,5 +6,9 @@
 -keep class io.coreflow.CoreFlowBypassTileService { *; }
 -keep class io.coreflow.CoreFlowThermalReceiver { *; }
 -keep class io.coreflow.CoreFlowOverlayService { *; }
+-keep class io.coreflow.CoreFlowShellUserService { *; }
+-keep class io.coreflow.shizuku.** { *; }
+-keep class rikka.shizuku.** { *; }
+-dontwarn rikka.shizuku.**
 -keep class ai.onnxruntime.** { *; }
 -dontwarn ai.onnxruntime.**
