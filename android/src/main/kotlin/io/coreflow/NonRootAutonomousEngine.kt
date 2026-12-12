@@ -34,6 +34,7 @@ object NonRootAutonomousEngine {
     private const val KEY_FREEZER_BASELINE = "baseline_cached_apps_freezer"
     private const val KEY_FREEZER_MODIFIED = "modified_cached_apps_freezer"
     private const val KEY_GAME_MODES_MODIFIED = "modified_game_modes"
+    private const val KEY_GAME_MODE_BASELINES = "game_mode_baselines"
 
     private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
     private val KNOWN_GAME_HINTS = listOf(
@@ -64,6 +65,7 @@ object NonRootAutonomousEngine {
     private var thermalGuardEvents = 0L
     private var prevThermalGuard = false
     private var lastDnaForegroundPackage = ""
+    private var lastGameModeForegroundPackage = ""
 
     private data class MutableAppDna(
         var samples: Int = 0,
@@ -139,16 +141,8 @@ object NonRootAutonomousEngine {
                 if (excluded) {
                     val modified = prefs(context).getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty()
                     if (packageName in modified || packageName in appliedGameModes) {
-                        val restore = ShizukuBridge.exec("cmd game mode standard '$packageName'")
-                        if (!restore.success) {
-                            throw IllegalStateException("Game Mode restore failed for $packageName: ${restore.output}")
-                        }
-                        appliedGameModes.remove(packageName)
-                        val remaining = modified - packageName
-                        if (remaining.isEmpty()) {
-                            prefs(context).edit().remove(KEY_GAME_MODES_MODIFIED).apply()
-                        } else {
-                            prefs(context).edit().putStringSet(KEY_GAME_MODES_MODIFIED, remaining).apply()
+                        if (!restoreGameModeBaseline(context, packageName)) {
+                            throw IllegalStateException("Game Mode baseline unavailable or restore failed for $packageName")
                         }
                     }
                     set.add(packageName)
@@ -259,30 +253,62 @@ object NonRootAutonomousEngine {
         }
     }
 
+    private fun gameModeBaselines(context: Context): MutableMap<String, String> {
+        val raw = prefs(context).getStringSet(KEY_GAME_MODE_BASELINES, emptySet()).orEmpty()
+        return raw.mapNotNull { entry ->
+            val split = entry.split("=", limit = 2)
+            if (split.size == 2 && PACKAGE_REGEX.matches(split[0]) &&
+                split[1] in setOf("standard", "performance", "battery", "custom")) {
+                split[0] to split[1]
+            } else null
+        }.toMap().toMutableMap()
+    }
+
+    private suspend fun captureGameModeBaseline(context: Context, packageName: String): String? {
+        val existing = gameModeBaselines(context)[packageName]
+        if (existing != null) return existing
+        // list-modes reports the active user-selected mode. If the platform cannot report it,
+        // do not mutate: guessing "standard" would overwrite an OEM/user preference on rollback.
+        val query = ShizukuBridge.exec("cmd game list-modes '$packageName'")
+        if (!query.success) return null
+        val mode = Regex("current mode:\\s*(standard|performance|battery|custom)", RegexOption.IGNORE_CASE)
+            .find(query.output)?.groupValues?.getOrNull(1)?.lowercase() ?: return null
+        val baselines = gameModeBaselines(context)
+        baselines[packageName] = mode
+        prefs(context).edit().putStringSet(
+            KEY_GAME_MODE_BASELINES,
+            baselines.map { (pkg, value) -> "$pkg=$value" }.toSet(),
+        ).apply()
+        return mode
+    }
+
+    private suspend fun restoreGameModeBaseline(context: Context, packageName: String): Boolean {
+        val baseline = gameModeBaselines(context)[packageName] ?: return false
+        val result = ShizukuBridge.exec("cmd game mode $baseline '$packageName'")
+        if (!result.success) return false
+        val p = prefs(context)
+        val modified = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty() - packageName
+        val baselines = gameModeBaselines(context).apply { remove(packageName) }
+        p.edit()
+            .putStringSet(KEY_GAME_MODES_MODIFIED, modified)
+            .putStringSet(KEY_GAME_MODE_BASELINES, baselines.map { (pkg, value) -> "$pkg=$value" }.toSet())
+            .apply()
+        appliedGameModes.remove(packageName)
+        return true
+    }
+
     private suspend fun rollbackGameModesInternal(context: Context) {
         val p = prefs(context)
         val persisted = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty()
         val allPkgs = (persisted + appliedGameModes.keys).toSet()
-        val restored = mutableSetOf<String>()
         val failures = mutableListOf<String>()
         for (pkg in allPkgs) {
-            if (!PACKAGE_REGEX.matches(pkg)) continue
-            val result = ShizukuBridge.exec("cmd game mode standard '$pkg'")
-            if (result.success) {
-                restored.add(pkg)
-                appliedGameModes.remove(pkg)
-            } else {
-                failures.add("$pkg: ${result.output}")
+            if (!PACKAGE_REGEX.matches(pkg) || !restoreGameModeBaseline(context, pkg)) {
+                failures.add("$pkg: baseline unavailable or restore failed")
             }
         }
-        val remaining = allPkgs - restored
-        if (remaining.isEmpty()) {
-            p.edit().remove(KEY_GAME_MODES_MODIFIED).apply()
-        } else {
-            p.edit().putStringSet(KEY_GAME_MODES_MODIFIED, remaining).apply()
-        }
         if (failures.isNotEmpty()) {
-            throw IllegalStateException("Game Mode rollback incomplete; recovery state retained: ${failures.joinToString()}")
+            throw IllegalStateException("Game Mode rollback incomplete; original mode metadata retained: ${failures.joinToString()}")
         }
     }
 
@@ -432,14 +458,22 @@ object NonRootAutonomousEngine {
                 else -> "idle_cool"
             }
 
-            // Reversible UID 2000 actuation: thermal-aware Android 13+ Game Mode (`cmd game`)
+            // Restore the previous foreground game's exact user-selected mode before switching apps.
+            if (lastGameModeForegroundPackage.isNotBlank() && lastGameModeForegroundPackage != fgPkg) {
+                restoreGameModeBaseline(context, lastGameModeForegroundPackage)
+            }
+            lastGameModeForegroundPackage = if (isGame) fgPkg else ""
+
+            // Reversible UID 2000 actuation: thermal-aware Android 13+ Game Mode (`cmd game`).
+            // Baseline capture is mandatory; unsupported query ABIs fail closed without mutation.
             if (!paused && isGame && Build.VERSION.SDK_INT >= 33) {
+                val baselineMode = captureGameModeBaseline(context, fgPkg)
                 val desiredGameMode = when {
                     thermalGuard || thermalEmergency || lowBatteryEco || (refBattC != null && refBattC >= 41.0f) -> "battery"
                     refBattC == null || refBattC < 39.5f -> "performance"
                     else -> "standard"
                 }
-                if (appliedGameModes[fgPkg] != desiredGameMode) {
+                if (baselineMode != null && appliedGameModes[fgPkg] != desiredGameMode) {
                     val gmRes = ShizukuBridge.exec("cmd game mode $desiredGameMode '$fgPkg'")
                     if (gmRes.success) {
                         appliedGameModes[fgPkg] = desiredGameMode
