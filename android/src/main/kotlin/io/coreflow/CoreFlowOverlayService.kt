@@ -76,7 +76,10 @@ class CoreFlowOverlayService : Service() {
 
         /** Starts the adaptive UID 2000 control loop without creating a visible HUD window. */
         fun startAutonomous(context: Context, intervalMs: Long = 2500L) {
-            if (_running.value || NonRootAutonomousEngine.isPaused(context)) return // Visible HUD owns polling; paused engines stay stopped.
+            if (_running.value || (NonRootAutonomousEngine.isPaused(context) &&
+                    !NonRootAutonomousEngine.hasPendingGameModeRecovery(context))) {
+                return // Visible HUD owns polling; a paused engine only runs to finish pending recovery.
+            }
             context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_HEADLESS, true).apply()
             val intent = Intent(context, CoreFlowOverlayService::class.java)
@@ -158,7 +161,8 @@ class CoreFlowOverlayService : Service() {
         intervalMs = intent?.getLongExtra(EXTRA_INTERVAL_MS, if (headlessMode) 2500L else 1500L)
             ?.coerceIn(if (headlessMode) 2000L else 750L, 5000L)
             ?: if (headlessMode) 2500L else 1500L
-        if (headlessMode && NonRootAutonomousEngine.isPaused(this)) {
+        if (headlessMode && NonRootAutonomousEngine.isPaused(this) &&
+            !NonRootAutonomousEngine.hasPendingGameModeRecovery(this)) {
             getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_HEADLESS, false).apply()
             stopSelf()
@@ -379,6 +383,11 @@ class CoreFlowOverlayService : Service() {
             while (isActive) {
                 // The foreground companion owns polling while visible; this service takes over only in background.
                 if (!headlessMode || !companionUiVisible) refreshOnce()
+                if (headlessMode && NonRootAutonomousEngine.isPaused(applicationContext) &&
+                    !NonRootAutonomousEngine.hasPendingGameModeRecovery(applicationContext)) {
+                    stopSelf()
+                    break
+                }
                 delay(intervalMs)
             }
         }
