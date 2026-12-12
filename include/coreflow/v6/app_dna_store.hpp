@@ -49,6 +49,8 @@ struct AppDnaEntry {
     double persisted_uclamp_bias{1.0};
     double persisted_efficiency_weight{1.0};
     double persisted_natural_fps_cap{0.0};
+    double persisted_thermal_sensitivity_cpm{0.0};
+    uint32_t persisted_launch_count{0};
     bool persisted_on_disk{false};
 };
 
@@ -61,6 +63,8 @@ public:
     static constexpr double kMinBiasDriftForFlush = 0.025;
     static constexpr double kMinEfficiencyDriftForFlush = 0.05;
     static constexpr double kMinFpsDriftForFlush = 6.0;
+    static constexpr double kMinThermalSensitivityDriftForFlush = 0.35;
+    static constexpr uint32_t kMinLaunchDriftForFlush = 1U;
 
     AppDnaStore() noexcept = default;
 
