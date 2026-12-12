@@ -209,6 +209,8 @@ public:
     [[nodiscard]] std::optional<double> read_psi_avg10(const std::string& resource) const noexcept;
     [[nodiscard]] MemorySnapshot read_memory_snapshot() const noexcept;
     [[nodiscard]] std::optional<uint64_t> read_cluster_cur_freq_khz(const CpuClusterInfo& cluster) const noexcept;
+    // Refreshes live scaling_governor and re-binds governor tunable paths if the governor changed.
+    bool refresh_cluster_governor(CpuClusterInfo& cluster) const noexcept;
 
     [[nodiscard]] static const char* storage_type_name(StorageType type) noexcept;
     [[nodiscard]] static const char* cluster_role_name(ClusterRole role) noexcept;

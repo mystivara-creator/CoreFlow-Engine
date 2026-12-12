@@ -510,18 +510,34 @@ void SemanticKnobEngine::discover(
         seen[path] = true;
         knobs_.push_back(std::move(k));
     };
-    register_int_equilibrium(topo.vm.dirty_background_ratio_path, "dirty_background_ratio",
-                             KnobFamily::MemoryCache, 1, 80,
-                             is_emmc ? 5 : 10, is_emmc ? 5 : 10, is_emmc ? 5 : 10, is_emmc ? 8 : 15, true);
-    register_int_equilibrium(topo.vm.dirty_ratio_path, "dirty_ratio",
-                             KnobFamily::MemoryCache, 5, 90,
-                             is_emmc ? 15 : 20, is_emmc ? 15 : 20, is_emmc ? 15 : 20, is_emmc ? 20 : 25, true);
-    register_int_equilibrium(topo.vm.dirty_writeback_cs_path, "dirty_writeback_centisecs",
-                             KnobFamily::MemoryCache, 50, 6000,
-                             is_emmc ? 300 : 500, is_emmc ? 300 : 500, is_emmc ? 300 : 500, is_emmc ? 500 : 1000, true);
-    register_int_equilibrium(topo.vm.stat_interval_path, "stat_interval",
-                             KnobFamily::MemoryCache, 1, 60,
-                             1, 1, 1, 10, true);
+    auto register_dynamic_writeback = [&](const std::string& path,
+                                          const char* leaf,
+                                          int64_t lo,
+                                          int64_t hi) {
+        if (path.empty() || seen.contains(path)) return;
+        const std::string base = read_line_trimmed(path);
+        int64_t bval = 0;
+        if (base.empty() || !parse_i64_exact(base, bval) || bval < lo || bval > hi) return;
+        DiscoveredKnob k{};
+        k.path = path;
+        k.leaf = leaf;
+        k.family = KnobFamily::MemoryCache;
+        k.kind = KnobValueKind::DynamicWriteback;
+        k.baseline_value = base;
+        k.baseline_int = bval;
+        k.apply_in_launch_burst = true;
+        k.apply_in_gaming = true;
+        k.apply_in_interactive = true;
+        k.apply_in_efficiency = true;
+        k.keep_during_thermal_guard = true;
+        k.is_emmc_media = is_emmc;
+        seen[path] = true;
+        knobs_.push_back(std::move(k));
+    };
+    register_dynamic_writeback(topo.vm.dirty_background_ratio_path, "dirty_background_ratio", 1, 80);
+    register_dynamic_writeback(topo.vm.dirty_ratio_path, "dirty_ratio", 5, 90);
+    register_dynamic_writeback(topo.vm.dirty_writeback_cs_path, "dirty_writeback_centisecs", 50, 6000);
+    register_dynamic_writeback(topo.vm.stat_interval_path, "stat_interval", 1, 60);
 
     // 4b. Flash storage add_random=0 (zero rotational entropy overhead on eMMC/UFS)
     for (const auto& q : topo.storage_queues) {
@@ -589,7 +605,7 @@ void SemanticKnobEngine::discover(
     register_int_equilibrium(topo.network.tcp_fastopen_path, "tcp_fastopen",
                              KnobFamily::NetworkStack, 0, 7, 3, 3, 3, 3, true);
 
-    // 4d. Sovereign EAS CPU Governor protection (auto-selects best EAS governor & defends against tampering)
+    // 4d. Coupled Dynamic EAS CPU Governor (optimal EAS baseline + cool heavy-gaming performance shift on Big/Mid)
     for (const auto& cluster : topo.cpu_clusters) {
         if (cluster.governor_path.empty() || seen.contains(cluster.governor_path)) continue;
         std::string target_gov = cluster.governor;
@@ -606,6 +622,9 @@ void SemanticKnobEngine::discover(
             }
         }
         if (target_gov.empty()) continue;
+        const bool has_perf = std::find(cluster.available_governors.begin(),
+                                        cluster.available_governors.end(),
+                                        "performance") != cluster.available_governors.end();
         DiscoveredKnob gk{};
         gk.path = cluster.governor_path;
         gk.leaf = "scaling_governor";
@@ -613,6 +632,8 @@ void SemanticKnobEngine::discover(
         gk.kind = KnobValueKind::StringToken;
         gk.baseline_value = cluster.governor;
         gk.target_string = target_gov;
+        gk.is_performance_capable = has_perf;
+        gk.is_big_or_mid_cluster = (cluster.role == v5::ClusterRole::Big || cluster.role == v5::ClusterRole::Mid);
         gk.apply_in_launch_burst = true;
         gk.apply_in_gaming = true;
         gk.apply_in_interactive = true;
@@ -945,7 +966,49 @@ void SemanticKnobEngine::apply(
                 break;
             }
             case KnobValueKind::StringToken: {
-                target = knob.target_string;
+                if (knob.family == KnobFamily::CpuGovernor &&
+                    knob.is_performance_capable && knob.is_big_or_mid_cluster &&
+                    is_gaming && !thermal_guard && scale >= 0.94 && !battery_profile &&
+                    hints.boost_gpu_memory_supply) {
+                    target = "performance";
+                } else {
+                    target = knob.target_string;
+                }
+                break;
+            }
+            case KnobValueKind::DynamicWriteback: {
+                // Physics-derived, OEM-relative VM writeback & timer jitter control (zero static hardcodes):
+                // Scales continuously from each device's factory baseline, storage bandwidth (eMMC vs UFS),
+                // live io_psi pressure, available RAM ratio, and thermal capacity_scale.
+                const double base = static_cast<double>(std::max<int64_t>(knob.baseline_int, 1));
+                const double io_norm = std::isfinite(hints.io_psi) ? std::clamp(hints.io_psi / 25.0, 0.0, 1.0) : 0.0;
+                const double ram_tight = std::clamp((0.40 - avail_ram_ratio) / 0.30, 0.0, 1.0);
+                const double media_factor = knob.is_emmc_media ? 0.65 : 0.90;
+                const bool active_latency = (is_burst || is_gaming || is_interactive) && !release_boost_knobs;
+                int64_t dyn_val = knob.baseline_int;
+                if (knob.leaf == "dirty_background_ratio") {
+                    const double factor = active_latency
+                        ? media_factor * (1.0 - io_norm * 0.30 - ram_tight * 0.20)
+                        : std::clamp(media_factor + 0.20 * (1.0 - io_norm), 0.75, 1.0);
+                    dyn_val = std::clamp<int64_t>(std::llround(base * factor), 3, std::max<int64_t>(knob.baseline_int, 5));
+                } else if (knob.leaf == "dirty_ratio") {
+                    const double factor = active_latency
+                        ? std::clamp(media_factor + 0.10, 0.70, 0.95) * (1.0 - io_norm * 0.25 - ram_tight * 0.15)
+                        : std::clamp(media_factor + 0.28 * (1.0 - io_norm), 0.85, 1.0);
+                    dyn_val = std::clamp<int64_t>(std::llround(base * factor), 10, std::max<int64_t>(knob.baseline_int, 15));
+                } else if (knob.leaf == "dirty_writeback_centisecs") {
+                    const double factor = active_latency
+                        ? media_factor * (1.0 - io_norm * 0.25)
+                        : std::clamp(1.0 + (1.0 - io_norm) * (knob.is_emmc_media ? 0.25 : 0.60), 1.0, 2.0);
+                    dyn_val = std::clamp<int64_t>(std::llround((base * factor) / 50.0) * 50LL, 200, 1500);
+                } else if (knob.leaf == "stat_interval") {
+                    if (is_efficiency && mem_psi < 2.0 && io_norm < 0.15) {
+                        dyn_val = std::clamp<int64_t>(std::max<int64_t>(knob.baseline_int * 5, 5), 5, 10);
+                    } else {
+                        dyn_val = knob.baseline_int;
+                    }
+                }
+                target = std::to_string(dyn_val);
                 break;
             }
             case KnobValueKind::MigratePair: {

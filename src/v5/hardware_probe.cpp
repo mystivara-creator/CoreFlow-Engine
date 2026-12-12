@@ -1360,4 +1360,46 @@ std::optional<uint64_t> HardwareProbe::read_cluster_cur_freq_khz(const CpuCluste
     return std::nullopt;
 }
 
+bool HardwareProbe::refresh_cluster_governor(CpuClusterInfo& cluster) const noexcept {
+    if (cluster.policy_path.empty()) return false;
+    const fs::path pdir(cluster.policy_path);
+    const std::string live_gov = read_first_line(pdir / "scaling_governor");
+    if (live_gov.empty() || live_gov == cluster.governor) return false;
+
+    cluster.governor = live_gov;
+    cluster.hispeed_freq_path.clear();
+    cluster.hispeed_load_path.clear();
+    cluster.up_rate_limit_path.clear();
+    cluster.down_rate_limit_path.clear();
+    cluster.rate_limit_path.clear();
+    cluster.boost_path.clear();
+    cluster.baseline_up_rate_limit_us = 0U;
+    cluster.has_baseline_up_rate_limit = false;
+    cluster.baseline_down_rate_limit_us = 0U;
+    cluster.has_baseline_down_rate_limit = false;
+
+    if (live_gov != "performance" && live_gov != "powersave" && live_gov != "userspace") {
+        cluster.hispeed_freq_path = find_governor_tunable(pdir, live_gov, "hispeed_freq").string();
+        cluster.hispeed_load_path = find_governor_tunable(pdir, live_gov, "hispeed_load").string();
+        cluster.up_rate_limit_path = find_governor_tunable(pdir, live_gov, "up_rate_limit_us").string();
+        cluster.down_rate_limit_path = find_governor_tunable(pdir, live_gov, "down_rate_limit_us").string();
+        if (cluster.up_rate_limit_path.empty()) {
+            cluster.rate_limit_path = find_governor_tunable(pdir, live_gov, "rate_limit_us").string();
+        }
+        cluster.boost_path = find_governor_tunable(pdir, live_gov, "boost").string();
+        uint64_t rate_val = 0U;
+        if (!cluster.up_rate_limit_path.empty() &&
+            parse_u64(read_first_line(cluster.up_rate_limit_path), rate_val)) {
+            cluster.baseline_up_rate_limit_us = rate_val;
+            cluster.has_baseline_up_rate_limit = true;
+        }
+        if (!cluster.down_rate_limit_path.empty() &&
+            parse_u64(read_first_line(cluster.down_rate_limit_path), rate_val)) {
+            cluster.baseline_down_rate_limit_us = rate_val;
+            cluster.has_baseline_down_rate_limit = true;
+        }
+    }
+    return true;
+}
+
 } // namespace coreflow::v5

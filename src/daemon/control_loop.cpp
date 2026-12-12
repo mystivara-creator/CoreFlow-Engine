@@ -591,6 +591,8 @@ int ControlLoopOrchestrator::run() {
                 build_envelope_telemetry(), now_ms);
         }
         if (boot_dec.allow_envelope_and_semantic) {
+            auto sem_hints = build_symbiotic_hints();
+            sem_hints.io_psi = storage_tel.io_psi;
             semantic_knobs.apply(
                 sysfs_ctx.mode, live_status.ctx.effective_profile,
                 live_status.capacity_scale, effective_guard,
@@ -598,7 +600,13 @@ int ControlLoopOrchestrator::run() {
                 last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
                 storage_tel.mem_psi, now_ms,
                 is_passive_media_only(live_status.ctx),
-                build_symbiotic_hints());
+                sem_hints);
+            for (size_t ci = 0U; ci < topo.cpu_clusters.size(); ++ci) {
+                if (probe.refresh_cluster_governor(topo.cpu_clusters[ci]) &&
+                    ci < live_status.topo.cpu_clusters.size()) {
+                    live_status.topo.cpu_clusters[ci] = topo.cpu_clusters[ci];
+                }
+            }
         }
         if (!fast_path) {
             longevity.monitor_battery_thermals(soc_temp_c);
@@ -923,8 +931,13 @@ int ControlLoopOrchestrator::run() {
         live_status.cluster_cur_khz.clear();
         if (!screen_off) {
             live_status.cluster_cur_khz.reserve(topo.cpu_clusters.size());
-            for (const auto& c : topo.cpu_clusters) {
-                live_status.cluster_cur_khz.push_back(probe.read_cluster_cur_freq_khz(c).value_or(0U));
+            for (size_t ci = 0U; ci < topo.cpu_clusters.size(); ++ci) {
+                if (probe.refresh_cluster_governor(topo.cpu_clusters[ci]) &&
+                    ci < live_status.topo.cpu_clusters.size()) {
+                    live_status.topo.cpu_clusters[ci] = topo.cpu_clusters[ci];
+                }
+                live_status.cluster_cur_khz.push_back(
+                    probe.read_cluster_cur_freq_khz(topo.cpu_clusters[ci]).value_or(0U));
             }
         }
 

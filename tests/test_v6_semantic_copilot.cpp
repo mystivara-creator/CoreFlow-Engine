@@ -446,6 +446,7 @@ int main() {
         exp_topo.storage_queues.push_back(emmc_q);
         CpuClusterInfo c0{};
         c0.policy_path = gov_node.parent_path().string();
+        c0.role = ClusterRole::Big;
         c0.governor = "sugov_ext";
         c0.governor_path = gov_node.string();
         c0.available_governors = {"sugov_ext", "schedutil", "powersave", "performance"};
@@ -458,26 +459,36 @@ int main() {
         assert(exp_engine.stats().network_knobs == 3U);
         assert(exp_engine.stats().governor_knobs == 1U);
 
-        // Efficiency mode keeps zero-power equilibrium & sovereign governor active
+        // Efficiency mode keeps zero-power equilibrium & sovereign EAS governor active
         exp_engine.apply(ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 200000);
         assert(read_file(tcp_cc) == "bbr");
         assert(read_file(qdisc) == "fq");
         assert(read_file(tfo) == "3");
-        assert(read_file(dirty_bg) == "8");
-        assert(read_file(dirty_r) == "20");
-        assert(read_file(stat_iv) == "10");
+        const int64_t eff_bg = std::stoll(read_file(dirty_bg));
+        assert(eff_bg >= 7 && eff_bg <= 10);
+        assert(std::stoll(read_file(stat_iv)) >= 5);
         assert(read_file(add_rnd) == "0");
         assert(read_file(gov_node) == "sugov_ext");
 
         // External tampering of scaling_governor ("sugov_ext" -> "powersave") is caught & reclaimed!
         assert(::chmod(gov_node.c_str(), 0644) == 0);
         write_file(gov_node, "powersave\n");
-        exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 201000);
+        SymbioticHints io_hints{};
+        io_hints.io_psi = 12.0;
+        exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 201000, false, io_hints);
         assert(read_file(gov_node) == "sugov_ext");
-        assert(read_file(dirty_bg) == "5");
-        assert(read_file(dirty_r) == "15");
+        assert(std::stoll(read_file(dirty_bg)) < eff_bg); // Physics tightens writeback under active I/O PSI
+        assert(std::stoll(read_file(dirty_r)) < 20);
         assert(read_file(stat_iv) == "1");
         assert(exp_coord.total_tamper_events() >= 1U);
+
+        // Cool sustained heavy 3D gaming dynamically shifts Big cluster to "performance", then reverts on ThermalGuard!
+        SymbioticHints game_hints{};
+        game_hints.boost_gpu_memory_supply = true;
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, 0.55, 0.5, 201500, false, game_hints);
+        assert(read_file(gov_node) == "performance");
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 0.85, true, true, 0.55, 0.5, 201800, false, game_hints);
+        assert(read_file(gov_node) == "sugov_ext");
 
         // ScreenOff rolls back 100% of network, VM, flash, and governor mutations to factory baseline!
         exp_engine.apply(ContextMode::ScreenOff, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 202000);
