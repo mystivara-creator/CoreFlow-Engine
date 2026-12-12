@@ -490,6 +490,13 @@ object NonRootAutonomousEngine {
                     else -> "standard"
                 }
                 if (baselineMode != null && appliedGameModes[fgPkg] != desiredGameMode) {
+                    // Journal intent before actuation: even a command that times out after writing
+                    // remains recoverable across process death or provider disconnection.
+                    val p = prefs(context)
+                    val persisted = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty().toMutableSet()
+                    persisted.add(fgPkg)
+                    p.edit().putStringSet(KEY_GAME_MODES_MODIFIED, persisted).apply()
+
                     val gmRes = ShizukuBridge.exec("cmd game mode $desiredGameMode '$fgPkg'")
                     val gmVerify = if (gmRes.success) {
                         ShizukuBridge.exec("cmd game list-modes '$fgPkg'")
@@ -498,10 +505,6 @@ object NonRootAutonomousEngine {
                     }
                     if (gmRes.success && gmVerify.success && parseReportedGameMode(gmVerify.output) == desiredGameMode) {
                         appliedGameModes[fgPkg] = desiredGameMode
-                        val p = prefs(context)
-                        val persisted = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty().toMutableSet()
-                        persisted.add(fgPkg)
-                        p.edit().putStringSet(KEY_GAME_MODES_MODIFIED, persisted).apply()
                         recordEpisode(
                             domain = "shizuku",
                             trigger = "GameModeAdaptive",
@@ -511,6 +514,9 @@ object NonRootAutonomousEngine {
                             renderPressure = (cpuUtil / 100f).coerceIn(0f, 1f),
                             capacityScale = capacityScale,
                         )
+                    } else {
+                        // A failed or unverifiable write is rolled back immediately when possible.
+                        restoreGameModeBaseline(context, fgPkg)
                     }
                 }
             }
