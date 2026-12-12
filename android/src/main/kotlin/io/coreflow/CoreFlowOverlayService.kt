@@ -76,13 +76,20 @@ class CoreFlowOverlayService : Service() {
 
         /** Starts the adaptive UID 2000 control loop without creating a visible HUD window. */
         fun startAutonomous(context: Context, intervalMs: Long = 2500L) {
-            if (_running.value) return // Existing visible HUD already owns the polling loop.
+            if (_running.value || NonRootAutonomousEngine.isPaused(context)) return // Visible HUD owns polling; paused engines stay stopped.
             context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_HEADLESS, true).apply()
             val intent = Intent(context, CoreFlowOverlayService::class.java)
                 .putExtra(EXTRA_INTERVAL_MS, intervalMs.coerceIn(2000L, 5000L))
                 .putExtra(EXTRA_HEADLESS, true)
             context.startForegroundService(intent)
+        }
+
+        fun stopAutonomous(context: Context) {
+            if (_running.value) return // Preserve a user-visible HUD; only stop the headless control loop.
+            context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, false).apply()
+            context.stopService(Intent(context, CoreFlowOverlayService::class.java))
         }
 
         fun stop(context: Context) {
@@ -129,7 +136,11 @@ class CoreFlowOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             scope.launch {
-                val restored = NonRootAutonomousEngine.restoreGameModeOverrides(this@CoreFlowOverlayService)
+                val restored = if (headlessMode) {
+                    NonRootAutonomousEngine.setPaused(this@CoreFlowOverlayService, true).map { Unit }
+                } else {
+                    NonRootAutonomousEngine.restoreGameModeOverrides(this@CoreFlowOverlayService)
+                }
                 if (restored.isSuccess) {
                     getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
                         .edit().putBoolean(KEY_HEADLESS, false).apply()
@@ -147,6 +158,12 @@ class CoreFlowOverlayService : Service() {
         intervalMs = intent?.getLongExtra(EXTRA_INTERVAL_MS, if (headlessMode) 2500L else 1500L)
             ?.coerceIn(if (headlessMode) 2000L else 750L, 5000L)
             ?: if (headlessMode) 2500L else 1500L
+        if (headlessMode && NonRootAutonomousEngine.isPaused(this)) {
+            getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, false).apply()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (headlessMode) {
             _running.value = false
         } else {
