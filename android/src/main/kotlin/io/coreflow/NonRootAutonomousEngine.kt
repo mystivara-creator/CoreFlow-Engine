@@ -414,7 +414,7 @@ object NonRootAutonomousEngine {
             if (fgPkg.isNotBlank() && !fgPkg.contains("launcher") && fgPkg != BuildConfig.APPLICATION_ID) {
                 val gfx = ShizukuBridge.exec(
                     "dumpsys gfxinfo '$fgPkg' 2>/dev/null | grep -E 'Total frames rendered|Janky frames|99th percentile' | head -n 4; " +
-                        "echo ---FRAMESTATS---; dumpsys gfxinfo '$fgPkg' framestats 2>/dev/null | awk '/^Flags,/ { header=\\$0; found=1; next } found { lines[++n]=\\$0; if (n>219) { for (i=1; i<220; i++) lines[i]=lines[i+1]; n=219 } } END { if (found) { print header; for (i=1; i<=n; i++) print lines[i] } }'",
+                        "echo ---FRAMESTATS---; dumpsys gfxinfo '$fgPkg' framestats 2>/dev/null | awk '/^Flags,/ { header=$0; found=1; next } found { lines[++n]=$0; if (n>219) { for (i=1; i<220; i++) lines[i]=lines[i+1]; n=219 } } END { if (found) { print header; for (i=1; i<=n; i++) print lines[i] } }'",
                 )
                 if (gfx.success) {
                     val parsedGfx = parseGfxInfo(gfx.output)
