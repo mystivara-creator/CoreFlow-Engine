@@ -21,10 +21,7 @@ class CoreFlowTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        scope.launch {
-            CoreFlowManager.detectPrivilegeMode(applicationContext)
-            updateTileState()
-        }
+        updateTileState()
     }
 
     override fun onClick() {
