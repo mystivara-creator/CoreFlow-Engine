@@ -62,7 +62,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Live CoreFlow Engine telemetry HUD and quick A/B toggle overlay" />
+                android:value="User-initiated CoreFlow adaptive system optimization control loop with optional live HUD" />
         </service>
 
         <provider
