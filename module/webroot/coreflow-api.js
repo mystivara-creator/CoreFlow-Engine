@@ -92,15 +92,19 @@
       'echo "---BATT---"; dumpsys battery 2>/dev/null; ' +
       'echo "---MEM---"; head -n 10 /proc/meminfo 2>/dev/null';
     var res = await execCommand(cmd);
-    if (res.errno !== 0 && !res.stdout) {
-      throw new Error(res.stderr || 'AxManager shell bridge unavailable');
+    if (res.errno !== 0) {
+      throw new Error(res.stderr || 'Non-root shell command failed');
     }
     var txt = String(res.stdout || '');
     function section(name) {
       var m = txt.split('---' + name + '---')[1];
       return m ? m.split(/---[A-Z]+---/)[0].trim() : '';
     }
-    var uid = parseInt(section('UID'), 10) || 2000;
+    var uidText = section('UID');
+    var uid = /^2000$/.test(uidText) ? 2000 : -1;
+    if (uid !== 2000) {
+      throw new Error('Refusing unverified non-root provider UID: ' + (uidText || 'unavailable'));
+    }
     var soc = section('SOC').split('\n')[0] || 'Android SoC';
     var kern = section('KERN').split('\n')[0] || '';
     var battTxt = section('BATT');
@@ -114,9 +118,9 @@
     return {
       version: '6.2.4',
       running: true,
-      pid: uid,
+      pid: 0,
       privilegeMode: 'SHIZUKU_AXMANAGER',
-      privilegeProviderLabel: 'AxManager',
+      privilegeProviderLabel: 'Verified UID 2000 shell bridge',
       profile: 'autonomous',
       effectiveProfile: 'autonomous',
       mode: 'EFFICIENCY',
@@ -126,7 +130,7 @@
       capacityScale: 1.0,
       cpuUtilPct: 0,
       renderPressure: 0,
-      thermalSource: 'android_battery (AxManager UID ' + uid + ')',
+      thermalSource: 'android_battery (verified UID ' + uid + ')',
       hardware: {
         socModel: soc,
         kernelVersion: kern,
@@ -168,11 +172,18 @@
     version: '6.2.4',
     hasBridge: hasBridge,
     getStatus: async function () {
-      var res = await execCommand(RESOLVE_BIN + '; [ -x "$BIN" ] && "$BIN" --status');
-      if (res.errno === 0 && res.stdout && res.stdout.indexOf('{') >= 0) {
-        return parseCleanJson(res.stdout);
+      var res = await execCommand(
+        RESOLVE_BIN + '; if [ -x "$BIN" ]; then echo "__CF_DAEMON_PRESENT__"; "$BIN" --status; ' +
+        'else echo "__CF_DAEMON_MISSING__"; exit 127; fi'
+      );
+      if (String(res.stdout || '').indexOf('__CF_DAEMON_PRESENT__') >= 0) {
+        if (res.errno !== 0) throw new Error(res.stderr || 'CoreFlow daemon status command failed');
+        return parseCleanJson(String(res.stdout).replace('__CF_DAEMON_PRESENT__', ''));
       }
-      return sampleAxManagerNonRootStatus();
+      if (String(res.stdout || '').indexOf('__CF_DAEMON_MISSING__') >= 0) {
+        return sampleAxManagerNonRootStatus();
+      }
+      throw new Error(res.stderr || 'Unable to verify CoreFlow daemon or non-root provider');
     },
     getCapabilities: async function () {
       var res = await execCommand(RESOLVE_BIN + '; "$BIN" --capabilities');
