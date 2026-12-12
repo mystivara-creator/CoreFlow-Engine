@@ -252,6 +252,50 @@ int main() {
         assert(reloaded.uclamp_bias_for("com.miHoYo.GenshinImpact") > 1.10);
         assert(std::abs(reloaded.uclamp_bias_for("com.kurogame.wutheringwaves") - game_converged) < 1e-3);
 
+        // App DNA v3: cooling samples must not erase positive heating sensitivity.
+        store.record_launch("com.coreflow.thermaltest", 60000ULL, EngineSignature::StandardUi);
+        ContextLearningSample heat_sample{};
+        heat_sample.thermal_velocity_cpm = 1.2;
+        heat_sample.measured_fps = 60.0;
+        heat_sample.jank_ratio = 0.01;
+        for (uint64_t i = 0; i < 20; ++i) {
+            store.observe_context("com.coreflow.thermaltest", heat_sample, 61000ULL + i * 1000ULL);
+        }
+        assert(store.thermal_sensitivity_for("com.coreflow.thermaltest") > 1.0);
+        assert(store.flush_if_dirty());
+
+        AppDnaStore thermal_reloaded;
+        thermal_reloaded.initialize(state.string());
+        const double persisted_heat = thermal_reloaded.thermal_sensitivity_for("com.coreflow.thermaltest");
+        assert(persisted_heat > 1.0);
+
+        ContextLearningSample cooling_sample{};
+        cooling_sample.thermal_velocity_cpm = -2.0;
+        cooling_sample.measured_fps = 60.0;
+        cooling_sample.jank_ratio = 0.01;
+        for (uint64_t i = 0; i < 30; ++i) {
+            thermal_reloaded.observe_context("com.coreflow.thermaltest", cooling_sample, 90000ULL + i * 1000ULL);
+        }
+        assert(std::abs(thermal_reloaded.thermal_sensitivity_for("com.coreflow.thermaltest") - persisted_heat) < 1e-6);
+
+        // Significant v3 heating and launch drift must trigger persistence even when FPS was previously unknown.
+        heat_sample.thermal_velocity_cpm = 3.0;
+        heat_sample.measured_fps = 60.0;
+        for (uint64_t i = 0; i < 40; ++i) {
+            thermal_reloaded.observe_context("com.coreflow.thermaltest", heat_sample, 130000ULL + i * 1000ULL);
+        }
+        assert(thermal_reloaded.has_significant_drift());
+        assert(thermal_reloaded.flush_if_significant());
+        AppDnaStore v3_reloaded;
+        v3_reloaded.initialize(state.string());
+        assert(v3_reloaded.thermal_sensitivity_for("com.coreflow.thermaltest") > persisted_heat);
+
+        // Launch-count-only drift on an established app must also be persisted.
+        for (uint64_t i = 0; i < 20; ++i) {
+            v3_reloaded.record_launch("com.coreflow.thermaltest", 200000ULL + i * 1000ULL);
+        }
+        assert(v3_reloaded.has_significant_drift());
+
         // LRU cap at 64 entries evicts oldest entries cleanly and persists bounded size
         for (size_t i = 0; i < 70U; ++i) {
             reloaded.record_launch("com.lru.pkg" + std::to_string(i), 50000ULL + i * 10ULL);
