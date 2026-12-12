@@ -1163,7 +1163,12 @@ object CoreFlowManager {
     suspend fun setPaused(paused: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
         val ctx = appContext
         if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER && ctx != null) {
-            return@withContext NonRootAutonomousEngine.setPaused(ctx, paused).map { Unit }
+            val result = NonRootAutonomousEngine.setPaused(ctx, paused).map { Unit }
+            if (result.isSuccess) {
+                if (paused) CoreFlowOverlayService.stopAutonomous(ctx)
+                else CoreFlowOverlayService.startAutonomous(ctx, intervalMs = 2500L)
+            }
+            return@withContext result
         }
         runCatching {
             val valStr = if (paused) "true" else "false"
