@@ -294,7 +294,8 @@ int main() {
         assert(no_volt_probe.current_ma >= 14.5 && no_volt_probe.current_ma <= 15.5);
 
         coreflow::HardwareLongevityManager mgr4(coord2, no_volt_sys.string(), (root / "proc").string());
-        mgr4.initialize({false, false, 41.5f, 1500, 800, 50});
+        mgr4.initialize({false, false, 41.5f, 1500, 800, true});
+        assert(!mgr4.battery_node_path().empty()); // Night Trickle has an independent actuator prerequisite.
         const auto no_volt_sample = mgr4.sample_battery_telemetry();
         assert(no_volt_sample.available);
         assert(!no_volt_sample.fast_charging);
