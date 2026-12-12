@@ -378,6 +378,11 @@ object NonRootAutonomousEngine {
             val memory = parseMemInfo(sections["MEM"].orEmpty())
             val cpuUtil = parseCpuUtil(sections["STAT"].orEmpty())
             val fgPkg = parseForegroundPackage(sections["FG"].orEmpty())
+            // Retry persisted Game Mode rollbacks while the package is no longer foregrounded.
+            val pendingGameModes = prefs(context).getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty()
+            for (pendingPkg in pendingGameModes) {
+                if (pendingPkg != fgPkg) restoreGameModeBaseline(context, pendingPkg)
+            }
             val refreshHz = parseRefreshHz(sections["DISP"].orEmpty())
             val clusters = parseCpuClusters(sections["CPU"].orEmpty())
 
