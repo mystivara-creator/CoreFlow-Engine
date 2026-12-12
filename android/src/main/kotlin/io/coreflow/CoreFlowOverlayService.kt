@@ -57,7 +57,12 @@ class CoreFlowOverlayService : Service() {
         private const val KEY_HEADLESS = "headless_autonomous"
 
         private val _running = MutableStateFlow(false)
+        @Volatile private var companionUiVisible = false
         val running: StateFlow<Boolean> = _running.asStateFlow()
+
+        fun setCompanionUiVisible(visible: Boolean) {
+            companionUiVisible = visible
+        }
 
         fun start(context: Context, intervalMs: Long = 1500L) {
             if (!Settings.canDrawOverlays(context)) return
@@ -355,7 +360,8 @@ class CoreFlowOverlayService : Service() {
                 recoveryChecked = true
             }
             while (isActive) {
-                refreshOnce()
+                // The foreground companion owns polling while visible; this service takes over only in background.
+                if (!headlessMode || !companionUiVisible) refreshOnce()
                 delay(intervalMs)
             }
         }
