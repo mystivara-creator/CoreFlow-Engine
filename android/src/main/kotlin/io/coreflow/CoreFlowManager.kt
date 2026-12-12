@@ -1545,12 +1545,12 @@ object CoreFlowManager {
         runCatching {
             val status = currentStatus ?: getStatus().getOrThrow()
             if (status.isNonRootShizuku || activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
-                val uid = ShizukuBridge.connectedUid().takeIf { it >= 0 } ?: 2000
+                val uid = ShizukuBridge.connectedUid()
                 val checks = listOf(
                     SelfAuditCheck(
                         title = if (isIndonesian) "Jembatan Non-Root" else "Non-Root Bridge",
                         detail = "${status.privilegeProviderLabel} · UID $uid · ${status.mode}",
-                        level = if (ShizukuBridge.hasPermission()) AuditLevel.PASS else AuditLevel.FAIL,
+                        level = if (uid == 2000 && ShizukuBridge.hasPermission()) AuditLevel.PASS else AuditLevel.FAIL,
                     ),
                     SelfAuditCheck(
                         title = if (isIndonesian) "Telemetri Thermal & Baterai" else "Thermal & Battery Telemetry",
