@@ -53,6 +53,7 @@ import io.coreflow.AppCatalog
 import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
+import io.coreflow.CoreFlowOverlayService
 import io.coreflow.CoreFlowUpdateChecker
 import io.coreflow.InstalledAppEntry
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +210,9 @@ fun CoreFlowApp(
 
     suspend fun syncPrivilegeState(): CoreFlowManager.PrivilegeMode {
         val detected = CoreFlowManager.detectPrivilegeMode(context)
+        if (detected == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
+            CoreFlowOverlayService.startAutonomous(context.applicationContext, intervalMs = 2500L)
+        }
         privilegeMode = detected
         hasRoot = detected == CoreFlowManager.PrivilegeMode.ROOT_DAEMON
         shizukuBinderAlive = io.coreflow.ShizukuBridge.isBinderAlive()
