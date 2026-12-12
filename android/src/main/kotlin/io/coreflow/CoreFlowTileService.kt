@@ -21,20 +21,24 @@ class CoreFlowTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        updateTileState()
+        scope.launch {
+            CoreFlowManager.detectPrivilegeMode(applicationContext)
+            updateTileState()
+        }
     }
 
     override fun onClick() {
         super.onClick()
         val targetPaused = !isPaused
         scope.launch {
+            CoreFlowManager.detectPrivilegeMode(applicationContext)
             val res = CoreFlowManager.setPaused(targetPaused)
             if (res.isSuccess) {
                 isPaused = targetPaused
                 updateTileState()
             } else {
                 val tile = qsTile ?: return@launch
-                tile.subtitle = "Root sync failed"
+                tile.subtitle = "Backend sync failed"
                 tile.updateTile()
             }
         }
@@ -42,6 +46,7 @@ class CoreFlowTileService : TileService() {
 
     private fun updateTileState() {
         scope.launch {
+            CoreFlowManager.detectPrivilegeMode(applicationContext)
             val status = CoreFlowManager.getStatus().getOrNull()
             val tile = qsTile ?: return@launch
             val isRunning = status?.isRunning == true
