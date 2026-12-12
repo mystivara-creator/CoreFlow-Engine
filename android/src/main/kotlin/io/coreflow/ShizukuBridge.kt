@@ -30,6 +30,7 @@ object ShizukuBridge {
         SHIZUKU("Shizuku"),
         AXMANAGER("AxManager"),
         BOTH("Shizuku / AxManager"),
+        COMPATIBLE("Shizuku-compatible provider"),
     }
 
     data class ShellOutput(
@@ -122,7 +123,7 @@ object ShizukuBridge {
             hasShizuku && hasAxManager -> ProviderKind.BOTH
             hasAxManager -> ProviderKind.AXMANAGER
             hasShizuku -> ProviderKind.SHIZUKU
-            isBinderAlive() -> ProviderKind.AXMANAGER // Compatible server active without Shizuku stub
+            isBinderAlive() -> ProviderKind.COMPATIBLE // Binder is live, provider package is not identified
             else -> ProviderKind.NONE
         }
     }
@@ -192,8 +193,14 @@ object ShizukuBridge {
     suspend fun exec(command: String): ShellOutput = withContext(Dispatchers.IO) {
         val svc = ensureConnected()
             ?: return@withContext ShellOutput(false, -1, "Shizuku/AxManager service not connected")
+        val uid = serviceUid
+        if (uid != 2000) {
+            shellService = null
+            return@withContext ShellOutput(false, -1, "Refusing non-shell provider UID: $uid", uid)
+        }
         val raw = runCatching { svc.exec(command) }.getOrElse { err ->
             shellService = null
+            serviceUid = -1
             return@withContext ShellOutput(false, -1, err.message ?: "Binder call failed")
         }
         if (raw.startsWith("EXIT:")) {
