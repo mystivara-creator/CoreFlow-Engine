@@ -399,11 +399,16 @@ fun CoreFlowApp(
         if (startupLoading) return@LaunchedEffect
         val intervalMs = AppPreferences.pollIntervalValuesMs[pollIntervalIndex]
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            syncPrivilegeState()
-            refreshStatus()
-            while (isActive) {
-                delay(intervalMs)
+            CoreFlowOverlayService.setCompanionUiVisible(true)
+            try {
+                syncPrivilegeState()
                 refreshStatus()
+                while (isActive) {
+                    delay(intervalMs)
+                    refreshStatus()
+                }
+            } finally {
+                CoreFlowOverlayService.setCompanionUiVisible(false)
             }
         }
     }
