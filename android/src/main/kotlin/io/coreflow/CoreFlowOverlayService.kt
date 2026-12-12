@@ -135,7 +135,7 @@ class CoreFlowOverlayService : Service() {
                     nm.notify(NOTIF_ID, buildNotification())
                 }
             }
-            return START_NOT_STICKY
+            return START_STICKY
         }
         headlessMode = intent?.getBooleanExtra(EXTRA_HEADLESS, false)
             ?: getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HEADLESS, false)
