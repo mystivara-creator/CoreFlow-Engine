@@ -38,6 +38,7 @@ class CoreFlowBypassTileService : TileService() {
 
     private fun refreshTile() {
         scope.launch {
+            CoreFlowManager.detectPrivilegeMode(applicationContext)
             val status = CoreFlowManager.getStatus().getOrNull()
             val tile = qsTile ?: return@launch
             val supported = status?.batteryPower?.bypassSupported == true
