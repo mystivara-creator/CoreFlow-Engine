@@ -211,7 +211,8 @@ fun CoreFlowApp(
     suspend fun syncPrivilegeState(): CoreFlowManager.PrivilegeMode {
         val detected = CoreFlowManager.detectPrivilegeMode(context)
         if (detected == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER &&
-            !NonRootAutonomousEngine.isPaused(context.applicationContext)) {
+            (!NonRootAutonomousEngine.isPaused(context.applicationContext) ||
+                NonRootAutonomousEngine.hasPendingGameModeRecovery(context.applicationContext))) {
             CoreFlowOverlayService.startAutonomous(context.applicationContext, intervalMs = 2500L)
         }
         privilegeMode = detected
