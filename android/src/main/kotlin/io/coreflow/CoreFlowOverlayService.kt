@@ -71,6 +71,7 @@ class CoreFlowOverlayService : Service() {
 
         /** Starts the adaptive UID 2000 control loop without creating a visible HUD window. */
         fun startAutonomous(context: Context, intervalMs: Long = 2500L) {
+            if (_running.value) return // Existing visible HUD already owns the polling loop.
             context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(KEY_HEADLESS, true).apply()
             val intent = Intent(context, CoreFlowOverlayService::class.java)
@@ -150,6 +151,7 @@ class CoreFlowOverlayService : Service() {
             if (hudView == null) attachHudOverlay()
             _running.value = true
         }
+        getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
         startPolling()
         return START_STICKY
     }
