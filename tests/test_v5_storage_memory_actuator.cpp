@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <filesystem>
+#include <sys/stat.h>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -310,6 +311,30 @@ int main() {
         act.apply(umbrella_topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1040000, umbrella_storm);
         const uint64_t umbrella_swap = std::stoull(read_file(swappiness));
         assert(umbrella_swap >= 120U && umbrella_swap <= 160U);
+    }
+
+    // 13. Sovereign TamperGuard on vm.swappiness + ZRAM zstd compression-aware calibration
+    {
+        (void)baseline.rollback_all();
+        CentralMutationCoordinator vm_coord;
+        StorageMemoryActuator guarded_act(baseline, (root / "proc").string(), nullptr, nullptr, &vm_coord);
+        HardwareTopology zstd_topo = topo;
+        zstd_topo.vm.baseline_swappiness = 100U;
+        zstd_topo.vm.zram_comp_algorithm = "zstd";
+        write_file(swappiness, "100\n");
+
+        guarded_act.apply(zstd_topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1100000, calm_tel);
+        const std::string calibrated_swap = read_file(swappiness);
+        assert(std::stoull(calibrated_swap) == 90U); // 100 OEM baseline - 10 zstd interactive trim
+
+        // Simulate external tweaker overriding vm.swappiness to "10"
+        assert(::chmod(swappiness.c_str(), 0644) == 0);
+        write_file(swappiness, "10\n");
+        guarded_act.apply(zstd_topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1101000, calm_tel);
+        assert(read_file(swappiness) == calibrated_swap);
+        assert(vm_coord.total_tamper_events() == 1U);
+        const auto evs = vm_coord.recent_tamper_events(4U);
+        assert(!evs.empty() && evs.front().reclaimed);
     }
 
     (void)baseline.rollback_all();

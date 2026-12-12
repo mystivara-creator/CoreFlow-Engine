@@ -402,6 +402,92 @@ int main() {
         slow_engine.rollback_all();
     }
 
+    // 10. Multi-Domain Kernel Expansion: Auto TCP BBR + fq qdisc + TFO, eMMC dirty/stat_interval,
+    //     flash add_random=0, and Sovereign scaling_governor TamperGuard reclaim + full rollback.
+    {
+        const fs::path exp_sys = root / "exp_sys";
+        const fs::path exp_proc = root / "exp_proc";
+        const fs::path tcp_cc = exp_proc / "sys/net/ipv4/tcp_congestion_control";
+        const fs::path tcp_avail = exp_proc / "sys/net/ipv4/tcp_available_congestion_control";
+        const fs::path qdisc = exp_proc / "sys/net/core/default_qdisc";
+        const fs::path tfo = exp_proc / "sys/net/ipv4/tcp_fastopen";
+        const fs::path dirty_bg = exp_proc / "sys/vm/dirty_background_ratio";
+        const fs::path dirty_r = exp_proc / "sys/vm/dirty_ratio";
+        const fs::path stat_iv = exp_proc / "sys/vm/stat_interval";
+        const fs::path add_rnd = exp_sys / "block/mmcblk0/queue/add_random";
+        const fs::path gov_node = exp_sys / "devices/system/cpu/cpufreq/policy0/scaling_governor";
+
+        write_file(tcp_cc, "cubic\n");
+        write_file(tcp_avail, "cubic reno bbr\n");
+        write_file(qdisc, "pfifo_fast\n");
+        write_file(tfo, "1\n");
+        write_file(dirty_bg, "10\n");
+        write_file(dirty_r, "20\n");
+        write_file(stat_iv, "1\n");
+        write_file(add_rnd, "1\n");
+        write_file(gov_node, "sugov_ext\n");
+
+        HardwareTopology exp_topo{};
+        exp_topo.primary_storage = StorageType::eMMC;
+        exp_topo.network.tcp_congestion_path = tcp_cc.string();
+        exp_topo.network.baseline_tcp_congestion = "cubic";
+        exp_topo.network.available_tcp_congestion = {"cubic", "reno", "bbr"};
+        exp_topo.network.preferred_bbr_algo = "bbr";
+        exp_topo.network.default_qdisc_path = qdisc.string();
+        exp_topo.network.baseline_qdisc = "pfifo_fast";
+        exp_topo.network.tcp_fastopen_path = tfo.string();
+        exp_topo.vm.dirty_background_ratio_path = dirty_bg.string();
+        exp_topo.vm.dirty_ratio_path = dirty_r.string();
+        exp_topo.vm.stat_interval_path = stat_iv.string();
+        StorageQueueInfo emmc_q{};
+        emmc_q.device_name = "mmcblk0";
+        emmc_q.type = StorageType::eMMC;
+        emmc_q.add_random_path = add_rnd.string();
+        exp_topo.storage_queues.push_back(emmc_q);
+        CpuClusterInfo c0{};
+        c0.policy_path = gov_node.parent_path().string();
+        c0.governor = "sugov_ext";
+        c0.governor_path = gov_node.string();
+        c0.available_governors = {"sugov_ext", "schedutil", "powersave", "performance"};
+        exp_topo.cpu_clusters.push_back(c0);
+
+        CentralMutationCoordinator exp_coord;
+        OemCollaborationMap exp_oem;
+        SemanticKnobEngine exp_engine(baseline, exp_oem, &exp_coord);
+        exp_engine.discover(exp_topo, exp_sys.string(), exp_proc.string());
+        assert(exp_engine.stats().network_knobs == 3U);
+        assert(exp_engine.stats().governor_knobs == 1U);
+
+        // Efficiency mode keeps zero-power equilibrium & sovereign governor active
+        exp_engine.apply(ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 200000);
+        assert(read_file(tcp_cc) == "bbr");
+        assert(read_file(qdisc) == "fq");
+        assert(read_file(tfo) == "3");
+        assert(read_file(dirty_bg) == "8");
+        assert(read_file(dirty_r) == "20");
+        assert(read_file(stat_iv) == "10");
+        assert(read_file(add_rnd) == "0");
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // External tampering of scaling_governor ("sugov_ext" -> "powersave") is caught & reclaimed!
+        assert(::chmod(gov_node.c_str(), 0644) == 0);
+        write_file(gov_node, "powersave\n");
+        exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 201000);
+        assert(read_file(gov_node) == "sugov_ext");
+        assert(read_file(dirty_bg) == "5");
+        assert(read_file(dirty_r) == "15");
+        assert(read_file(stat_iv) == "1");
+        assert(exp_coord.total_tamper_events() >= 1U);
+
+        // ScreenOff rolls back 100% of network, VM, flash, and governor mutations to factory baseline!
+        exp_engine.apply(ContextMode::ScreenOff, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 202000);
+        assert(read_file(tcp_cc) == "cubic");
+        assert(read_file(qdisc) == "pfifo_fast");
+        assert(read_file(tfo) == "1");
+        assert(read_file(add_rnd) == "1");
+        assert(read_file(gov_node) == "sugov_ext");
+    }
+
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
     fs::remove_all(root);
     std::cout << "v6.0.0-R Sovereign Tamper Guard, Coupled Memory Bus & Cross-SoC Semantic Co-Pilot tests passed\n";

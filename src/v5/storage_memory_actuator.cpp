@@ -125,11 +125,13 @@ StorageMemoryActuator::StorageMemoryActuator(
     BaselineStore& baseline,
     std::string procfs_root,
     v6::OemCollaborationMap* oem_map,
-    const v6::CausalVerifier* causal_verifier) noexcept
+    const v6::CausalVerifier* causal_verifier,
+    CentralMutationCoordinator* coordinator) noexcept
     : baseline_(baseline),
       procfs_root_(std::move(procfs_root)),
       oem_map_(oem_map),
-      causal_verifier_(causal_verifier) {}
+      causal_verifier_(causal_verifier),
+      coordinator_(coordinator) {}
 
 void StorageMemoryActuator::reset_contention() noexcept {
     contended_paths_.clear();
@@ -228,7 +230,8 @@ bool StorageMemoryActuator::write_managed_node(
     uint64_t now_ms,
     double numeric_tolerance,
     bool verify_nonzero_mask,
-    double deadband) noexcept {
+    double deadband,
+    bool sovereign_tamper_guard) noexcept {
     if (path.empty() || target.empty()) return false;
 
     const std::string live = read_first_line_raw(path);
@@ -266,15 +269,56 @@ bool StorageMemoryActuator::write_managed_node(
     }
 
     const auto prev = last_written_.find(path);
-    // If we previously wrote this node and an external OEM daemon changed it outside tolerance,
-    // step back gracefully with exponential cooldown instead of fighting the vendor daemon.
     if (prev != last_written_.end() &&
         !values_equivalent(live, prev->second, std::max(numeric_tolerance, 0.6), verify_nonzero_mask)) {
+        if (sovereign_tamper_guard && coordinator_ != nullptr) {
+            const std::string reason = "CFAE Sovereign Memory & Compression Equilibrium";
+            uint32_t attempts = 0U;
+            const auto action = coordinator_->evaluate_tamper_reclaim(
+                MutationDomain::VmMemory, path, prev->second, live, now_ms, &attempts);
+            if (action == TamperGuardAction::CircuitOpenQuarantine) {
+                if (coordinator_->breaker_trip_count(path) >= 2U) {
+                    record_contention(path, live, now_ms);
+                    return false;
+                }
+                (void)baseline_.lock_node_readonly(path);
+                coordinator_->finalize_tamper_event(
+                    MutationDomain::VmMemory, path, prev->second, live, false, true, attempts, reason, now_ms);
+                return false;
+            }
+            if (coordinator_->breaker_trip_count(path) == 0U &&
+                coordinator_->node_tamper_count(path) >= 4U) {
+                record_contention(path, live, now_ms);
+                return false;
+            }
+            const std::string reclaim_target = target.empty() ? prev->second : target;
+            bool reclaimed = false;
+            if (baseline_.reclaim_mutation(path, reclaim_target)) {
+                const std::string verify = read_first_line_raw(path);
+                if (values_equivalent(verify, reclaim_target, std::max(numeric_tolerance, 0.6), verify_nonzero_mask)) {
+                    (void)baseline_.lock_node_readonly(path);
+                    last_written_[path] = verify;
+                    reclaimed = true;
+                }
+            }
+            coordinator_->finalize_tamper_event(
+                MutationDomain::VmMemory, path, reclaim_target, live, reclaimed, false, attempts, reason, now_ms);
+            if (reclaimed) return true;
+        }
         record_contention(path, live, now_ms);
         return false;
     }
     if (values_equivalent(live, target, numeric_tolerance, verify_nonzero_mask)) {
-        last_written_[path] = live;
+        if (sovereign_tamper_guard && coordinator_ != nullptr) {
+            if (prev != last_written_.end()) {
+                (void)baseline_.lock_node_readonly(path);
+            } else if (baseline_.capture(path)) {
+                (void)baseline_.lock_node_readonly(path);
+                last_written_[path] = live;
+            }
+        } else {
+            last_written_[path] = live;
+        }
         return true;
     }
     // Suppress minor PSI/RAM jitter writes so CFJ4 journal is not fsynced for negligible deltas.
@@ -293,6 +337,9 @@ bool StorageMemoryActuator::write_managed_node(
     if (!values_equivalent(verify, target, std::max(numeric_tolerance, 0.6), verify_nonzero_mask)) {
         record_contention(path, verify, now_ms);
         return false;
+    }
+    if (sovereign_tamper_guard && coordinator_ != nullptr) {
+        (void)baseline_.lock_node_readonly(path);
     }
     // Store the kernel's actual canonical readback (e.g. quantized "34.96" or "0x0003")
     // so subsequent ticks never misclassify quantization as OEM contention.
@@ -505,20 +552,20 @@ void StorageMemoryActuator::apply(
             if (calm_mode) {
                 rollback_managed_node(topo.vm.page_cluster_path);
             } else {
-                (void)write_managed_node(topo.vm.page_cluster_path, "0", now_ms);
+                (void)write_managed_node(topo.vm.page_cluster_path, "0", now_ms, 0.0, false, 0.0, true);
             }
         }
 
         if (!topo.vm.swappiness_path.empty()) {
-            // Demand-driven directional swappiness:
+            // Demand-driven, ZRAM-compression-aware swappiness with Sovereign TamperGuard:
             // - Anchor ZRAM baseline to OEM swappiness (when probed) so modern ZRAM+MGLRU kernels
             //   (e.g. OEM 95..140) are never dragged down to 60..70 and starved of file page cache.
-            // - When file working-set refaults dominate ZRAM swap-in while ZRAM still has headroom
-            //   (swap_used < 75%), push swappiness UP (stronger during direct-reclaim storms) so
-            //   cold anonymous pages spill to fast ZRAM instead of evicting hot foreground file pages.
-            // - Only when ZRAM swap-in dominates without a file-refault storm (pswpin >= 500/s)
-            //   nudge swappiness DOWN (-15) to curb ZRAM ping-pong.
-            const bool need_swap_adapt = !calm_mode || avail_ratio < 0.30 || mem_psi >= 5.0 || thrashing >= 0.20;
+            // - Account for active ZRAM compression algorithm: zstd has higher CPU cost per swap-in
+            //   than lz4/lzo-rle, so gently trim (-10) during active Gaming/Interactive when RAM is ample.
+            // - Hold calibrated swappiness actively whenever screen is ON (not Excluded/ScreenOff)
+            //   so ActiveTamperGuard protects it against external tweakers while yielding to OEM daemons.
+            const bool awake_managed = (ctx.mode != ContextMode::ScreenOff && ctx.mode != ContextMode::Excluded);
+            const bool need_swap_adapt = awake_managed && (!calm_mode || avail_ratio < 0.30 || mem_psi >= 5.0 || thrashing >= 0.20 || coordinator_ != nullptr);
             if (need_swap_adapt) {
                 const double formula_base = topo.zram_active ? (45.0 + 25.0 * std::min(zram_ratio, 1.0)) : 35.0;
                 const double base_swap = (topo.zram_active && topo.vm.baseline_swappiness > 0U)
@@ -536,16 +583,19 @@ void StorageMemoryActuator::apply(
                 } else if (pswpin_ps >= 500.0) {
                     thrash_delta = -std::clamp((pswpin_ps - 500.0) / 2000.0, 0.0, 1.0) * 15.0;
                 }
+                const double comp_delta = (topo.zram_active && topo.vm.zram_comp_algorithm == "zstd" &&
+                                           !calm_mode && avail_ratio >= 0.35 && !file_refault_dominant)
+                    ? -10.0 : 0.0;
                 const long max_swap = topo.zram_active
                     ? (file_refault_dominant && reclaim_storm
                            ? std::max<long>(120L, std::min<long>(static_cast<long>(base_swap) + 35L, 160L))
                            : std::max<long>(100L, std::min<long>(static_cast<long>(base_swap) + 20L, 140L)))
                     : 80L;
                 const double adapted_swap = base_swap + scarcity * (topo.zram_active ? 35.0 : 25.0) +
-                                            mem_psi_norm * 15.0 + thrash_delta;
+                                            mem_psi_norm * 15.0 + thrash_delta + comp_delta;
                 const uint32_t swap_val = static_cast<uint32_t>(
                     std::clamp(std::lround(adapted_swap / 5.0) * 5L, 30L, max_swap));
-                (void)write_managed_node(topo.vm.swappiness_path, std::to_string(swap_val), now_ms, 0.0, false, 5.0);
+                (void)write_managed_node(topo.vm.swappiness_path, std::to_string(swap_val), now_ms, 0.0, false, 5.0, true);
             } else {
                 rollback_managed_node(topo.vm.swappiness_path);
             }

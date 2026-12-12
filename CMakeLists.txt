@@ -123,6 +123,7 @@ if(CORE_FLOW_BUILD_TESTS)
         src/v6/oem_collaboration_map.cpp
         src/v6/causal_verifier.cpp
         src/kernel/baseline_store.cpp
+        src/kernel/mutation_coordinator.cpp
     )
     target_compile_definitions(test_v5_storage_memory_actuator PRIVATE COREFLOW_ENABLE_TEST_HOOKS=1)
     if(NOT ANDROID)

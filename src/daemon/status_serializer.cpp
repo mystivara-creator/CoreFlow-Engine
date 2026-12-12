@@ -572,10 +572,17 @@ std::string build_atlas_json() {
         << ",\"refreshHz\":" << topo.refresh_hz
         << ",\"ramBytes\":" << topo.total_ram_bytes
         << ",\"zramBytes\":" << topo.zram_bytes
+        << ",\"zramCompAlgorithm\":" << json_str(topo.vm.zram_comp_algorithm)
         << ",\"perThreadUclampSupported\":" << (per_thread_uclamp ? "true" : "false")
         << ",\"cgroupV2Available\":" << (!topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
         << ",\"mglruAvailable\":" << (!topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
         << ",\"oledDisplayPowerNodes\":" << (topo.drm_dpms_paths.size() + topo.fb_blank_paths.size())
+        << ",\"network\":{\"tcpCongestion\":" << json_str(topo.network.baseline_tcp_congestion)
+        << ",\"availableTcp\":" << serialize_string_array(topo.network.available_tcp_congestion)
+        << ",\"bbrAvailable\":" << (!topo.network.preferred_bbr_algo.empty() ? "true" : "false")
+        << ",\"preferredBbr\":" << json_str(topo.network.preferred_bbr_algo)
+        << ",\"defaultQdisc\":" << json_str(topo.network.baseline_qdisc)
+        << "}"
         << ",\"gpu\":{\"available\":" << (topo.gpu.available ? "true" : "false")
         << ",\"model\":" << json_str(topo.gpu.model)
         << ",\"isKgsl\":" << (topo.gpu.is_kgsl ? "true" : "false")

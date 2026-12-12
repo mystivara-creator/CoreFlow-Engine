@@ -456,7 +456,11 @@ HardwareTopology HardwareProbe::discover() const noexcept {
 
             CpuClusterInfo info{};
             info.policy_path = pdir.string();
-            info.governor = read_first_line(pdir / "scaling_governor");
+            const fs::path gov_path = pdir / "scaling_governor";
+            info.governor = read_first_line(gov_path);
+            if (is_regular_writable(gov_path)) {
+                info.governor_path = gov_path.string();
+            }
             {
                 std::istringstream gov_ss(read_first_line(pdir / "scaling_available_governors"));
                 std::string gov;
@@ -793,8 +797,21 @@ HardwareTopology HardwareProbe::discover() const noexcept {
             if (is_regular_writable(qdir / "nr_requests")) {
                 qi.nr_requests_path = (qdir / "nr_requests").string();
             }
-            if (is_regular_writable(qdir / "scheduler")) {
-                qi.scheduler_path = (qdir / "scheduler").string();
+            if (is_regular_writable(qdir / "add_random")) {
+                qi.add_random_path = (qdir / "add_random").string();
+            }
+            if (is_regular_readable(qdir / "scheduler")) {
+                const std::string sched_raw = read_first_line(qdir / "scheduler");
+                const size_t lb = sched_raw.find('[');
+                const size_t rb = (lb != std::string::npos) ? sched_raw.find(']', lb + 1U) : std::string::npos;
+                if (lb != std::string::npos && rb != std::string::npos && rb > lb + 1U) {
+                    qi.active_scheduler = sched_raw.substr(lb + 1U, rb - lb - 1U);
+                } else {
+                    qi.active_scheduler = sched_raw;
+                }
+                if (is_regular_writable(qdir / "scheduler")) {
+                    qi.scheduler_path = (qdir / "scheduler").string();
+                }
             }
             if (!is_dm && (topo.primary_storage == StorageType::Unknown ||
                 (topo.primary_storage == StorageType::SolidState && qi.type != StorageType::SolidState))) {
@@ -812,8 +829,20 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
     }
 
-    // 6. VM & MGLRU nodes
+    // 6. VM, ZRAM Compression & MGLRU nodes
     {
+        const fs::path zram_comp = sys / "block/zram0/comp_algorithm";
+        if (is_regular_readable(zram_comp)) {
+            const std::string raw = read_first_line(zram_comp);
+            const size_t lb = raw.find('[');
+            const size_t rb = (lb != std::string::npos) ? raw.find(']', lb + 1U) : std::string::npos;
+            if (lb != std::string::npos && rb != std::string::npos && rb > lb + 1U) {
+                topo.vm.zram_comp_algorithm = raw.substr(lb + 1U, rb - lb - 1U);
+            } else if (!raw.empty()) {
+                std::istringstream ss(raw);
+                ss >> topo.vm.zram_comp_algorithm;
+            }
+        }
         const fs::path vm_root = proc / "sys/vm";
         if (is_regular_writable(vm_root / "swappiness")) {
             topo.vm.swappiness_path = (vm_root / "swappiness").string();
@@ -825,6 +854,10 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
         if (is_regular_writable(vm_root / "page-cluster")) topo.vm.page_cluster_path = (vm_root / "page-cluster").string();
         if (is_regular_writable(vm_root / "vfs_cache_pressure")) topo.vm.vfs_cache_pressure_path = (vm_root / "vfs_cache_pressure").string();
+        if (is_regular_writable(vm_root / "dirty_ratio")) topo.vm.dirty_ratio_path = (vm_root / "dirty_ratio").string();
+        if (is_regular_writable(vm_root / "dirty_background_ratio")) topo.vm.dirty_background_ratio_path = (vm_root / "dirty_background_ratio").string();
+        if (is_regular_writable(vm_root / "dirty_writeback_centisecs")) topo.vm.dirty_writeback_cs_path = (vm_root / "dirty_writeback_centisecs").string();
+        if (is_regular_writable(vm_root / "stat_interval")) topo.vm.stat_interval_path = (vm_root / "stat_interval").string();
         if (is_regular_writable(vm_root / "compaction_proactiveness")) topo.vm.compaction_proactiveness_path = (vm_root / "compaction_proactiveness").string();
         if (is_regular_writable(vm_root / "watermark_scale_factor")) {
             topo.vm.watermark_scale_factor_path = (vm_root / "watermark_scale_factor").string();
@@ -853,6 +886,52 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
         const fs::path mglru = sys / "kernel/mm/lru_gen/min_ttl_ms";
         if (is_regular_writable(mglru)) topo.vm.mglru_min_ttl_path = mglru.string();
+    }
+
+    // 6b. Network / TCP Congestion Control & Queue Discipline discovery
+    {
+        const fs::path net_ipv4 = proc / "sys/net/ipv4";
+        const fs::path net_core = proc / "sys/net/core";
+        const fs::path tcp_cc = net_ipv4 / "tcp_congestion_control";
+        if (is_regular_readable(tcp_cc)) {
+            topo.network.baseline_tcp_congestion = read_first_line(tcp_cc);
+            if (is_regular_writable(tcp_cc)) {
+                topo.network.tcp_congestion_path = tcp_cc.string();
+            }
+        }
+        const fs::path tcp_avail = net_ipv4 / "tcp_available_congestion_control";
+        if (is_regular_readable(tcp_avail)) {
+            std::istringstream ss(read_first_line(tcp_avail));
+            std::string alg;
+            while (ss >> alg && topo.network.available_tcp_congestion.size() < 16U) {
+                if (std::find(topo.network.available_tcp_congestion.begin(),
+                              topo.network.available_tcp_congestion.end(), alg) ==
+                    topo.network.available_tcp_congestion.end()) {
+                    topo.network.available_tcp_congestion.push_back(alg);
+                }
+            }
+            for (const char* pref : {"bbr3", "bbr2", "bbr"}) {
+                if (std::find(topo.network.available_tcp_congestion.begin(),
+                              topo.network.available_tcp_congestion.end(), pref) !=
+                    topo.network.available_tcp_congestion.end()) {
+                    topo.network.preferred_bbr_algo = pref;
+                    break;
+                }
+            }
+        }
+        const fs::path qdisc = net_core / "default_qdisc";
+        if (is_regular_readable(qdisc)) {
+            topo.network.baseline_qdisc = read_first_line(qdisc);
+            if (is_regular_writable(qdisc)) {
+                topo.network.default_qdisc_path = qdisc.string();
+            }
+        }
+        if (is_regular_writable(net_ipv4 / "tcp_fastopen")) {
+            topo.network.tcp_fastopen_path = (net_ipv4 / "tcp_fastopen").string();
+        }
+        if (is_regular_writable(net_ipv4 / "tcp_ecn")) {
+            topo.network.tcp_ecn_path = (net_ipv4 / "tcp_ecn").string();
+        }
     }
 
     // 7. Backlights, Display Power (OLED/DRM/FB) & Live Refresh Rate (DRM + Graphics + Xiaomi mi_display + SDE CRTC)

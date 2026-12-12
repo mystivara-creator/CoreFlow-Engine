@@ -138,7 +138,7 @@ int ControlLoopOrchestrator::run() {
     const bool skip_initial_obs = sim_mode || (std::getenv("COREFLOW_SKIP_SYSTEM_LEARNING") != nullptr);
     system_learner.initialize(state_dir, kVersion, topo.kernel_version, rom_fp, clock_epoch_ms(), skip_initial_obs);
     v6::ChassisTempFuser chassis_fuser;
-    StorageMemoryActuator storage_memory(baseline, procfs_root, &oem_map, &causal_verifier);
+    StorageMemoryActuator storage_memory(baseline, procfs_root, &oem_map, &causal_verifier, &coordinator);
     ThermalEnvelopeActuator thermal_envelope(baseline, &oem_map, &causal_verifier);
     v6::SemanticKnobEngine semantic_knobs(baseline, oem_map, &coordinator, &causal_verifier);
     semantic_knobs.discover(topo, sysfs_root, procfs_root);

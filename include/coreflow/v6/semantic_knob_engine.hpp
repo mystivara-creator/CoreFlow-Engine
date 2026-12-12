@@ -25,6 +25,8 @@ enum class KnobFamily : uint8_t {
     GpuLatency = 1,
     StorageLatency = 2,
     MemoryCache = 3,
+    NetworkStack = 4,
+    CpuGovernor = 5,
 };
 
 enum class KnobValueKind : uint8_t {
@@ -33,6 +35,7 @@ enum class KnobValueKind : uint8_t {
     RelativeInt = 2,    // Integer adjusted proportionally relative to OEM baseline
     MigratePair = 3,    // WALT/EAS multi-cluster threshold pair ("85 95")
     OppFreq = 4,        // Frequency chosen strictly from discovered cluster/bus OPP table
+    StringToken = 5,    // Validated kernel string token (e.g. "bbr", "fq", "sugov_ext", "walt")
 };
 
 struct DiscoveredKnob {
@@ -41,13 +44,18 @@ struct DiscoveredKnob {
     KnobFamily family{KnobFamily::CpuBoost};
     KnobValueKind kind{KnobValueKind::BoolToggle};
     std::string baseline_value;
+    std::string target_string;
     int64_t baseline_int{0};
     int64_t active_burst_value{0};
     int64_t active_gaming_value{0};
     int64_t active_interactive_value{0};
+    int64_t active_efficiency_value{0};
     bool apply_in_launch_burst{false};
     bool apply_in_gaming{false};
     bool apply_in_interactive{false};
+    bool apply_in_efficiency{false};
+    bool keep_during_thermal_guard{false};
+    bool sovereign_guard{false}; // Capture, 0444-lock, and reclaim even when live already equals target
     bool uses_yn_bool{false};
     bool is_memory_bus_opp{false};
     std::vector<uint64_t> opp_table_khz;
@@ -61,6 +69,8 @@ struct SemanticKnobStats {
     uint32_t storage_knobs{0};
     uint32_t memory_knobs{0};
     uint32_t memory_bus_knobs{0};
+    uint32_t network_knobs{0};
+    uint32_t governor_knobs{0};
     uint32_t active_cpu_gpu_boost{0};
     uint32_t active_memory_bus{0};
 };
