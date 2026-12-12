@@ -52,19 +52,35 @@ class CoreFlowOverlayService : Service() {
         private const val NOTIF_ID = 5101
         const val ACTION_STOP = "io.coreflow.overlay.STOP"
         const val EXTRA_INTERVAL_MS = "interval_ms"
+        const val EXTRA_HEADLESS = "headless"
+        private const val SERVICE_PREFS = "coreflow_service_state"
+        private const val KEY_HEADLESS = "headless_autonomous"
 
         private val _running = MutableStateFlow(false)
         val running: StateFlow<Boolean> = _running.asStateFlow()
 
         fun start(context: Context, intervalMs: Long = 1500L) {
             if (!Settings.canDrawOverlays(context)) return
+            context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, false).apply()
             val intent = Intent(context, CoreFlowOverlayService::class.java)
                 .putExtra(EXTRA_INTERVAL_MS, intervalMs.coerceIn(750L, 5000L))
+                .putExtra(EXTRA_HEADLESS, false)
+            context.startForegroundService(intent)
+        }
+
+        /** Starts the adaptive UID 2000 control loop without creating a visible HUD window. */
+        fun startAutonomous(context: Context, intervalMs: Long = 2500L) {
+            context.getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_HEADLESS, true).apply()
+            val intent = Intent(context, CoreFlowOverlayService::class.java)
+                .putExtra(EXTRA_INTERVAL_MS, intervalMs.coerceIn(2000L, 5000L))
+                .putExtra(EXTRA_HEADLESS, true)
             context.startForegroundService(intent)
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, CoreFlowOverlayService::class.java))
+            context.startService(Intent(context, CoreFlowOverlayService::class.java).setAction(ACTION_STOP))
         }
     }
 
@@ -83,6 +99,7 @@ class CoreFlowOverlayService : Service() {
     private var isBypassConfig = false
     private var isExpanded = false
     private var intervalMs = 1500L
+    private var headlessMode = false
 
     private var lastFlipCount: Long? = null
     private var lastFlipTimeMs: Long = 0L
@@ -98,20 +115,41 @@ class CoreFlowOverlayService : Service() {
         } else {
             startForeground(NOTIF_ID, buildNotification())
         }
-        if (!Settings.canDrawOverlays(this)) {
-            stopSelf()
-            return
-        }
-        attachHudOverlay()
-        _running.value = true
+        // Window attachment is deferred until onStartCommand so headless mode needs no overlay permission.
+        _running.value = false
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSelf()
+            scope.launch {
+                val restored = NonRootAutonomousEngine.restoreGameModeOverrides(this@CoreFlowOverlayService)
+                if (restored.isSuccess) {
+                    getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE)
+                        .edit().putBoolean(KEY_HEADLESS, false).apply()
+                    stopSelf()
+                } else {
+                    // Keep the foreground service alive and its recovery journal intact; retry on next user action.
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(NOTIF_ID, buildNotification())
+                }
+            }
             return START_NOT_STICKY
         }
-        intervalMs = intent?.getLongExtra(EXTRA_INTERVAL_MS, 1500L)?.coerceIn(750L, 5000L) ?: 1500L
+        headlessMode = intent?.getBooleanExtra(EXTRA_HEADLESS, false)
+            ?: getSharedPreferences(SERVICE_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HEADLESS, false)
+        intervalMs = intent?.getLongExtra(EXTRA_INTERVAL_MS, if (headlessMode) 2500L else 1500L)
+            ?.coerceIn(if (headlessMode) 2000L else 750L, 5000L)
+            ?: if (headlessMode) 2500L else 1500L
+        if (headlessMode) {
+            _running.value = false
+        } else {
+            if (!Settings.canDrawOverlays(this)) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            if (hudView == null) attachHudOverlay()
+            _running.value = true
+        }
         startPolling()
         return START_STICKY
     }
@@ -307,6 +345,7 @@ class CoreFlowOverlayService : Service() {
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
+            CoreFlowManager.detectPrivilegeMode(applicationContext)
             while (isActive) {
                 refreshOnce()
                 delay(intervalMs)
@@ -394,10 +433,10 @@ class CoreFlowOverlayService : Service() {
         val nm = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "CoreFlow Live HUD",
+            "CoreFlow Autonomous Control",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Keeps the draggable CoreFlow v6 Game HUD & mini panel active."
+            description = "Keeps the user-initiated CoreFlow adaptive system optimization loop active."
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)
@@ -418,12 +457,12 @@ class CoreFlowOverlayService : Service() {
         )
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_coreflow_tile)
-            .setContentTitle("CoreFlow v6 Live HUD Active")
-            .setContentText("Tap HUD to expand Game Panel, or tap Stop to dismiss.")
+            .setContentTitle(if (headlessMode) "CoreFlow Autonomous Optimization Active" else "CoreFlow v6 Live HUD Active")
+            .setContentText(if (headlessMode) "UID 2000 adaptive control loop active. Tap Stop to restore Game Mode and exit." else "Tap HUD to expand Game Panel, or tap Stop to dismiss.")
             .setContentIntent(openIntent)
             .setOngoing(true)
             .addAction(
-                Notification.Action.Builder(null, "Stop HUD", stopIntent).build(),
+                Notification.Action.Builder(null, if (headlessMode) "Stop CoreFlow" else "Stop HUD", stopIntent).build(),
             )
             .build()
     }
