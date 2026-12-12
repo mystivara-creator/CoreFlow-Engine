@@ -101,6 +101,7 @@ class CoreFlowOverlayService : Service() {
     private var isExpanded = false
     private var intervalMs = 1500L
     private var headlessMode = false
+    private var recoveryChecked = false
 
     private var lastFlipCount: Long? = null
     private var lastFlipTimeMs: Long = 0L
@@ -347,7 +348,12 @@ class CoreFlowOverlayService : Service() {
     private fun startPolling() {
         pollJob?.cancel()
         pollJob = scope.launch {
-            CoreFlowManager.detectPrivilegeMode(applicationContext)
+            val mode = CoreFlowManager.detectPrivilegeMode(applicationContext)
+            if (!recoveryChecked && mode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
+                // Recover any override left by a previous process before adapting the current foreground app.
+                NonRootAutonomousEngine.restoreGameModeOverrides(applicationContext)
+                recoveryChecked = true
+            }
             while (isActive) {
                 refreshOnce()
                 delay(intervalMs)
@@ -356,25 +362,27 @@ class CoreFlowOverlayService : Service() {
     }
 
     private suspend fun refreshOnce() {
-        val nowMs = SystemClock.elapsedRealtime()
-        val elapsedMs = nowMs - lastFlipTimeMs
-        if (lastFlipCount == null || elapsedMs >= 450L) {
-            val flips = CoreFlowManager.readSurfaceFlingerFlipCount()
-            if (flips != null && lastFlipCount != null && elapsedMs >= 450L) {
-                val dFrames = flips - lastFlipCount!!
-                val dtSec = elapsedMs / 1000.0
-                if (dFrames >= 0L) {
-                    val fps = (dFrames / dtSec).roundToInt().coerceIn(0, 240)
-                    lastFpsText = "$fps FPS"
+        if (!headlessMode) {
+            val nowMs = SystemClock.elapsedRealtime()
+            val elapsedMs = nowMs - lastFlipTimeMs
+            if (lastFlipCount == null || elapsedMs >= 450L) {
+                val flips = CoreFlowManager.readSurfaceFlingerFlipCount()
+                if (flips != null && lastFlipCount != null && elapsedMs >= 450L) {
+                    val dFrames = flips - lastFlipCount!!
+                    val dtSec = elapsedMs / 1000.0
+                    if (dFrames >= 0L) {
+                        val fps = (dFrames / dtSec).roundToInt().coerceIn(0, 240)
+                        lastFpsText = "$fps FPS"
+                    }
+                } else if (flips == null) {
+                    lastFpsText = "-- FPS"
                 }
-            } else if (flips == null) {
-                lastFpsText = "-- FPS"
+                if (flips != null) {
+                    lastFlipCount = flips
+                    lastFlipTimeMs = nowMs
+                }
             }
-            if (flips != null) {
-                lastFlipCount = flips
-                lastFlipTimeMs = nowMs
             }
-        }
         val fpsText = lastFpsText
 
         val status = CoreFlowManager.getStatus().getOrNull()
