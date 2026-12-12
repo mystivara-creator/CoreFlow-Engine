@@ -81,6 +81,9 @@ object NonRootAutonomousEngine {
 
     fun isPaused(context: Context): Boolean = prefs(context).getBoolean(KEY_PAUSED, false)
 
+    fun hasPendingGameModeRecovery(context: Context): Boolean =
+        prefs(context).getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty().isNotEmpty()
+
     fun getExcludedApps(context: Context): List<String> =
         prefs(context).getStringSet(KEY_EXCLUDED, emptySet()).orEmpty().sorted()
 
