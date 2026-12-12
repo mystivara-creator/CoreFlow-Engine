@@ -220,6 +220,10 @@ object NonRootAutonomousEngine {
             }
         }
 
+    suspend fun restoreGameModeOverrides(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching { rollbackGameModesInternal(context) }
+    }
+
     suspend fun rollbackAll(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             rollbackGameModesInternal(context)
