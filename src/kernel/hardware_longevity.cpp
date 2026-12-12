@@ -607,7 +607,7 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
         } else if (battery_stepped_ &&
                    ((!night_trickle_trigger && temperature <= config_.battery_step_temp_threshold - 3.0 &&
                      charging_heat_rate_cpm_ < 0.25) ||
-                    (!config_.enable_battery_step_charging && !night_trickle_trigger)) {
+                    (!config_.enable_battery_step_charging && !night_trickle_trigger))) {
             night_trickle_active_ = false;
             rolled_back = rollback_battery_locked(releases);
         } else if (battery_stepped_) {
