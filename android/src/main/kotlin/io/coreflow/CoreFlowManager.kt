@@ -1581,14 +1581,20 @@ object CoreFlowManager {
                         level = AuditLevel.PASS,
                     ),
                 )
+                val passedAll = checks.all { it.level == AuditLevel.PASS }
+                val resultLabel = when {
+                    checks.any { it.level == AuditLevel.FAIL } -> "FAIL"
+                    passedAll -> "PASS"
+                    else -> "WARN"
+                }
                 val summary = buildString {
                     appendLine("CoreFlow Engine v${status.version} — Non-Root Health Self-Audit")
                     appendLine("Bridge: ${status.privilegeProviderLabel} (UID $uid) | SoC: ${status.hardware.socModel}")
-                    appendLine("Result: PASS (Non-Root Autonomous Mode active)")
+                    appendLine("Result: $resultLabel (Non-Root Autonomous Mode)")
                     appendLine()
                     for (c in checks) appendLine("[${c.level.name}] ${c.title}: ${c.detail}")
                 }.trim()
-                return@runCatching SelfAuditReport(passedAll = true, checks = checks, shareableSummary = summary)
+                return@runCatching SelfAuditReport(passedAll = passedAll, checks = checks, shareableSummary = summary)
             }
             val avcCount = runCatching {
                 val res = Shell.cmd(
