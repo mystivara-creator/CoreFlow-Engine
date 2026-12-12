@@ -137,10 +137,21 @@ object NonRootAutonomousEngine {
                 require(PACKAGE_REGEX.matches(packageName)) { "Invalid package name" }
                 val set = prefs(context).getStringSet(KEY_EXCLUDED, emptySet()).orEmpty().toMutableSet()
                 if (excluded) {
-                    set.add(packageName)
-                    if (appliedGameModes.remove(packageName) != null) {
-                        ShizukuBridge.exec("cmd game mode standard '$packageName' >/dev/null 2>&1 || true")
+                    val modified = prefs(context).getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty()
+                    if (packageName in modified || packageName in appliedGameModes) {
+                        val restore = ShizukuBridge.exec("cmd game mode standard '$packageName'")
+                        if (!restore.success) {
+                            throw IllegalStateException("Game Mode restore failed for $packageName: ${restore.output}")
+                        }
+                        appliedGameModes.remove(packageName)
+                        val remaining = modified - packageName
+                        if (remaining.isEmpty()) {
+                            prefs(context).edit().remove(KEY_GAME_MODES_MODIFIED).apply()
+                        } else {
+                            prefs(context).edit().putStringSet(KEY_GAME_MODES_MODIFIED, remaining).apply()
+                        }
                     }
+                    set.add(packageName)
                 } else {
                     set.remove(packageName)
                 }
@@ -378,7 +389,7 @@ object NonRootAutonomousEngine {
                         "echo ---FRAMESTATS---; dumpsys gfxinfo '$fgPkg' framestats 2>/dev/null | tail -n 220",
                 )
                 if (gfx.success) {
-                    val parsedGfx = parseGfxInfo(gfx.output, refreshHz)
+                    val parsedGfx = parseGfxInfo(gfx.output)
                     measuredFps = parsedGfx.first
                     jankRatio = parsedGfx.second
                     p99Ms = parsedGfx.third
@@ -519,7 +530,7 @@ object NonRootAutonomousEngine {
             CoreFlowManager.DaemonStatus(
                 version = BuildConfig.VERSION_NAME,
                 isRunning = true,
-                pid = ShizukuBridge.connectedUid().takeIf { it >= 0 } ?: 2000,
+                pid = 0, // Companion bridge has no daemon PID; never substitute its UID as a PID.
                 profile = CoreFlowManager.Profile.BALANCED,
                 effectiveProfile = if (thermalGuard) CoreFlowManager.Profile.THERMAL_GUARD else CoreFlowManager.Profile.BALANCED,
                 mode = mode,
@@ -550,7 +561,7 @@ object NonRootAutonomousEngine {
                 aiWorkloadClass = if (isGame) "gpu_heavy" else if (cpuUtil >= 30f) "interactive" else "balanced",
                 aiBackend = "shizuku-uid2000",
                 baselineNodesSnapshotted = appliedGameModes.size,
-                recoveryPending = appliedGameModes.isNotEmpty(),
+                recoveryPending = prefs(context).getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty().isNotEmpty(),
                 thermalSource = "android_thermalservice ($cachedProviderLabel)",
                 thermalVelocityCpm = lastThermalVelocityCpm,
                 thermalGuardActive = thermalGuard,
@@ -896,7 +907,7 @@ object NonRootAutonomousEngine {
         return list
     }
 
-    private fun parseGfxInfo(raw: String, refreshHz: Int): Triple<Float, Float?, Float?> {
+    private fun parseGfxInfo(raw: String): Triple<Float, Float?, Float?> {
         var total = 0L
         var janky = 0L
         var p99: Float? = null
