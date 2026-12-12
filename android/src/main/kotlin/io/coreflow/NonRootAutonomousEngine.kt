@@ -268,15 +268,23 @@ object NonRootAutonomousEngine {
         }.toMap().toMutableMap()
     }
 
+    private fun parseReportedGameMode(output: String): String? =
+        Regex("current mode:\\s*(standard|performance|battery|custom)", RegexOption.IGNORE_CASE)
+            .find(output)?.groupValues?.getOrNull(1)?.lowercase()
+
     private suspend fun captureGameModeBaseline(context: Context, packageName: String): String? {
         val existing = gameModeBaselines(context)[packageName]
         if (existing != null) return existing
+        // A legacy modified marker without a stored baseline cannot be reconstructed safely.
+        // Never mistake the already-mutated mode for the user's original preference.
+        if (packageName in prefs(context).getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty()) {
+            return null
+        }
         // list-modes reports the active user-selected mode. If the platform cannot report it,
         // do not mutate: guessing "standard" would overwrite an OEM/user preference on rollback.
         val query = ShizukuBridge.exec("cmd game list-modes '$packageName'")
         if (!query.success) return null
-        val mode = Regex("current mode:\\s*(standard|performance|battery|custom)", RegexOption.IGNORE_CASE)
-            .find(query.output)?.groupValues?.getOrNull(1)?.lowercase() ?: return null
+        val mode = parseReportedGameMode(query.output) ?: return null
         val baselines = gameModeBaselines(context)
         baselines[packageName] = mode
         prefs(context).edit().putStringSet(
@@ -290,6 +298,8 @@ object NonRootAutonomousEngine {
         val baseline = gameModeBaselines(context)[packageName] ?: return false
         val result = ShizukuBridge.exec("cmd game mode $baseline '$packageName'")
         if (!result.success) return false
+        val verify = ShizukuBridge.exec("cmd game list-modes '$packageName'")
+        if (!verify.success || parseReportedGameMode(verify.output) != baseline) return false
         val p = prefs(context)
         val modified = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty() - packageName
         val baselines = gameModeBaselines(context).apply { remove(packageName) }
@@ -481,7 +491,12 @@ object NonRootAutonomousEngine {
                 }
                 if (baselineMode != null && appliedGameModes[fgPkg] != desiredGameMode) {
                     val gmRes = ShizukuBridge.exec("cmd game mode $desiredGameMode '$fgPkg'")
-                    if (gmRes.success) {
+                    val gmVerify = if (gmRes.success) {
+                        ShizukuBridge.exec("cmd game list-modes '$fgPkg'")
+                    } else {
+                        ShizukuBridge.ShellOutput(false, gmRes.exitCode, gmRes.output, gmRes.uid)
+                    }
+                    if (gmRes.success && gmVerify.success && parseReportedGameMode(gmVerify.output) == desiredGameMode) {
                         appliedGameModes[fgPkg] = desiredGameMode
                         val p = prefs(context)
                         val persisted = p.getStringSet(KEY_GAME_MODES_MODIFIED, emptySet()).orEmpty().toMutableSet()
