@@ -54,6 +54,7 @@ import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowOverlayService
+import io.coreflow.NonRootAutonomousEngine
 import io.coreflow.CoreFlowUpdateChecker
 import io.coreflow.InstalledAppEntry
 import kotlinx.coroutines.Dispatchers
