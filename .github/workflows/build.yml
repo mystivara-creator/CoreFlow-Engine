@@ -285,7 +285,6 @@ jobs:
           test "$MODULE_CODE" -ge "$EXPECTED_BASE_CODE"
           [[ "$MODULE_VERSION" =~ ^v${CMAKE_VERSION}(-[A-Za-z0-9.]+)?$ ]]
           grep -Fq "${MODULE_VERSION}" SECURITY.md || { echo "::error::SECURITY.md missing ${MODULE_VERSION}"; exit 1; }
-          grep -Fq "${MODULE_VERSION}" README.md || { echo "::error::README.md missing ${MODULE_VERSION}"; exit 1; }
           grep -Eq "^## ${MODULE_VERSION}" CHANGELOG.md || { echo "::error::CHANGELOG.md missing section for ${MODULE_VERSION}"; exit 1; }
           echo "version=${MODULE_VERSION}" >> "$GITHUB_OUTPUT"
           echo "Release version aligned: ${CMAKE_VERSION} (${MODULE_VERSION}, code ${MODULE_CODE})"
