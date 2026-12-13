@@ -153,12 +153,31 @@ class CoreFlowDialogueEngineTest {
     }
 
     @Test
-    fun zeroWearLearningDiagnosisReportsCfdna2Metrics() {
+    fun zeroWearLearningDiagnosisReportsCfdna3Metrics() {
         val status = sampleStatus()
         val dna = CoreFlowDialogueEngine.evaluate("Apa yang udah kamu pelajari di HP ini?", status, true)
         assertEquals(CoreFlowDialogueEngine.DialogueIntent.DIAGNOSE_LEARNING_DNA, dna.intent)
         assertTrue(dna.reply.contains("24"))
-        assertTrue(dna.reply.contains("CFDNA2"))
+        assertTrue(dna.reply.contains("CFDNA3"))
         assertTrue(dna.reply.contains("3"))
+    }
+
+    @Test
+    fun thermalLoadDiagnosisReportsSynapticCortexAndCfem3() {
+        val status = sampleStatus().copy(
+            synapticCortex = CoreFlowManager.SynapticCortexStats(
+                tickCount = 99L,
+                dominantIntent = "gaming_3d",
+                bottleneck = "gpu_bound",
+                activeVetoes = listOf("unplugged"),
+                consensus = CoreFlowManager.SynapticConsensusStats(coherenceScore = 0.96f),
+            ),
+        )
+        val diag = CoreFlowDialogueEngine.evaluate("Status suhu & beban sekarang?", status, true)
+        assertEquals(CoreFlowDialogueEngine.DialogueIntent.DIAGNOSE_THERMAL_LOAD, diag.intent)
+        assertTrue(diag.reply.contains("9-Brain Cortex"))
+        assertTrue(diag.reply.contains("gaming 3d"))
+        assertTrue(diag.reply.contains("unplugged"))
+        assertTrue(diag.reply.contains("CFEM3"))
     }
 }

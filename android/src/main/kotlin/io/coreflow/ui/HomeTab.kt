@@ -1085,7 +1085,10 @@ fun HomeTab(
 
             // Pillar 1 & 4: Compact Sovereign Guard + 1-Tap Dialogue Console Quick-Access Card
             item {
-                val locked = status?.tamperGuard?.lockedNodes ?: 0
+                val guarded = maxOf(
+                    status?.tamperGuard?.guardedNodes ?: 0,
+                    status?.tamperGuard?.lockedNodes ?: 0,
+                )
                 val tamperCount = status?.tamperGuard?.totalEvents ?: 0L
                 val conflictCount = status?.conflictingModules?.size ?: 0
                 val guardColor = when {
@@ -1121,7 +1124,7 @@ fun HomeTab(
                         }
                         Spacer(Modifier.size(10.dp))
                         HeroStatusBadge(
-                            text = if (tamperCount > 0L) "Guard !$tamperCount" else "0444 · $locked",
+                            text = if (tamperCount > 0L) "Guard !$tamperCount" else "Guard · $guarded",
                             accent = guardColor,
                         )
                     }

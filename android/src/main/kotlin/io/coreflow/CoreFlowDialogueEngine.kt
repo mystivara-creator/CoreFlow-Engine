@@ -353,6 +353,10 @@ object CoreFlowDialogueEngine {
         val tm = status.thermalModel
         val edp = status.siliconEdp
         val cv = status.causalVerification
+        val sc = status.synapticCortex
+        val cortexIntent = sc.dominantIntent.replace('_', ' ')
+        val cortexVetoes = if (sc.activeVetoes.isNotEmpty()) " · Veto: ${sc.activeVetoes.joinToString(", ")}" else ""
+        val cortexCoherence = (sc.consensus.coherenceScore * 100f).toInt().coerceIn(0, 100)
         val budgetStr = tm.powerBudgetMw?.let { String.format(Locale.US, "%.2fW", it / 1000f) } ?: "--"
         val rThetaStr = tm.rThetaCPerW?.let { String.format(Locale.US, "%.2f°C/W", it) } ?: "--"
         val edpStr = if (edp.calibrated) {
@@ -363,9 +367,10 @@ object CoreFlowDialogueEngine {
         val reply = if (isIndonesian) {
             buildString {
                 append("Ringkasan Termal & Beban Live (${status.mode} · $regimeLabel):\n")
+                append("• 9-Brain Cortex: $cortexIntent (koherensi $cortexCoherence%$cortexVetoes)\n")
                 append("• Suhu SoC: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Baterai: ${formatTemp(status.batteryTempCelsius)}\n")
                 append("• Model RC Termal: ${if (tm.closedLoopActive) "Closed-Loop" else "Kalibrasi"} (${tm.confidence}%) · P_budget $budgetStr · R_θ $rThetaStr\n")
-                append("• Silicon EDP (CFEDP2): $edpStr · Kausal (CFEM2): ${cv.effectiveCount} efektif / ${cv.bypassedCount} bypass\n")
+                append("• Silicon EDP (CFEDP2): $edpStr · Kausal (CFEM3): ${cv.effectiveCount} efektif / ${cv.bypassedCount} bypass\n")
                 append("• Beban: CPU ${status.cpuUtilPct.toInt()}% · GPU $gpuStr · Render ${(status.renderPressure * 100f).toInt()}% · Kelas: ${status.aiWorkloadClass}\n")
                 append("• Headroom PID: $scalePct% · Prediksi 10d: ${status.aiPredicted10s.toInt()}% (akurasi ${(status.aiConfidence * 100f).toInt()}%, Jank Risk $jankPct%)\n")
                 append("• Orkestrasi Lintas-Domain: Bus Memori $busStr (${co.memoryBusNodes} node) · Respons Sched $schedStr · Thermal Lead $leadStr")
@@ -373,9 +378,10 @@ object CoreFlowDialogueEngine {
         } else {
             buildString {
                 append("Live Thermal & Load Report (${status.mode} · $regimeLabel):\n")
+                append("• 9-Brain Cortex: $cortexIntent ($cortexCoherence% coherent$cortexVetoes)\n")
                 append("• SoC Temp: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Battery: ${formatTemp(status.batteryTempCelsius)}\n")
                 append("• RC Thermal Model: ${if (tm.closedLoopActive) "Closed-Loop" else "Calibrating"} (${tm.confidence}%) · P_budget $budgetStr · R_θ $rThetaStr\n")
-                append("• Silicon EDP (CFEDP2): $edpStr · Causal (CFEM2): ${cv.effectiveCount} effective / ${cv.bypassedCount} bypassed\n")
+                append("• Silicon EDP (CFEDP2): $edpStr · Causal (CFEM3): ${cv.effectiveCount} effective / ${cv.bypassedCount} bypassed\n")
                 append("• Utilization: CPU ${status.cpuUtilPct.toInt()}% · GPU $gpuStr · Render ${(status.renderPressure * 100f).toInt()}% · Workload: ${status.aiWorkloadClass}\n")
                 append("• PID Headroom: $scalePct% · 10s Forecast: ${status.aiPredicted10s.toInt()}% (conf ${(status.aiConfidence * 100f).toInt()}%, Jank Risk $jankPct%)\n")
                 append("• Coupled Orchestration: MemBus $busStr (${co.memoryBusNodes} nodes) · Sched $schedStr · Thermal Lead $leadStr")
@@ -398,6 +404,7 @@ object CoreFlowDialogueEngine {
         }
         val conflicts = status.conflictingModules
         val tg = status.tamperGuard
+        val guarded = maxOf(tg.guardedNodes, tg.lockedNodes)
         val latest = status.tamperEvents.lastOrNull()
 
         val reply = if (isIndonesian) {
@@ -408,7 +415,7 @@ object CoreFlowDialogueEngine {
                 } else {
                     append("• Modul Konflik Terdeteksi (${conflicts.size}): ${conflicts.joinToString(", ")} — nonaktifkan segera agar tidak bentrok dengan CFAE.\n")
                 }
-                append("• Node Terkunci 0444: ${tg.lockedNodes} · Karantina Circuit Breaker: ${tg.quarantinedNodes} · Total Insiden: ${tg.totalEvents}\n")
+                append("• Node Dijaga Sovereign: $guarded (0444: ${tg.lockedNodes}) · Karantina Circuit Breaker: ${tg.quarantinedNodes} · Total Insiden: ${tg.totalEvents}\n")
                 append("• Kolaborasi OEM Pasif: ${status.oemYieldedNodes} node (aman dari bentrok perf-hal/mi_thermald).\n")
                 if (latest != null) {
                     val leaf = latest.nodePath.substringAfterLast('/')
@@ -427,7 +434,7 @@ object CoreFlowDialogueEngine {
                 } else {
                     append("• Conflicting Modules (${conflicts.size}): ${conflicts.joinToString(", ")} — remove/disable them immediately.\n")
                 }
-                append("• 0444 Locked Nodes: ${tg.lockedNodes} · Breaker Quarantine: ${tg.quarantinedNodes} · Total Events: ${tg.totalEvents}\n")
+                append("• Sovereign Guarded Nodes: $guarded (0444: ${tg.lockedNodes}) · Breaker Quarantine: ${tg.quarantinedNodes} · Total Events: ${tg.totalEvents}\n")
                 append("• Passive OEM Co-op: ${status.oemYieldedNodes} nodes (safe from perf-hal/mi_thermald fights).\n")
                 if (latest != null) {
                     val leaf = latest.nodePath.substringAfterLast('/')
@@ -442,7 +449,7 @@ object CoreFlowDialogueEngine {
         return DialogueResolution(
             intent = DialogueIntent.DIAGNOSE_CONFLICT_TAMPER,
             reply = reply,
-            telemetryTags = listOf("0444: ${tg.lockedNodes}", "Tamper: ${tg.totalEvents}", "Conflicts: ${conflicts.size}"),
+            telemetryTags = listOf("Guard: $guarded", "Tamper: ${tg.totalEvents}", "Conflicts: ${conflicts.size}"),
         )
     }
 
@@ -460,7 +467,7 @@ object CoreFlowDialogueEngine {
 
         val reply = if (isIndonesian) {
             buildString {
-                append("Status Pembelajaran Konteks Zero-Wear (CFDNA2) & Neural Engine:\n")
+                append("Status Pembelajaran Konteks Zero-Wear (CFDNA3) & Neural Engine:\n")
                 append("• Mesin AI Daemon: ${status.aiBackend} · Kelas Beban: ${status.aiWorkloadClass}.\n")
                 append("• DNA Aplikasi Dipelajari: ${hf.appDnaLearned} paket (kalkulasi cost-to-gain berjalan di RAM).\n")
                 append("• Aplikasi Aktif: Bias UClamp $biasStr · Bobot Efisiensi $effStr.\n")
@@ -469,7 +476,7 @@ object CoreFlowDialogueEngine {
             }
         } else {
             buildString {
-                append("Zero-Wear On-Device Context Learning (CFDNA2) & Neural Engine:\n")
+                append("Zero-Wear On-Device Context Learning (CFDNA3) & Neural Engine:\n")
                 append("• Daemon AI Backend: ${status.aiBackend} · Workload Class: ${status.aiWorkloadClass}.\n")
                 append("• Learned App DNA: ${hf.appDnaLearned} packages (cost-to-gain evaluated continuously in RAM).\n")
                 append("• Active App: UClamp Bias $biasStr · Efficiency Weight $effStr.\n")

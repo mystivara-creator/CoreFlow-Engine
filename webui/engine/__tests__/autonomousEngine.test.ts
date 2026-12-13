@@ -171,3 +171,69 @@ test('computeHealthScore, computePillarReadiness, formatDuration, and stepPrevie
   const emergency = { ...state, mode: 'THERMAL_EMERGENCY' as const, thermalGuard: true };
   assert.ok(computeHealthScore(emergency) < computeHealthScore(state));
 });
+
+test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths accurately', () => {
+  const parsed = parseV5Status({
+    version: '6.2.4',
+    running: true,
+    pid: 1234,
+    mode: 'GAMING',
+    features: {},
+    apps: {},
+    actuators: {},
+    hardware: {},
+    batteryPower: {},
+    tamperGuard: {
+      enabled: true,
+      lockedNodes: 2,
+      guardedNodes: 4,
+      guardedPaths: ['/proc/sys/vm/swappiness', '/proc/sys/net/ipv4/tcp_congestion_control'],
+      quarantinedNodes: 0,
+      totalEvents: 1,
+    },
+    synapticCortex: {
+      tickCount: 42,
+      dominantIntent: 'gaming_3d',
+      bottleneck: 'gpu_bound',
+      vetoMask: 16,
+      activeVetoes: ['unplugged'],
+      consensus: {
+        netExcitation: 0.78,
+        netInhibition: 0.12,
+        coherenceScore: 0.96,
+        recommendedHeadroom: 0.94,
+        allowGaming: true,
+        allowPerformanceGov: true,
+        allowAutoBypass: false,
+        allowSpeculativeBoost: true,
+        allowMemoryPrefetch: true,
+      },
+      contextBelief: {
+        gamingProb: 0.91,
+        interactiveProb: 0.15,
+        mediaProb: 0.0,
+        cameraProb: 0.0,
+        idleProb: 0.09,
+        gamingLatched: true,
+      },
+      ganglia: {
+        context: { excitatory: 0.91, inhibitory: 0.05, confidence: 0.92, vetoMask: 0 },
+        thermal: { excitatory: 0.0, inhibitory: 0.12, confidence: 0.95, vetoMask: 0 },
+        graphics: { excitatory: 0.84, inhibitory: 0.0, confidence: 0.9, vetoMask: 0 },
+        power: { excitatory: 0.0, inhibitory: 0.0, confidence: 0.98, vetoMask: 16 },
+      },
+    },
+  });
+  assert.equal(parsed.tamperGuard.guardedNodes, 4);
+  assert.deepEqual(parsed.tamperGuard.guardedPaths, [
+    '/proc/sys/vm/swappiness',
+    '/proc/sys/net/ipv4/tcp_congestion_control',
+  ]);
+  assert.ok(parsed.synapticCortex);
+  assert.equal(parsed.synapticCortex.dominantIntent, 'gaming_3d');
+  assert.equal(parsed.synapticCortex.bottleneck, 'gpu_bound');
+  assert.deepEqual(parsed.synapticCortex.activeVetoes, ['unplugged']);
+  assert.equal(parsed.synapticCortex.consensus.allowAutoBypass, false);
+  assert.equal(parsed.synapticCortex.contextBelief.gamingLatched, true);
+  assert.equal(parsed.synapticCortex.ganglia.length, 8);
+});

@@ -353,8 +353,50 @@ object CoreFlowManager {
     data class TamperGuardStats(
         val enabled: Boolean = true,
         val lockedNodes: Int = 0,
+        val guardedNodes: Int = 0,
+        val guardedPaths: List<String> = emptyList(),
         val quarantinedNodes: Int = 0,
         val totalEvents: Long = 0L,
+    )
+
+    data class SynapticGanglionStats(
+        val id: String,
+        val excitatory: Float = 0f,
+        val inhibitory: Float = 0f,
+        val confidence: Float = 0f,
+        val vetoMask: Int = 0,
+    )
+
+    data class SynapticConsensusStats(
+        val netExcitation: Float = 0f,
+        val netInhibition: Float = 0f,
+        val coherenceScore: Float = 1f,
+        val recommendedHeadroom: Float = 1f,
+        val allowGaming: Boolean = false,
+        val allowPerformanceGov: Boolean = false,
+        val allowAutoBypass: Boolean = false,
+        val allowSpeculativeBoost: Boolean = true,
+        val allowMemoryPrefetch: Boolean = true,
+    )
+
+    data class SynapticContextBeliefStats(
+        val gamingProb: Float = 0f,
+        val interactiveProb: Float = 0f,
+        val mediaProb: Float = 0f,
+        val cameraProb: Float = 0f,
+        val idleProb: Float = 1f,
+        val gamingLatched: Boolean = false,
+    )
+
+    data class SynapticCortexStats(
+        val tickCount: Long = 0L,
+        val dominantIntent: String = "idle_equilibrium",
+        val bottleneck: String = "none",
+        val vetoMask: Int = 0,
+        val activeVetoes: List<String> = emptyList(),
+        val consensus: SynapticConsensusStats = SynapticConsensusStats(),
+        val contextBelief: SynapticContextBeliefStats = SynapticContextBeliefStats(),
+        val ganglia: List<SynapticGanglionStats> = emptyList(),
     )
 
     data class TamperEventInfo(
@@ -531,6 +573,7 @@ object CoreFlowManager {
         val apps: AppRules = AppRules(),
         val appDnaEntries: Map<String, AppDnaSummary> = emptyMap(),
         val daemonIntelligence: DaemonIntelligence = DaemonIntelligence(),
+        val synapticCortex: SynapticCortexStats = SynapticCortexStats(),
         val systemLearning: SystemLearningStatus = SystemLearningStatus(),
         val privilegeMode: PrivilegeMode = PrivilegeMode.ROOT_DAEMON,
         val privilegeProviderLabel: String = "Root",
@@ -944,6 +987,10 @@ object CoreFlowManager {
                 tamperGuard = TamperGuardStats(
                     enabled = tamperGuardJson?.optBoolean("enabled", true) ?: true,
                     lockedNodes = tamperGuardJson?.optInt("lockedNodes", 0) ?: 0,
+                    guardedNodes = tamperGuardJson?.let { tg ->
+                        tg.optInt("guardedNodes", tg.optInt("lockedNodes", 0))
+                    } ?: 0,
+                    guardedPaths = tamperGuardJson?.optJSONArray("guardedPaths").toStringList(),
                     quarantinedNodes = tamperGuardJson?.optInt("quarantinedNodes", 0) ?: 0,
                     totalEvents = tamperGuardJson?.optLong("totalEvents", 0L) ?: 0L,
                 ),
@@ -1062,6 +1109,65 @@ object CoreFlowManager {
                     preloaderDwellFiltered = intelligenceJson?.optLong("preloaderDwellFiltered", 0L) ?: 0L,
                     sensorHealth = intelligenceJson?.optString("sensorHealth", "healthy").orEmpty().ifBlank { "healthy" },
                 ),
+                synapticCortex = run {
+                    val sc = json.optJSONObject("synapticCortex")
+                    val cc = sc?.optJSONObject("consensus")
+                    val cb = sc?.optJSONObject("contextBelief")
+                    val gangObj = sc?.optJSONObject("ganglia")
+                    val orderedGanglia = listOf(
+                        "context",
+                        "thermal",
+                        "compute",
+                        "graphics",
+                        "memory",
+                        "storage",
+                        "power",
+                        "sovereign",
+                    )
+                    val parsedGanglia = buildList {
+                        if (gangObj != null) {
+                            for (gid in orderedGanglia) {
+                                val g = gangObj.optJSONObject(gid) ?: continue
+                                add(
+                                    SynapticGanglionStats(
+                                        id = gid,
+                                        excitatory = g.optFiniteFloat("excitatory", 0f).coerceIn(0f, 1f),
+                                        inhibitory = g.optFiniteFloat("inhibitory", 0f).coerceIn(0f, 1f),
+                                        confidence = g.optFiniteFloat("confidence", 0f).coerceIn(0f, 1f),
+                                        vetoMask = g.optInt("vetoMask", 0),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    SynapticCortexStats(
+                        tickCount = sc?.optLong("tickCount", 0L) ?: 0L,
+                        dominantIntent = sc?.optString("dominantIntent", "idle_equilibrium").orEmpty().ifBlank { "idle_equilibrium" },
+                        bottleneck = sc?.optString("bottleneck", "none").orEmpty().ifBlank { "none" },
+                        vetoMask = sc?.optInt("vetoMask", 0) ?: 0,
+                        activeVetoes = sc?.optJSONArray("activeVetoes").toStringList(),
+                        consensus = SynapticConsensusStats(
+                            netExcitation = cc.optFiniteFloat("netExcitation", 0f).coerceIn(0f, 1f),
+                            netInhibition = cc.optFiniteFloat("netInhibition", 0f).coerceIn(0f, 1f),
+                            coherenceScore = cc.optFiniteFloat("coherenceScore", 1f).coerceIn(0f, 1f),
+                            recommendedHeadroom = cc.optFiniteFloat("recommendedHeadroom", 1f).coerceIn(0.25f, 1f),
+                            allowGaming = cc?.optBoolean("allowGaming", false) ?: false,
+                            allowPerformanceGov = cc?.optBoolean("allowPerformanceGov", false) ?: false,
+                            allowAutoBypass = cc?.optBoolean("allowAutoBypass", false) ?: false,
+                            allowSpeculativeBoost = cc?.optBoolean("allowSpeculativeBoost", true) ?: true,
+                            allowMemoryPrefetch = cc?.optBoolean("allowMemoryPrefetch", true) ?: true,
+                        ),
+                        contextBelief = SynapticContextBeliefStats(
+                            gamingProb = cb.optFiniteFloat("gamingProb", 0f).coerceIn(0f, 1f),
+                            interactiveProb = cb.optFiniteFloat("interactiveProb", 0f).coerceIn(0f, 1f),
+                            mediaProb = cb.optFiniteFloat("mediaProb", 0f).coerceIn(0f, 1f),
+                            cameraProb = cb.optFiniteFloat("cameraProb", 0f).coerceIn(0f, 1f),
+                            idleProb = cb.optFiniteFloat("idleProb", 1f).coerceIn(0f, 1f),
+                            gamingLatched = cb?.optBoolean("gamingLatched", false) ?: false,
+                        ),
+                        ganglia = parsedGanglia,
+                    )
+                },
                 systemLearning = run {
                     val sl = json.optJSONObject("systemLearning")
                     val se = sl?.optJSONObject("selfEvaluation")

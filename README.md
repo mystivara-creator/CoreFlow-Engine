@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine v6.2.4">
+  <img src="docs/assets/coreflow-v6-banner.svg" width="100%" alt="CFAE System Framework / CoreFlow Engine">
 </p>
 
 <p align="center">
-  <strong>Android 13+ (API 33+) · ARM64 · 100% Zero-Profile Autonomous C++23 + Rust Daemon · Hybrid CFW2/ONNX Neural Engine · Nothing Monochrome Companion App · Magisk / KernelSU / APatch + Shizuku / AxManager (Non-Root)</strong>
+  <strong>Android 13+ (API 33+) · ARM64 · Zero-Profile Autonomous C++23 + Rust Daemon · 9-Brain Synaptic Cortex · Hybrid CFW2/ONNX Neural Engine · Monochrome Companion App &amp; WebUI · Root (Magisk / KernelSU / APatch) + Non-Root (Shizuku / AxManager)</strong>
 </p>
 
 <p align="center">
@@ -15,119 +15,115 @@
 </p>
 
 <p align="center">
-  <a href="#end-to-end-architecture-upstream-to-downstream">Architecture</a> ·
-  <a href="#4-hybrid-cfw2--onnx-neural-engine">Hybrid AI Engine</a> ·
-  <a href="#coreflow-companion-app--md3-webui">Companion App</a> ·
-  <a href="#offline--google-colab-training-pipeline">ML Training & Colab</a> ·
+  <a href="#end-to-end-architecture">Architecture</a> ·
+  <a href="#hybrid-cfw2--onnx-neural-engine">Hybrid AI Engine</a> ·
+  <a href="#companion-app--bundled-webui">Companion App</a> ·
+  <a href="#offline--google-colab-training-pipeline">ML Training &amp; Colab</a> ·
   <a href="#source-tree-map">Source Tree</a> ·
-  <a href="#complete-documentation-hub">All Docs</a> ·
+  <a href="#documentation-hub">All Docs</a> ·
   <a href="#requirements--installation">Install</a> ·
   <a href="#support-the-project">Support</a>
 </p>
 
 ---
 
-## In Ten Seconds
+## What is CoreFlow Engine?
 
-**CFAE System Framework / CoreFlow Engine `v6.2.4`** is a **100% Zero-Profile Unified Autonomous** performance, thermal, and power orchestration framework for Android — supporting **Rooted devices** (Magisk / KernelSU / APatch with native **C++23 + Rust** `coreflowd` targeting `< 0.3%` idle CPU and `< 3 MB` RSS) AND **Non-Root devices** via **Shizuku & AxManager 3.0+** (`UID 2000` honest telemetry, adaptive Game Mode, and ART `speed-profile` hygiene), paired with a **Nothing Phone Monochrome Industrial** Companion App and bundled WebUI.
+**CFAE System Framework / CoreFlow Engine** is a **Zero-Profile Autonomous** hardware stability, thermal physics, and efficiency orchestration framework for Android.
 
-All semi-manual profile switches (`Balanced / Smoothness / Gaming / Battery`) and manual per-app override buckets are unified into **one real-time physics-driven autonomous loop** that adapts continuously per millisecond:
-- **Dual-Mode Architecture (Root + Non-Root Shizuku / AxManager 3.0+)**: Full kernel orchestration (`UClamp`, EAS, devfreq, MGLRU, CFJ4 Bypass Charging, Smart Charging 2.0) on Rooted devices; honest `UID 2000` thermal/FPS/battery telemetry, thermal-aware `cmd game mode`, standby bucket hygiene, and 1-tap ART `speed-profile` optimization on Non-Root devices without faking kernel controls.
-- **App DNA v3 (`CFDNA3`) & Smart Charging 2.0**: Learns each app's natural FPS ceiling (`naturalFpsCap`) and heating sensitivity (`thermalSensitivityCpm`), tracks battery charging heat-rate (`chargingHeatRateCpm`) for earlier thermal current taper, and supports optional gentle `night_trickle_charge` (`23:00–06:00`).
-- **1–2 Day Zero-Mutation System Observation & Continuous Self-Evaluation (`CFSL1`)**: On fresh install, version upgrade, or kernel/ROM change, CoreFlow observes device thermals, silicon EDP curve, ZRAM/memory patterns, and user habits for 24–48 hours without mutating sysfs, then graduates to autonomous control with periodic 6-hour self-audits (and fast 15-minute drift auto-recovery).
-- **Multi-SoC Fairness Across Vendors**: Full parity across **Qualcomm (`walt`/KGSL/DDR)**, **Samsung Exynos & Google Tensor (`sched_pixel` unified `rate_limit_us`, `devfreq_mif`/`int`/`dsu`/`bci`, Mali/Xclipse devfreq GPU floor)**, and **MediaTek Dimensity/Helio (`dvfsrc`/`emi`, `gpu_min_clock`/GED)**, plus native **Umbrella Kernel** capability contract v1 detection.
-- **Zero-Lag Scrolling & Smoothness**: `< 5 ms` touchscreen boost + refresh-rate-adaptive `OverScroller` fling hold (`60Hz: 750ms`, `90Hz: 850ms`, `120Hz+: 950ms`) + corroborated frame-drop jank rescue.
-- **Automatic 3D Gaming**: Instant `HeavyGame3D` signature detection (`UnityMain`, `GameThread`, `VulkanThread`, `libUE4.so`, `libil2cpp.so`) + sustained GPU hysteresis + coupled CPU/GPU/Memory bus orchestration.
-- **Multi-Cgroup EAS Thermal-Power Pacing & Low-Battery Auto-Eco**: OEM-contention-free Linux EAS `cpu.uclamp.max` ceilings across `top-app`, `foreground`, `system-background`, and `background` cut peak Big-core $C \cdot V^2 \cdot f$ voltage spikes and pin background tasks to Little cores whenever chassis temperature rises (`>= 38.5°C` or headroom `< 88%`), lifting immediately to `max` on `LaunchBurst` or `>= 3%` jank, plus automatic **Low-Battery Eco (`<= 20%` discharging, `500ms` fling hold while keeping scrolling smooth)**.
-- **Minimal Escape Hatches Only**: 1-tap **Pause (A/B Compare)** and per-app **Exclude (Stock OEM)**.
+Instead of forcing users to juggle manual profiles (`Balanced / Gaming / Battery`) or static kernel tweaks that fight OEM daemons, CoreFlow runs **one unified physics-driven autonomous loop** that adapts continuously to real measured demand:
 
-Instead of dumping manual frequency sliders or fighting OEM thermal daemons, CoreFlow follows four strict engineering rules:
+- **Dual-Mode Operation (Root + Non-Root)**:
+  - **Rooted Devices** (*Magisk / KernelSU / KernelSU-Next / APatch / SukiSU*): Native **C++23 + Rust** daemon (`coreflowd`, targeting `< 0.3%` idle CPU, `< 3 MB` RSS, and zero polling wakeups while the screen is off) orchestrating per-TID `UClamp`, EAS thermal-power pacing, GPU/memory-bus devfreq, ZRAM/MGLRU memory defense, UFS/eMMC I/O bursts, TCP congestion control, and hardware-safe Bypass & Smart Charging.
+  - **Non-Root Devices** (*Shizuku / AxManager `UID 2000`*): Honest telemetry (Thermal HAL, battery, FPS), thermal-aware `cmd game mode` adaptation, standby bucket hygiene, App DNA profiling, and 1-tap ART `speed-profile` maintenance — without ever faking kernel-only controls.
+- **Multi-SoC Fairness Across Silicon Vendors**: Zero hardcoded device lookup tables. Discovers and adapts across **Qualcomm Snapdragon**, **MediaTek Dimensity/Helio**, **Samsung Exynos**, and **Google Tensor**, including native **Umbrella Kernel** capability detection.
+- **Minimal Escape Hatches Only**: 1-tap **Pause (OEM A/B Compare)** and per-app **Exclude (Stock OEM)**, backed by deterministic write-ahead rollback.
 
 <p align="center">
-  <img src="docs/assets/coreflow-v6-pillars.svg" width="100%" alt="CoreFlow Four Engineering Rules">
+  <img src="docs/assets/coreflow-v6-pillars.svg" width="100%" alt="CoreFlow Engineering Pillars">
 </p>
 
 ---
 
-## End-to-End Architecture (Upstream to Downstream)
+## End-to-End Architecture
 
 <p align="center">
-  <img src="docs/assets/coreflow-v6-architecture.svg" width="100%" alt="CoreFlow 3-Plane Architecture">
+  <img src="docs/assets/coreflow-v6-architecture.svg" width="100%" alt="CoreFlow Architecture Overview">
 </p>
 
-From silicon discovery up to real-time user diagnostics and offline model training, CoreFlow operates as a unified closed-loop pipeline:
+CoreFlow operates as a closed-loop, zero-allocation pipeline from live silicon discovery down to verified kernel actuation and user-facing telemetry:
 
-### 1. Plane 1 — Hardware Discovery (`CoreFlow Atlas` · `--atlas`)
-Single-pass hardware and kernel capability discovery at startup (zero hardcoded SoC lookup tables):
-- **Compute & Memory**: EAS CPU clusters, OPP tables, governors (`walt`, `schedutil`, `sched_pixel` unified `rate_limit_us`), GPU (`KGSL`, `Mali`/`Immortalis`, `MediaTek GED`, `Xclipse`, `PowerVR`), Multi-SoC memory bus `devfreq` (`ddr`/`llcc`/`bwmon`/`bus_dcvs`, `devfreq_mif`/`int`/`dsu`/`bci`, `dvfsrc`/`emi`), Linux `MGLRU`, `ZRAM` + OEM `baseline_swappiness`, `cgroup v2`, `PSI`, and native **Umbrella Kernel** capability detection.
-- **Storage & Display**: UFS/eMMC block queues, `dm-*` virtual devices, OLED DRM DPMS screen state, and live refresh rate (`VBlank` IRQ + display sensor).
-- **Thermal & Power**: Multi-sensor thermal classification (`compute`, `skin`, `battery`, `board`) with self-healing watchdog cache rediscovery, plus fail-closed discovery of safe writable charging control nodes (`input_suspend`, `charging_enabled`, `battery_charging_enabled`).
+### 1. Hardware Discovery (`CoreFlow Atlas` · `--atlas`)
+Single-pass runtime topology and capability discovery with zero hardcoded SoC tables:
+- **Compute & Interconnect**: EAS CPU clusters, OPP tables, available governors (`walt`, `sugov_ext`, `sched_pixel`, `schedutil`, etc.), GPU (`KGSL`, `Mali`/`Immortalis`, `MediaTek GED`, `Xclipse`, `PowerVR`), and memory-bus `devfreq` (`ddr`/`llcc`/`bwmon`, `devfreq_mif`/`int`/`dsu`/`bci`, `dvfsrc`/`emi`).
+- **Memory, Storage & Network**: `ZRAM` compression algorithm & OEM `baseline_swappiness`, Linux `MGLRU`, `cgroup v2`, `PSI`, `/proc/vmstat` thrashing & `schedstat` runqueue sensors, UFS/eMMC block queues, and TCP congestion / qdisc stack (`bbr` + `fq`).
+- **Display, Thermal & Power**: DRM DPMS screen state, live refresh rate & frame pacing, multi-zone thermal classification (`compute`, `skin`, `battery`, `board`) with self-healing watchdog rediscovery, and fail-closed charging control node probing.
 
-### 2. Boot-Calm Sanctuary, 1–2 Day Observation (`CFSL1`) & Passive OEM Co-op (`OemCollaborationMap`)
-- **Post-Boot Thermal Tranquility**: On cold boot, `BootCalmSanctuary` waits for kernel/thermal quiescence before capturing true post-boot OEM baselines (after `perf-hal` and `mi_thermald` finish init), then ramps actuators smoothly over 30 seconds.
-- **Multi-Day System Observation & Continuous Self-Evaluation**: `SystemObservationLearner` (`CFSL1`) observes for 24–48 hours with zero sysfs mutations on fresh install/upgrade/kernel/ROM change, then runs 6-hour autonomous health audits with domain-specific drift control (`memoryDriftDetected` pauses preloading; `thermalDriftDetected` gently damps headroom) and 15-minute auto-recovery checks.
-- **Zero Daemon Fighting**: Any sysfs node actively written by OEM thermal/perf daemons is detected via read-back verification and cooperatively yielded (`30s → 300s` backoff and persistent OEM collaboration map), preventing write-loops and battery drain.
+### 2. 9-Brain Synaptic Cortex (`Central Cortex + 8 Specialist Ganglia`)
+`coreflowd` arbitrates decisions through a deterministic, zero-heap-allocation neural control bus (`< 50 µs/tick`, zero wakeups during `ScreenOff`):
+- **Brain 0 — Central Cortex**: Computes weighted cross-ganglion consensus (`dominantIntent`, `bottleneck`, `coherenceScore`, smooth headroom ceiling) and enforces **Absolute Physical Cross-Veto Laws** (unplugged battery vetoes automatic gaming bypass; non-game UI / `SkiaVK` blur / launchers / camera / media are vetoed from 3D Gaming; warm/hard thermal limits veto `performance` governor and speculative boosts; `ScreenOff` preserves 100% of CPUIdle C-states).
+- **8 Specialist Ganglia**:
+  1. **Context & Intent**: 7-neuron Bayesian log-odds evidence network (3D engine threads/libraries, Graphics API `Vulkan/GLES` vs `SkiaVK`, CPU×GPU load coherence, frame pacing, touch cadence, semantic inhibition, App DNA prior) with hysteretic temporal integration.
+  2. **Thermal Physics**: Fused chassis/battery/SoC model, 10-second neural lookahead, high-ambient outdoor shift, and App DNA thermal foresight.
+  3. **Compute & Scheduler**: CPU utilization, CPU PSI, `schedstat` runqueue delay, and starvation pressure.
+  4. **Graphics & Frame Pacing**: GPU busy %, render pressure, `p99` deadline utilization, and App DNA natural FPS cap awareness (preventing wasted boost on naturally 60 FPS engines running on 90–144 Hz panels).
+  5. **Memory & Compression**: Available RAM ratio, memory PSI, file refaults, direct-reclaim storms, and self-evaluation memory drift defense.
+  6. **Storage & I/O**: I/O PSI and launch-burst asset supply demand.
+  7. **Power & Longevity**: Live charger status, lithium-ion SOC safety floor (`20%` cutoff / `25%` resume hysteresis), and battery temperature.
+  8. **Sovereign & Integrity**: Observation sanctuary gating, tamper event alertness, OEM contention awareness, and system health tracking.
 
-### 3. Dual-Domain Thermal Physics, Multi-Cgroup EAS Pacing & Coupled Orchestrator
-- **Self-Healing Android Thermal HAL**: Queries Android's native `AThermalManager` severity and `AThermal_getThermalHeadroom` with automatic 10-second retry/re-acquisition if `thermalservice` is unavailable at boot or restarts.
-- **Dual-Domain Physics-Aware Fallback**: Whenever OEM thermal policy is unavailable, `evaluate_generic_thermal_fallback` separates **chassis/skin/battery** comfort limits (`40°C` recover / `44°C` trip) from **CPU silicon die** junction limits (`66°C` recover / `74°C` trip / `88°C` emergency), ensuring normal Snapdragon/Dimensity idle temperatures (`42–55°C`) never falsely trigger `THERMAL_GUARD`.
-- **Rust Control Core (`rust/`) & Multi-Cgroup EAS Governor**: Zero-allocation OLS thermal velocity analyzer (`°C/min` fed by a $\tau = 15\text{ s}$ EWMA composite chassis+die filter), hysteretic PID controller, dual-timescale equilibrium planner, OEM-contention-free multi-cgroup EAS `cpu.uclamp.max` ceilings (`top-app`, `foreground`, `system-background`, `background`), automatic **Low-Battery Eco (`<= 20%`)**, and slew-rate limiter (`<= 0.08/s` down, `<= 0.06/s` up).
+### 3. Observation Sanctuary, App DNA & Causal Verification
+- **Boot-Calm & 1–2 Day Observation Sanctuary**: On cold boot, `BootCalmSanctuary` waits for OEM init (`perf-hal`, `mi_thermald`) to settle before capturing true factory baselines. On fresh installs, version upgrades, or kernel/ROM changes, `SystemObservationLearner` observes device thermals, silicon EDP curves, memory patterns, and user habits for 24–48 hours with zero sysfs mutations, then graduates to autonomous control with periodic 6-hour self-audits and fast 15-minute drift recovery checks.
+- **Zero-Wear On-Device App DNA**: Learns each app's optimal UClamp bias, natural FPS ceiling, positive heating sensitivity (`°C/min`), and cost-to-gain efficiency weight in RAM — flushing atomically to flash only during `ScreenOff` when meaningful drift occurs.
+- **Self-Verifying Causal Effectiveness**: Continuously measures before/after causal impact of tuning domains under matched load with confounder guards; ineffective domains auto-bypass cleanly and self-heal via periodic re-probing.
 
-### 4. Hybrid CFW2 + ONNX Neural Engine
-See full specification in [docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md](docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md).
+### 4. Thermal Physics, High-Ambient Shift & Smart Charging
+- **Dual-Domain Thermal Fusion & Rust Control Core (`rust/`)**: Combines Android Thermal HAL with a composite chassis/battery/die RC thermal model, online silicon EDP knee calibration, OLS thermal velocity (`°C/min`), hysteretic PID, and slew-rate limiting.
+- **Continuous 4-Stage Thermal Ladder**: Smoothly ramps headroom down across `38.5°C → 39.5°C → 40.5°C → 42.0°C` chassis limits (with automatic earlier engagement up to `1.5°C` when ambient temperature exceeds `35°C`) — zero step-cliffs and zero boundary chatter.
+- **Smart Charging & CFJ4-Protected Bypass**: Tracks charging heat-rate (`°C/min`) for proactive thermal taper, optional gentle night trickle charging, charge ceiling (`80% / 85% / 90%`), and thermal-safety gaming bypass charging — strictly fail-closed when unplugged or at the 20% SOC floor.
+
+### 5. Hybrid CFW2 + ONNX Neural Engine
+See the full specification in [docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md](docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md).
 
 | Tier | Engine | Footprint | Role |
 |---|---|---|---|
-| **Tier 1 (Optional Add-on)** | Dynamic ONNX Runtime C-API v1 (`dlopen` on trusted root-owned paths + `/data/adb/coreflow/models/equilibrium.onnx`) | **`0 B` in module ZIP** | Live ONNX execution with startup dry-run self-test and 3-strike circuit breaker |
-| **Tier 2 (Primary Native)** | **`CFW2` Micro-MLP** (`/data/adb/coreflow/models/equilibrium.cfw2`) + Online RLS/NLMS | **`1,700 B` disk · `< 2 µs/tick`** | CRC32 & `O_NOFOLLOW` verified `10→16→12→3` FP32 network compiled from offline/Colab training |
-| **Tier 3 (Built-in Fallback)** | Embedded physics-calibrated `10→16→12→3` RLS-MLP (+ legacy `CFW1`) | **Compiled in binary** | Always-available baseline adapting per device online |
+| **Tier 1 (Optional Add-on)** | Dynamic ONNX Runtime C-API (`dlopen` on trusted root-owned paths + `/data/adb/coreflow/models/equilibrium.onnx`) | **`0 B` in module ZIP** | Live ONNX execution with startup dry-run self-test and 3-strike circuit breaker |
+| **Tier 2 (Primary Native)** | **`CFW2` Micro-MLP** (`/data/adb/coreflow/models/equilibrium.cfw2`) + Online RLS/NLMS | **`1.7 KB` disk · `< 2 µs/tick`** | CRC32 & `O_NOFOLLOW` verified `10→16→12→3` FP32 network trained from real device diagnostics |
+| **Tier 3 (Built-in Fallback)** | Embedded physics-calibrated `10→16→12→3` RLS-MLP | **Compiled in binary** | Always-available baseline adapting online per device |
 
-- **Advisory-Only Contract**: Neural outputs (`aiPredicted10s`, `aiJankRisk`, `aiWorkloadClass`, `recommended_scale`) are strictly bounded advisory signals — they can never override OEM thermal ceilings, `CFJ4` allowlists, or hardware safety cutoffs (`58°C` battery / `95°C` SoC).
+- **Advisory-Only Contract**: Neural predictions (`aiPredicted10s`, `aiJankRisk`, `aiWorkloadClass`) are strictly bounded advisory inputs — they can never override OEM thermal ceilings, `CFJ4` allowlists, or hardware safety cutoffs.
 
-### 5. Plane 2 — Single Control Plane (`CFJ4 BaselineStore` & `Sovereign Tamper Guard`)
-Every kernel and charging mutation flows through a single audited write-ahead journal (`CFJ4`):
-- **Per-TID `SYS_sched_setattr` UClamp** driven by closed-loop `RenderLoadSampler` (`/proc/<pid>/task/<tid>/stat`) and `AppDnaStore` (`CFDNA2` zero-wear per-app learning).
-- **Dynamic UFS/eMMC Launch Burst** (`200ms` foreground detection), background cgroup I/O QoS isolation, automatic Linux **MGLRU** tuning, and `posix_fadvise` library pre-read.
-- **Sovereign Tamper Guard**: Read-only `0444` locking on leased root nodes with Reclaim-First enforcement and 3x/5s circuit breaker quarantine (`30s`) against conflicting root modules.
-- **CFJ4-Protected Power Longevity**: Bypass Charging, Auto Bypass in Games, Battery Step-Charging, and Charge Ceiling (`80% / 85% / 90%` with 3% hysteresis) guarded by a hard lithium-ion **20% SOC floor / 25% resume hysteresis** (fail-closed if unsupported or unreadable).
-- **Guaranteed Rollback & Boot-Loop Protection**: `--recover-only`, `--rollback-baseline`, and automatic `SAFE_MODE` on repeated early crashes (see [SECURITY.md](SECURITY.md)).
-
-### 6. Plane 3 — Verified Telemetry & Live Decision Episodes (`--status` / `--episodes`)
-Every mode shift, launch burst, thermal guard, OEM yield, tamper event, and config reload is recorded in a fixed-size zero-allocation ring buffer and exposed via JSON (`autonomousRegime`, `lowBatteryEco`, `appDnaEntries`) to both the Companion App and MD3 WebUI.
+### 6. Sovereign Control Plane (`CFJ4`, `ActiveTamperGuard` & OEM Co-op)
+Every kernel and charging mutation passes through one audited write-ahead baseline journal (`CFJ4`):
+- **Sovereign Tamper Guard**: Protects core equilibrium nodes (`swappiness`, CPU `scaling_governor`, TCP congestion control) with `0444` locking, Reclaim-First recovery, and circuit-breaker quarantine against external kernel tweakers — while cooperatively yielding via `OemCollaborationMap` whenever native OEM daemons (`perf-hal`, `mi_thermald`) legitimately own a node.
+- **Guaranteed Rollback & Boot-Loop Protection**: Clean 1-tap restore on Pause/Exclude/Uninstall (`--recover-only`, `--rollback-baseline`) plus automatic `SAFE_MODE` protection against early boot crashes (see [SECURITY.md](SECURITY.md)).
 
 ---
 
-## CoreFlow Companion App & MD3 WebUI
+## Companion App & Bundled WebUI
 
-Works directly on **Magisk, KernelSU, KernelSU-Next, and APatch** — **no KsuWebUI or MMRL required**!
+Works directly across **Magisk, KernelSU, KernelSU-Next, APatch, SukiSU**, and **Non-Root Shizuku / AxManager** — **no KsuWebUI or MMRL required** for the Companion App, while the bundled WebUI remains available as a zero-APK option.
 
-- **Home**: Live telemetry pills (`SoC Temp`, `Render`, `UClamp`, `Headroom`), **SoC Temp & Headroom Sparkline**, 4-Pillar readiness strip, **Live Zero-Profile Autonomous Engine Card** (real-time regime badge + `EAS Cap · App DNA · Hybrid AI`), 1-tap **Pause (A/B Compare)**, and quick **Bypass Charging** toggle (when supported).
-- **Control Hub (Capability-Driven)**: Per-cluster live EAS frequency bars, GPU busy % & live **Thermal Zones**, **Bypass Charging / Auto Bypass in Games / Charge Ceiling**, RAM/ZRAM & PSI stall monitors, Real FPS HUD controls, and **2 Quick Settings Tiles** (*CoreFlow Auto ↔ Paused OEM A/B* + *CoreFlow Bypass*).
-- **Live AI Feed & `CFAE TELEMETRY LINK` Console**:
-  - Live `DecisionEpisode` stream, 10-second AI thermal & jank-risk forecast, workload classifier, and backend status badge (`ONNX Live` / `CFW2 Micro-MLP` / `Embedded RLS`).
-  - **On-Demand ARM64 ONNX Runtime (`0 MB` background RAM)**: Lazy-loaded off-main-thread when `LiveFeedTab` opens and deterministically closed on `Lifecycle.Event.ON_STOP` / `onDispose`.
-    - `cfae_nlu_intent.onnx` (~34 KB, `256→32→12`): Free-form colloquial Indonesian & English NLU supporting honest Zero-Profile telemetry explanations plus natural-language `RESYNC`, `Pause (A/B Compare)`, and `Resume Autonomous` commands.
-    - `cfae_session_anomaly.onnx` (~1.2 KB, `8→16→5`): 1-tap root-cause session anomaly analysis (`Healthy`, `Thermal Saturation`, `Fast-Charge Heat`, `Stutter / I/O Contention`, `External Tamper`).
-- **App DNA & Stock OEM Exclusions**: Real app icons & names via `PackageManager`, live **App DNA** bias/efficiency badges, automatic `3D AUTO` game badges, and a single **Exclude (Stock OEM)** switch per app.
-- **Floating Real FPS Game HUD**: Draggable overlay with real SurfaceFlinger FPS readout + live **Autonomous Regime** + **tap-to-expand Mini Panel** (1-tap Pause A/B + 1-tap Bypass Charging).
-- **Settings, Neural Model Manager & Self-Audit**:
-  - Instant **English / Bahasa Indonesia** switcher and Miuix/Monet themes.
-  - **Neural Model Manager (SAF)**: Import/remove custom `1.7 KB` `.cfw2` models with client-side CRC32/bounds verification, anti-symlink root install, and graceful daemon reload.
-  - **6-Check Device Health Self-Audit**, **Update Center**, **SAF Config Export/Import** (with SoC provenance check), native Share Sheet `--diag`, CFJ4 Journal inspector, and Emergency OEM Rollback.
-- **Bundled MD3 WebUI**: Available as a zero-APK alternative inside KernelSU / APatch (or KsuWebUI / MMRL on Magisk) with 100% Zero-Profile Autonomous parity.
+- **Monochrome Industrial Design**: Clean Nothing-inspired monochrome aesthetic with high-contrast typography, flat cards, clear semantic status accents, and instant **English / Bahasa Indonesia** localization.
+- **Home**: Live telemetry pills (`SoC Temp`, `Render`, `UClamp`, `Headroom`), temperature & headroom sparkline, autonomous regime card, System Observation progress & self-evaluation health card, 1-tap **Pause (A/B Compare)**, and quick **Bypass Charging** toggle (when hardware-supported).
+- **Control Hub**: Per-cluster live EAS frequency & governor readout, GPU & thermal zones, Smart Charging & Bypass Charging controls, RAM/ZRAM & PSI stall telemetry, Graphics API inspector, Floating Real FPS HUD controls, and **2 Quick Settings Tiles** (*CoreFlow Auto ↔ Paused* + *Bypass Charging*).
+- **Live AI Feed & `CFAE TELEMETRY LINK`**:
+  - **9-Brain Synaptic Cortex** live consensus card (dominant intent, bottleneck, coherence %, active physical vetoes, and 8 specialist ganglia), **Thermal RC / Silicon EDP / Causal Verification** inspector, and live `DecisionEpisode` stream.
+  - **On-Demand ARM64 ONNX NLU (`0 MB` background RAM)**: Lazy-loaded only while the console tab is open and closed on `ON_STOP`, providing Indonesian & English natural-language telemetry diagnostics and 1-tap session anomaly analysis.
+- **Apps & App DNA**: Real app catalog with learned per-app UClamp bias, natural FPS cap, thermal sensitivity badges, automatic 3D game indicators, and per-app **Exclude (Stock OEM)** toggle.
+- **Settings, Neural Model Manager & Self-Audit**: SAF `.cfw2` neural model importer (with client-side CRC32 verification), Device Health Self-Audit, Update Center, SAF profile export/import, privacy-safe `--diag` share sheet, CFJ4 journal inspector, and Emergency OEM Rollback.
 
 ---
 
 ## Offline & Google Colab Training Pipeline
 
-All Python training scripts in [`tools/`](tools/) run on **pure Python 3 (zero external dependencies)** — no GPU required, completing in `< 2 seconds` locally or inside **Google Colab**:
+All Python training utilities in [`tools/`](tools/) run on **pure Python 3 (zero external dependencies)** — no GPU needed, finishing in seconds locally or inside **Google Colab**:
 
 ```bash
-# Works directly on Linux/macOS/Windows or inside a Google Colab cell (prefix with `!`)
 git clone https://github.com/mystivara-creator/CoreFlow-Engine.git
 cd CoreFlow-Engine
 
-# 1. Train a personalized 1,700 B CFW2 model from one or more exported `coreflow-diag-*.json` files
+# 1. Train a personalized CFW2 model from exported coreflow-diag-*.json bundles
 python3 tools/train_cfw2_from_diag.py \
   --diag coreflow-diag-1.json coreflow-diag-2.json \
   --epochs 120 --activation tanh \
@@ -143,7 +139,7 @@ python3 tools/onnx_to_cfw2.py --from-onnx custom_model.onnx -o equilibrium.cfw2
 python3 tools/train_companion_onnx.py --dry-run
 ```
 
-Then import `equilibrium.cfw2` via **Companion App → Settings → Neural Model Manager** — `coreflowd` validates CRC32 & bounds and automatically switches `aiBackend` to `cfw2-micro-mlp`.
+Import the generated `equilibrium.cfw2` via **Companion App → Settings → Neural Model Manager** — `coreflowd` verifies CRC32/bounds and switches `aiBackend` to `cfw2-micro-mlp`.
 
 ---
 
@@ -151,26 +147,26 @@ Then import `equilibrium.cfw2` via **Companion App → Settings → Neural Model
 
 ```text
 CoreFlow-Engine/
-├── src/                  # C++23 daemon (coreflowd): daemon/ (main, reactor, telemetry_samplers, daemon_process, status_serializer, cli_commands), kernel/, v5/, v6/
-├── include/coreflow/     # Public C++23 headers, config parser, thermal, learning & neural contracts
-├── rust/                 # Rust static core (PID, OLS thermal trend, equilibrium, UClamp, orchestrator)
-├── android/              # Miuix Compose Companion App (Kotlin, libsu, on-demand ONNX Runtime, unit tests)
+├── src/                  # C++23 native daemon (coreflowd): daemon/, kernel/, v5/, v6/
+├── include/coreflow/     # Public C++23 headers, config, thermal, synaptic, learning & neural contracts
+├── rust/                 # Rust static core (PID, OLS thermal velocity, equilibrium, UClamp, orchestrator)
+├── android/              # Kotlin + Jetpack Compose (Miuix) Companion App (Root + Shizuku/AxManager)
 ├── module/               # Magisk / KernelSU / APatch module scripts, service.sh, customize.sh, default.conf
-├── webui/                # Bundled MD3 WebUI frontend (TypeScript + Vite, synced into module/webroot/)
+├── webui/                # Bundled WebUI frontend (TypeScript + React + Vite, synced into module/webroot/)
 ├── tools/                # Pure-Python CFW2/ONNX trainers, compiler, Android NDK builder & CF-DVS validator
-├── tests/                # 26 host C++/ASan/TSan tests, 6-archetype Multi-SoC CF-Sim farm, mock ORT C-API, CLI & module lifecycle suites
+├── tests/                # Host C++/ASan/UBSan/TSan tests, Multi-SoC CF-Sim farm, CLI & lifecycle suites
 ├── config/               # Reference default configuration synced with module/system/etc/coreflow/default.conf
-├── docs/                 # Full architecture, security, design, tuning, device validation & audit documentation
-└── .github/workflows/    # CI/CD: Host C++, ASan+UBSan, TSan, ARM64 NDK ZIP, Companion APK & Release feed
+├── docs/                 # Architecture blueprints, security, design, tuning, device validation & audits
+└── .github/workflows/    # CI/CD: Host C++, Sanitizers, Rust, WebUI, Module, ARM64 ZIP & Companion APK
 ```
 
 ---
 
-## Complete Documentation Hub
+## Documentation Hub
 
-Quick shortcuts to every technical document, specification, audit, and schema in this repository:
+All version-specific release history lives in **[CHANGELOG.md](CHANGELOG.md)** and **[GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases)**. Technical references live in `docs/`:
 
-### Core Project & Governance
+### Core Governance
 | Document | Description |
 |---|---|
 | [CHANGELOG.md](CHANGELOG.md) | Complete versioned release history and engineering milestones |
@@ -178,33 +174,24 @@ Quick shortcuts to every technical document, specification, audit, and schema in
 | [LICENSE](LICENSE) | CoreFlow Community Source-Available License v1.0 |
 | [NOTICE](NOTICE) | Third-party attribution and dependency notices |
 
-### Engineering Blueprints & Guides
+### Architecture & Engineering Guides
 | Document | Description |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | High-level system architecture and subsystem interactions |
-| [docs/ARCHITECTURE_UNIFIED.md](docs/ARCHITECTURE_UNIFIED.md) | v6.2.3 unified runtime architecture: modular daemon, 1–2 day observation sanctuary, Multi-SoC parity, physics & invariants |
-| [docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md](docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md) | Hybrid 3-tier `CFW2` + ONNX Runtime spec, binary layout, Phase A/B & Colab guide |
+| [docs/ARCHITECTURE_UNIFIED.md](docs/ARCHITECTURE_UNIFIED.md) | Unified runtime architecture: modular daemon, observation sanctuary, Multi-SoC parity & invariants |
+| [docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md](docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md) | Hybrid 3-tier `CFW2` + ONNX Runtime spec, binary layout & Colab guide |
 | [docs/DESIGN.md](docs/DESIGN.md) | Companion App & WebUI design language and Telemetry Honesty Contract |
 | [docs/EQUILIBRIUM_BLUEPRINT.md](docs/EQUILIBRIUM_BLUEPRINT.md) | Thermal equilibrium, PID dynamics, and headroom control blueprint |
-| [docs/TUNING.md](docs/TUNING.md) | Configuration keys, profiles, and safe operational thresholds |
+| [docs/TUNING.md](docs/TUNING.md) | Configuration keys and safe operational thresholds |
 | [docs/P2D6_GENERIC_PROVIDER_AND_HAL_OWNERSHIP.md](docs/P2D6_GENERIC_PROVIDER_AND_HAL_OWNERSHIP.md) | Generic thermal/hardware providers and HAL ownership rules |
 
-### Architecture Contracts & Audits
+### Contracts, Audits & Validation
 | Document | Description |
 |---|---|
-| [docs/architecture/CDDP_P0_CONTRACT.md](docs/architecture/CDDP_P0_CONTRACT.md) | CoreFlow Deterministic Daemon Protocol (CDDP) P0 contract |
-| [docs/architecture/CDDP_P0_P1_MILESTONE_SUMMARY.md](docs/architecture/CDDP_P0_P1_MILESTONE_SUMMARY.md) | CDDP P0/P1 implementation and verification summary |
+| [docs/architecture/CDDP_P0_CONTRACT.md](docs/architecture/CDDP_P0_CONTRACT.md) | CoreFlow Deterministic Daemon Protocol (CDDP) contract |
 | [docs/architecture/DIRECT_ADAPTIVE_RUNTIME.md](docs/architecture/DIRECT_ADAPTIVE_RUNTIME.md) | Direct adaptive runtime control-loop architecture |
 | [docs/architecture/OWNERSHIP_CONTENTION_RETRY.md](docs/architecture/OWNERSHIP_CONTENTION_RETRY.md) | OEM contention detection, backoff, and ownership retry semantics |
-| [docs/architecture/P1_FEATURE_ACCOUNTABILITY_REPORT.md](docs/architecture/P1_FEATURE_ACCOUNTABILITY_REPORT.md) | Feature accountability and telemetry honesty verification |
-| [docs/architecture/P2A_DETERMINISTIC_LIFECYCLE.md](docs/architecture/P2A_DETERMINISTIC_LIFECYCLE.md) | Deterministic boot, reload, shutdown, and recovery lifecycle |
-| [docs/architecture/P2B_PLATFORM_CONTEXT_AND_P2C_WORKLOAD_INTELLIGENCE.md](docs/architecture/P2B_PLATFORM_CONTEXT_AND_P2C_WORKLOAD_INTELLIGENCE.md) | Context engine, foreground tracking, and workload intelligence |
-| [docs/architecture/P2D_TIERED_OPTIMIZATION_POLICY.md](docs/architecture/P2D_TIERED_OPTIMIZATION_POLICY.md) | Tiered optimization policy across thermal and workload regimes |
 | [docs/audits/UNIFIED_MUTATION_OWNERSHIP_AUDIT.md](docs/audits/UNIFIED_MUTATION_OWNERSHIP_AUDIT.md) | Unified sysfs mutation ownership and rollback audit |
-
-### Testing, Validation & CI/CD
-| Document | Description |
-|---|---|
 | [docs/DEVICE_TEST.md](docs/DEVICE_TEST.md) | On-device verification checklist and A/B benchmarking guide |
 | [docs/DEVICE_VALIDATION_SUITE.md](docs/DEVICE_VALIDATION_SUITE.md) | CoreFlow Device Validation Suite (`CF-DVS`) protocol and pass criteria |
 | [docs/schemas/cf-dvs-report.schema.json](docs/schemas/cf-dvs-report.schema.json) | JSON Schema for `CF-DVS` validation bundles |
@@ -215,28 +202,30 @@ Quick shortcuts to every technical document, specification, audit, and schema in
 ## Requirements & Installation
 
 - **Device**: Android 13+ (**API 33+**, ARM64 / `arm64-v8a`)
-- **Root**: KernelSU, KernelSU-Next, APatch, or Magisk
+- **Mode**:
+  - **Root Mode**: Magisk, KernelSU, KernelSU-Next, APatch, or SukiSU
+  - **Non-Root Mode**: Shizuku or AxManager (`UID 2000` ADB shell bridge)
 
-### 1. Flash the Engine Module
-1. Download **`CFAE-System-Framework-v6.2.x-arm64.zip`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
-2. Flash in **KernelSU / KernelSU-Next / APatch / Magisk** (supports atomic hot-upgrade with read-only 4-pillar preflight checks and conflicting-module hard-block).
+### 1. Root Module (Full Kernel Orchestration)
+1. Download the latest **`CFAE-System-Framework-*-arm64.zip`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
+2. Flash in **KernelSU / KernelSU-Next / APatch / Magisk** (supports atomic hot-upgrade and automatic conflicting-module safety checks).
 3. Reboot once on first install.
 
-### 2. Install CoreFlow Companion App (Recommended)
-1. Download **`CoreFlow-Companion-v6.2.x-release.apk`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
-2. Install and grant root access when prompted by Magisk / KernelSU / APatch.
-3. *(Alternative)* Open the bundled **MD3 WebUI** directly in KernelSU / APatch (or via **KsuWebUI** / **MMRL** on Magisk).
+### 2. CoreFlow Companion App (Recommended for Root & Required for Non-Root)
+1. Download the latest **`CoreFlow-Companion-*-release.apk`** from [GitHub Releases](https://github.com/mystivara-creator/CoreFlow-Engine/releases).
+2. Install and grant either **Root** access or **Shizuku / AxManager** permission.
+3. *(Root alternative)* Open the bundled **WebUI** directly inside KernelSU / APatch (or via KsuWebUI / MMRL on Magisk).
 
 ---
 
 ## Native CLI Reference
 
 ```sh
-coreflowd --status            # Live JSON telemetry, thermal zones, clusters, episodes & history
+coreflowd --status            # Live JSON telemetry (9-Brain Cortex, thermal, clusters, episodes)
 coreflowd --atlas             # Full capability-driven hardware & kernel Atlas JSON
 coreflowd --episodes          # Recent verified decision episodes
 coreflowd --journal           # Inspect CFJ4 baseline rollback journal
-coreflowd --diag              # One-shot privacy-safe diagnostic bundle (coreflow-diag-v6)
+coreflowd --diag              # One-shot privacy-safe diagnostic bundle
 coreflowd --recover-only      # Replay pending same-boot CFJ4 journal without starting daemon
 coreflowd --set-config key=v  # Atomic configuration update + live SIGHUP reload
 coreflowd --learning-skip     # Skip 1–2 day observation sanctuary & activate autonomous control
