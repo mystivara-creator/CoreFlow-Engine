@@ -356,6 +356,18 @@ int main() {
         lnch_sig.now_ms = 110000ULL + static_cast<uint64_t>(i) * 1000ULL;
         assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
     }
+    // 16d. CoreFlow Companion (Liquid Glass SkiaVK blur) & non-game utilities MUST NEVER trigger Gaming
+    assert(ContextEngine::is_non_game_utility_package("io.coreflow.companion"));
+    assert(ContextEngine::is_non_game_utility_package("com.android.chrome"));
+    assert(!ContextEngine::is_non_game_utility_package("com.miHoYo.GenshinImpact"));
+    lnch_sig.foreground_package = "io.coreflow.companion";
+    lnch_sig.foreground_pid = 9004;
+    lnch_sig.gpu_busy_pct = 80.0;
+    lnch_sig.cpu_util_pct = 30.0;
+    for (int i = 0; i < 8; ++i) {
+        lnch_sig.now_ms = 120000ULL + static_cast<uint64_t>(i) * 1000ULL;
+        assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
+    }
 
     // 17. Android 15 / HyperOS 4 empty top-app/cgroup.procs fallback:
     //     when apps live in per-UID leaf cgroups and top-app/cgroup.procs is empty,

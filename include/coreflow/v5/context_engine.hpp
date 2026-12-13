@@ -121,6 +121,7 @@ public:
     [[nodiscard]] static bool is_camera_package(std::string_view pkg) noexcept;
     [[nodiscard]] static bool is_background_system_service(std::string_view pkg) noexcept;
     [[nodiscard]] static bool is_system_launcher_package(std::string_view pkg) noexcept;
+    [[nodiscard]] static bool is_non_game_utility_package(std::string_view pkg) noexcept;
 
     // Universal zero-subprocess IME auto-discovery from AOSP settings_secure.xml
     // (extracts package name from default_input_method="pkg/class" on any OEM/ROM).

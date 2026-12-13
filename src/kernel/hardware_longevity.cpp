@@ -845,15 +845,25 @@ bool HardwareLongevityManager::apply_power_control(
             ceiling_latched_ = false;
         }
 
-        // Thermal-Safety Gaming Bypass: automatically cut charging heat at >=39.5C while gaming,
-        // releasing cleanly once battery cools <37.5C or user exits the game.
-        if (!auto_gaming_thermal_bypass || !gaming_mode) {
+        // Read live charger connection state so automatic gaming / thermal bypass NEVER engages
+        // while running unplugged on battery ("Discharging"). Note: once input_suspend=1 is written
+        // while plugged in, kernels report "Not charging" — keep an existing latch until unplugged
+        // ("Discharging"), cooled <37.5C, or game exit.
+        const std::string batt_st = (!battery_status_node_.empty() && regular_non_symlink(battery_status_node_))
+            ? line(battery_status_node_)
+            : std::string{};
+        const bool charger_active = (batt_st == "Charging" || batt_st == "Full");
+        const bool unplugged_discharging = (batt_st == "Discharging");
+
+        // Thermal-Safety Gaming Bypass: automatically cut charging heat at >=39.5C while gaming+charging,
+        // releasing cleanly once battery cools <37.5C, cable is unplugged, or user exits the game.
+        if (!auto_gaming_thermal_bypass || !gaming_mode || unplugged_discharging) {
             gaming_thermal_bypass_latched_ = false;
         } else if (!battery_temp_node_.empty() && regular_non_symlink(battery_temp_node_)) {
             double raw_t = 0.0;
             if (parse_ascii_double(line(battery_temp_node_), raw_t)) {
                 const double batt_c = (raw_t > 120.0) ? (raw_t / 10.0) : raw_t;
-                if (batt_c >= 39.5) {
+                if (batt_c >= 39.5 && (charger_active || (gaming_thermal_bypass_latched_ && bypass_active_))) {
                     gaming_thermal_bypass_latched_ = true;
                 } else if (batt_c < 37.5) {
                     gaming_thermal_bypass_latched_ = false;
@@ -861,8 +871,10 @@ bool HardwareLongevityManager::apply_power_control(
             }
         }
 
+        const bool gaming_bypass_eligible = bypass_on_gaming && gaming_mode &&
+            (charger_active || (!unplugged_discharging && bypass_active_));
         const bool want_bypass =
-            manual_bypass || (bypass_on_gaming && gaming_mode) || gaming_thermal_bypass_latched_ || ceiling_latched_;
+            manual_bypass || gaming_bypass_eligible || gaming_thermal_bypass_latched_ || ceiling_latched_;
 
         // T3: Hard lithium-ion SOC safety floor (fail-closed if capacity unreadable,
         // auto-release at <= 20%, require >= 25% hysteresis before re-enabling).

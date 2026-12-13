@@ -145,6 +145,7 @@ object CoreFlowNotificationManager {
     ) {
         val inGame = status.autonomousRegime == "gaming_3d" &&
             status.foregroundPackage.isNotBlank() &&
+            !status.foregroundPackage.startsWith("io.coreflow.") &&
             !status.inspectionMode
         val curPkg = if (inGame) status.foregroundPackage else null
         val prevPkg = activeGamePkg

@@ -375,6 +375,15 @@ int main() {
         assert(!mgr7.is_bypass_active());
         assert(get(gt_bat / "input_suspend") == "0");
         assert(coord2.active_leases().empty());
+
+        // 9b. Unplugged ("Discharging") at 40.2 C during Gaming MUST NEVER engage gaming_thermal bypass!
+        put(gt_bat / "status", "Discharging");
+        put(gt_bat / "temp", "402");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+        assert(mgr7.sample_battery_telemetry().bypass_reason == "off");
+        assert(coord2.active_leases().empty());
     }
 
     fs::remove_all(root);

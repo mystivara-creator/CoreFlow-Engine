@@ -286,6 +286,49 @@ bool ContextEngine::is_system_launcher_package(std::string_view pkg) noexcept {
            lower == "com.transsion.hilauncher";
 }
 
+bool ContextEngine::is_non_game_utility_package(std::string_view pkg) noexcept {
+    if (pkg.empty()) return false;
+    const std::string lower = to_lower_copy(pkg);
+    auto starts_with = [&](std::string_view prefix) {
+        return lower.size() >= prefix.size() && lower.compare(0, prefix.size(), prefix) == 0;
+    };
+    return starts_with("io.coreflow.") ||
+           starts_with("dev.mystivara.") ||
+           starts_with("com.android.settings") ||
+           starts_with("com.android.systemui") ||
+           starts_with("com.android.vending") ||
+           starts_with("com.android.chrome") ||
+           starts_with("com.chrome.") ||
+           starts_with("org.mozilla.firefox") ||
+           starts_with("com.brave.browser") ||
+           starts_with("com.microsoft.emmx") ||
+           starts_with("com.opera.") ||
+           starts_with("com.kiwibrowser.") ||
+           starts_with("org.telegram.") ||
+           lower == "com.whatsapp" ||
+           lower == "com.whatsapp.w4b" ||
+           lower == "com.instagram.android" ||
+           starts_with("com.facebook.") ||
+           lower == "com.twitter.android" ||
+           lower == "com.discord" ||
+           lower == "jp.naver.line.android" ||
+           lower == "com.zhiliaoapp.musically" ||
+           starts_with("com.ss.android.ugc.") ||
+           lower == "com.google.android.youtube" ||
+           starts_with("com.miui.") ||
+           starts_with("com.mi.") ||
+           lower == "com.termux" ||
+           lower == "com.franco.kernel" ||
+           starts_with("me.weishu.kernelsu") ||
+           lower == "com.topjohnwu.magisk" ||
+           starts_with("me.bmax.apatch") ||
+           starts_with("moe.shizuku.") ||
+           lower == "com.openai.chatgpt" ||
+           lower == "ru.zdevs.zarchiver" ||
+           lower == "flar2.devcheck" ||
+           lower == "com.rhmsoft.code";
+}
+
 bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept {
     if (pkg.empty()) return true;
     const std::string lower = to_lower_copy(pkg);
@@ -569,6 +612,7 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
         input.foreground_package.empty() ||
         is_cam ||
         is_system_launcher_package(input.foreground_package) ||
+        (!fast_3d && is_non_game_utility_package(input.foreground_package)) ||
         (!fast_3d && input.has_media_thread);
 
     if (gaming_ineligible) {
