@@ -605,14 +605,15 @@ void SemanticKnobEngine::discover(
     register_int_equilibrium(topo.network.tcp_fastopen_path, "tcp_fastopen",
                              KnobFamily::NetworkStack, 0, 7, 3, 3, 3, 3, true);
 
-    // 4d. Coupled Dynamic EAS CPU Governor (optimal EAS baseline + cool heavy-gaming performance shift on Big/Mid)
+    // 4d. Coupled Dynamic EAS CPU Governor:
+    //     Always evaluate available_governors against the silicon EAS hierarchy
+    //     (walt > sugov_ext > sched_pixel > energy_step > schedhorizon > schedutil)
+    //     so CoreFlow actively self-corrects even if a cluster was previously left on generic
+    //     schedutil/powersave/conservative, while keeping CFJ4 baseline rollback 100% intact.
     for (const auto& cluster : topo.cpu_clusters) {
         if (cluster.governor_path.empty() || seen.contains(cluster.governor_path)) continue;
-        std::string target_gov = cluster.governor;
-        const bool is_suboptimal_base =
-            (target_gov.empty() || target_gov == "powersave" || target_gov == "conservative" ||
-             target_gov == "ondemand" || target_gov == "userspace");
-        if (is_suboptimal_base && !cluster.available_governors.empty()) {
+        std::string target_gov;
+        if (!cluster.available_governors.empty()) {
             for (const char* pref : {"walt", "sugov_ext", "sched_pixel", "energy_step", "schedhorizon", "schedutil"}) {
                 if (std::find(cluster.available_governors.begin(),
                               cluster.available_governors.end(), pref) != cluster.available_governors.end()) {
@@ -621,6 +622,7 @@ void SemanticKnobEngine::discover(
                 }
             }
         }
+        if (target_gov.empty()) target_gov = cluster.governor;
         if (target_gov.empty()) continue;
         const bool has_perf = std::find(cluster.available_governors.begin(),
                                         cluster.available_governors.end(),

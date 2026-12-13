@@ -425,7 +425,7 @@ int main() {
         write_file(dirty_r, "20\n");
         write_file(stat_iv, "1\n");
         write_file(add_rnd, "1\n");
-        write_file(gov_node, "sugov_ext\n");
+        write_file(gov_node, "schedutil\n");
 
         HardwareTopology exp_topo{};
         exp_topo.primary_storage = StorageType::eMMC;
@@ -447,7 +447,7 @@ int main() {
         CpuClusterInfo c0{};
         c0.policy_path = gov_node.parent_path().string();
         c0.role = ClusterRole::Big;
-        c0.governor = "sugov_ext";
+        c0.governor = "schedutil"; // Previously manually set to generic schedutil; CoreFlow must self-correct to sugov_ext
         c0.governor_path = gov_node.string();
         c0.available_governors = {"sugov_ext", "schedutil", "powersave", "performance"};
         exp_topo.cpu_clusters.push_back(c0);
@@ -459,7 +459,7 @@ int main() {
         assert(exp_engine.stats().network_knobs == 3U);
         assert(exp_engine.stats().governor_knobs == 1U);
 
-        // Efficiency mode keeps zero-power equilibrium & sovereign EAS governor active
+        // Efficiency mode keeps zero-power equilibrium & self-corrects schedutil -> sugov_ext
         exp_engine.apply(ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 200000);
         assert(read_file(tcp_cc) == "bbr");
         assert(read_file(qdisc) == "fq");
@@ -496,7 +496,7 @@ int main() {
         assert(read_file(qdisc) == "pfifo_fast");
         assert(read_file(tfo) == "1");
         assert(read_file(add_rnd) == "1");
-        assert(read_file(gov_node) == "sugov_ext");
+        assert(read_file(gov_node) == "schedutil");
     }
 
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
