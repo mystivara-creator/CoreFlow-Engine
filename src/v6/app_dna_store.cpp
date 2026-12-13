@@ -379,6 +379,12 @@ double AppDnaStore::efficiency_weight_for(const std::string& package_name) const
     return std::clamp(it->second.efficiency_weight, 0.80, 1.15);
 }
 
+uint32_t AppDnaStore::samples_for(const std::string& package_name) const noexcept {
+    const auto it = entries_.find(package_name);
+    if (it == entries_.end()) return 0U;
+    return it->second.sample_count;
+}
+
 double AppDnaStore::natural_fps_cap_for(const std::string& package_name) const noexcept {
     const auto it = entries_.find(package_name);
     if (it == entries_.end() || it->second.sample_count < kBayesianPriorSamples) {

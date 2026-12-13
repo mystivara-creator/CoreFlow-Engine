@@ -111,6 +111,9 @@ public:
     // App DNA v3: Returns learned positive thermal heating rate in °C/min (0.0 if unknown).
     [[nodiscard]] double thermal_sensitivity_for(const std::string& package_name) const noexcept;
 
+    // Returns total observed sample count for this package (0 if unknown).
+    [[nodiscard]] uint32_t samples_for(const std::string& package_name) const noexcept;
+
     // True iff a committed app (>= kMinSamplesForCommit) was learned or drifted past thresholds.
     [[nodiscard]] bool has_significant_drift() const noexcept;
 

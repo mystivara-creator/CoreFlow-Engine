@@ -43,6 +43,7 @@
 #include "coreflow/v6/oem_collaboration_map.hpp"
 #include "coreflow/v6/schedstat_sensor.hpp"
 #include "coreflow/v6/semantic_knob_engine.hpp"
+#include "coreflow/v6/synaptic_cortex.hpp"
 #include "coreflow/v6/system_observation_learner.hpp"
 #include "coreflow/v6/vmstat_thrashing_sensor.hpp"
 #include "coreflow-engine/src/bridge.rs.h"
@@ -193,6 +194,8 @@ int ControlLoopOrchestrator::run() {
     AndroidFrameEventBridge frame_bridge;
     v6::AppDnaStore app_dna;
     app_dna.initialize(state_dir);
+    v6::SynapticCortex synaptic_cortex;
+    v6::CortexConsensus last_cortex_consensus{};
     const std::string discovered_ime = ContextEngine::discover_active_ime_package();
     if (!discovered_ime.empty()) {
         context_engine.set_active_ime_package(discovered_ime);
@@ -645,6 +648,7 @@ int ControlLoopOrchestrator::run() {
             sem_hints.p99_deadline_util = live_status.p99_available ? live_status.p99_deadline_util : -1.0;
             sem_hints.render_pressure = live_status.render_pressure;
             sem_hints.runqueue_delay_ms = live_status.runqueue_delay_ms;
+            sem_hints.cortex_performance_veto = !last_cortex_consensus.allow_performance_governor;
             semantic_knobs.apply(
                 sysfs_ctx.mode, live_status.ctx.effective_profile,
                 live_status.capacity_scale, effective_guard,
@@ -664,12 +668,17 @@ int ControlLoopOrchestrator::run() {
             longevity.monitor_battery_thermals(soc_temp_c);
         }
         if (!fast_path || config.bypass_on_gaming || config.auto_gaming_thermal_bypass) {
+            // Gate automatic gaming bypass by Brain 7/Brain 0 Unplugged, ScreenOff, and Observing vetoes;
+            // allow HardwareLongevityManager to observe SOC <= 20% directly so bypass_reason honestly reports "soc_floor".
+            const bool cortex_plugged_ok =
+                (last_cortex_consensus.veto_mask &
+                 (v6::CortexVeto::kUnplugged | v6::CortexVeto::kScreenOff | v6::CortexVeto::kObserving)) == 0U;
             (void)longevity.apply_power_control(
                 config.bypass_charging,
                 live_status.ctx.mode == ContextMode::Gaming,
-                config.bypass_on_gaming,
+                config.bypass_on_gaming && cortex_plugged_ok,
                 config.charge_limit_pct,
-                config.auto_gaming_thermal_bypass);
+                config.auto_gaming_thermal_bypass && cortex_plugged_ok);
             const bool now_bypass = longevity.is_bypass_active();
             if (now_bypass != prev_bypass_active) {
                 live_status.battery = longevity.sample_battery_telemetry();
@@ -770,6 +779,7 @@ int ControlLoopOrchestrator::run() {
         }
         const uint64_t ctx_clock_override = sim_mode ? now_ms : 0ULL;
         feedforward_freeze_until_ms = std::max<uint64_t>(feedforward_freeze_until_ms, now_ms + uint64_t{700});
+        last_touch_event_ms = now_ms;
         context_engine.notify_touch(now_ms);
         if (system_learner.is_observing()) {
             return;
@@ -806,6 +816,9 @@ int ControlLoopOrchestrator::run() {
             sig.has_media_thread = last_fg.has_media_thread;
             sig.refresh_hz = topo.refresh_hz;
             sig.low_battery_eco = live_status.low_battery_eco;
+            sig.graphics_api = last_fg.graphics_api;
+            sig.cpu_util_valid = true;
+            last_touch_event_ms = now_ms;
             live_status.ctx = context_engine.evaluate(sig);
             live_status.autonomous_regime = compute_autonomous_regime(live_status);
             const auto sf_tids = context_engine.resolve_surfaceflinger_tids(ctx_clock_override);
@@ -822,6 +835,8 @@ int ControlLoopOrchestrator::run() {
     const auto handle_config_reload = [&](uint64_t) {
         thread_scheduler.reset_all();
         semantic_knobs.rollback_all();
+        synaptic_cortex.reset();
+        last_cortex_consensus = v6::CortexConsensus{};
         longevity.restore_oem_baseline();
         prev_bypass_active = false;
         (void)baseline.rollback_all();
@@ -1582,6 +1597,77 @@ int ControlLoopOrchestrator::run() {
             prev_symbiotic_regime = 0U;
         }
 
+        // 9-Brain Octopus Architecture: evaluate all 8 Specialist Ganglia + Brain 0 Central Cortex
+        v6::CortexSensorFrame cortex_frame{};
+        cortex_frame.now_ms = now_ms;
+        cortex_frame.screen_off = screen_off;
+        cortex_frame.observing_or_paused = config.inspection_mode || boot_dec.boot_settle_active || system_learner.is_observing();
+        cortex_frame.app_excluded = !screen_off && context_engine.is_app_excluded(last_fg.package_name);
+        cortex_frame.launch_burst_active = (live_status.ctx.launch_burst_remaining_ms > 0U);
+        cortex_frame.foreground_pid = screen_off ? 0 : last_fg.pid;
+        cortex_frame.foreground_package = screen_off ? std::string_view{} : std::string_view(last_fg.package_name);
+        cortex_frame.has_game_thread = !screen_off && last_fg.has_game_thread;
+        cortex_frame.is_camera_app = !screen_off && config.enable_camera_boost && last_fg.is_camera_app;
+        cortex_frame.has_media_thread = !screen_off && last_fg.has_media_thread;
+        cortex_frame.graphics_api = screen_off ? ForegroundGraphicsApi::Unknown : last_fg.graphics_api;
+        cortex_frame.touch_active = touch_active_now;
+        cortex_frame.ms_since_last_touch = (last_touch_event_ms > 0U && now_ms >= last_touch_event_ms)
+            ? (now_ms - last_touch_event_ms)
+            : (touch_active_now ? 0ULL : 60000ULL);
+        if (!screen_off && !last_fg.package_name.empty()) {
+            cortex_frame.app_dna_samples = app_dna.samples_for(last_fg.package_name);
+            cortex_frame.app_dna_bias = app_dna.uclamp_bias_for(last_fg.package_name);
+            cortex_frame.app_dna_efficiency_weight = app_dna.efficiency_weight_for(last_fg.package_name);
+            cortex_frame.app_dna_thermal_cpm = app_dna.thermal_sensitivity_for(last_fg.package_name);
+        }
+        cortex_frame.soc_temp_c = std::isfinite(soc_temp) ? static_cast<double>(soc_temp) : -1.0;
+        cortex_frame.battery_temp_c = std::isfinite(batt_temp) ? static_cast<double>(batt_temp) : -1.0;
+        cortex_frame.effective_chassis_c = live_status.battery_temp > 0.0
+            ? live_status.battery_temp
+            : cortex_frame.battery_temp_c;
+        cortex_frame.ambient_c = live_status.thermal_model.valid
+            ? live_status.thermal_model.ambient_c
+            : 25.0;
+        cortex_frame.thermal_pressure = thermal.pressure;
+        cortex_frame.thermal_velocity_cpm = live_status.thermal_velocity_cpm;
+        cortex_frame.ai_predicted_10s = live_status.ai_predicted_10s;
+        cortex_frame.ai_confidence = live_status.ai_confidence;
+        cortex_frame.thermal_guard = effective_thermal_guard;
+        cortex_frame.thermal_emergency = live_status.thermal_emergency;
+        cortex_frame.cpu_util_pct = cpu_util;
+        cortex_frame.cpu_util_valid = !screen_off;
+        cortex_frame.cpu_psi = cpu_psi.value_or(0.0);
+        cortex_frame.cpu_psi_valid = cpu_psi.has_value();
+        cortex_frame.runqueue_delay_ms = live_status.runqueue_delay_ms;
+        cortex_frame.starvation_pressure = std::max(0.0, live_status.starvation_pressure);
+        cortex_frame.gpu_busy_pct = gpu_busy.has_value() ? *gpu_busy : -1.0;
+        cortex_frame.render_pressure = live_status.render_pressure;
+        cortex_frame.measured_fps = live_status.measured_fps;
+        cortex_frame.p99_deadline_util = live_status.p99_available ? live_status.p99_deadline_util : -1.0;
+        cortex_frame.jank_ratio = live_status.jank_ratio;
+        cortex_frame.frame_pacing_verified = live_status.frame_pacing_verified;
+        cortex_frame.avail_ram_ratio = last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45;
+        cortex_frame.mem_psi = mem_psi.value_or(0.0);
+        cortex_frame.io_psi = io_psi.value_or(0.0);
+        cortex_frame.thrashing_pressure = live_status.thrashing_pressure;
+        cortex_frame.refault_file_per_sec = live_status.refault_file_per_sec;
+        cortex_frame.direct_reclaim_storm = live_status.direct_reclaim_storm;
+        cortex_frame.battery_available = live_status.battery.available;
+        cortex_frame.charging = live_status.battery.charging;
+        cortex_frame.discharging = (live_status.battery.status == "Discharging");
+        cortex_frame.bypass_currently_active = longevity.is_bypass_active();
+        cortex_frame.battery_capacity_pct = live_status.battery.battery_capacity_pct >= 0
+            ? live_status.battery.battery_capacity_pct
+            : 100;
+        cortex_frame.low_battery_eco = live_status.low_battery_eco;
+        cortex_frame.total_tamper_events = coordinator.total_tamper_events();
+        cortex_frame.contended_nodes = static_cast<uint32_t>(live_status.contended_paths.size());
+        cortex_frame.causal_effective_count = live_status.causal_effective_count;
+        cortex_frame.causal_bypassed_count = live_status.causal_bypassed_count;
+
+        last_cortex_consensus = synaptic_cortex.evaluate(cortex_frame);
+        live_status.synaptic_cortex = synaptic_cortex.snapshot();
+
         ContextSignalInput sig{};
         sig.now_ms = now_ms;
         sig.screen_off = screen_off;
@@ -1595,6 +1681,10 @@ int ControlLoopOrchestrator::run() {
         sig.has_media_thread = !screen_off && last_fg.has_media_thread;
         sig.refresh_hz = topo.refresh_hz;
         sig.low_battery_eco = live_status.low_battery_eco;
+        sig.graphics_api = screen_off ? ForegroundGraphicsApi::Unknown : last_fg.graphics_api;
+        sig.cpu_util_valid = !screen_off;
+        sig.cortex_gaming_override_active = true;
+        sig.cortex_gaming_decision = last_cortex_consensus.allow_gaming_mode;
         const ContextMode prev_mode = live_status.ctx.mode;
         live_status.ctx = context_engine.evaluate(sig);
         live_status.autonomous_regime = compute_autonomous_regime(live_status);
@@ -1864,6 +1954,7 @@ int ControlLoopOrchestrator::run() {
                     // never worsens refault storms or ZRAM pressure.
                     const bool mem_drift_active = system_learner.snapshot().self_evaluation.memory_drift_detected;
                     if (!screen_off && config.enable_memory_guard && config.enable_predictive_preload &&
+                        last_cortex_consensus.allow_memory_prefetch &&
                         !mem_drift_active &&
                         live_status.ctx.mode == ContextMode::Efficiency &&
                         !last_fg.package_name.empty() &&
@@ -2230,6 +2321,11 @@ int ControlLoopOrchestrator::run() {
                 live_status.ctx.mode != ContextMode::Interactive) {
                 return;
             }
+            if (changed) {
+                synaptic_cortex.notify_foreground_change(fg.pid, fg.package_name);
+                last_cortex_consensus = synaptic_cortex.snapshot().consensus;
+                live_status.synaptic_cortex = synaptic_cortex.snapshot();
+            }
             last_fg = fg;
             if (boot_dec.boot_settle_active || system_learner.is_observing()) {
                 // Phase 1 (BOOT_SETTLE) or System Observation phase: observe foreground package only; 0 sysfs writes.
@@ -2251,6 +2347,8 @@ int ControlLoopOrchestrator::run() {
             sig.has_media_thread = fg.has_media_thread;
             sig.refresh_hz = topo.refresh_hz;
             sig.low_battery_eco = live_status.low_battery_eco;
+            sig.graphics_api = fg.graphics_api;
+            sig.cpu_util_valid = true;
             const ContextMode prev_mode = live_status.ctx.mode;
             live_status.ctx = context_engine.evaluate(sig);
             live_status.autonomous_regime = compute_autonomous_regime(live_status);

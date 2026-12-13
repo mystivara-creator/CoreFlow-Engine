@@ -436,6 +436,69 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"preloaderDwellFiltered\":" << s.preloader_dwell_filtered
         << ",\"sensorHealth\":" << json_str(s.sensor_health)
         << "}"
+        << ",\"synapticCortex\":" << [&]() -> std::string {
+            const auto& sc = s.synaptic_cortex;
+            const auto& cb = sc.context_belief;
+            const auto& cn = cb.neurons;
+            const auto& cc = sc.consensus;
+            std::vector<std::string> vetoes;
+            if ((cc.veto_mask & v6::CortexVeto::kScreenOff) != 0U) vetoes.emplace_back("screen_off");
+            if ((cc.veto_mask & v6::CortexVeto::kAppExcluded) != 0U) vetoes.emplace_back("app_excluded");
+            if ((cc.veto_mask & v6::CortexVeto::kThermalHard) != 0U) vetoes.emplace_back("thermal_hard");
+            if ((cc.veto_mask & v6::CortexVeto::kThermalWarm) != 0U) vetoes.emplace_back("thermal_warm");
+            if ((cc.veto_mask & v6::CortexVeto::kUnplugged) != 0U) vetoes.emplace_back("unplugged");
+            if ((cc.veto_mask & v6::CortexVeto::kLowSocFloor) != 0U) vetoes.emplace_back("low_soc_floor");
+            if ((cc.veto_mask & v6::CortexVeto::kNonGameWorkload) != 0U) vetoes.emplace_back("non_game_workload");
+            if ((cc.veto_mask & v6::CortexVeto::kMemoryStorm) != 0U) vetoes.emplace_back("memory_storm");
+            if ((cc.veto_mask & v6::CortexVeto::kObserving) != 0U) vetoes.emplace_back("observing");
+
+            std::ostringstream o;
+            o << "{\"tickCount\":" << sc.tick_count
+              << ",\"dominantIntent\":" << json_str(v6::SynapticCortex::intent_name(cc.dominant_intent))
+              << ",\"bottleneck\":" << json_str(v6::SynapticCortex::bottleneck_name(cc.bottleneck))
+              << ",\"vetoMask\":" << cc.veto_mask
+              << ",\"activeVetoes\":" << serialize_string_array(vetoes)
+              << ",\"consensus\":{"
+              << "\"netExcitation\":" << safe_num(cc.net_excitation)
+              << ",\"netInhibition\":" << safe_num(cc.net_inhibition)
+              << ",\"coherenceScore\":" << safe_num(cc.coherence_score, 1.0)
+              << ",\"recommendedHeadroom\":" << safe_num(cc.recommended_headroom, 1.0)
+              << ",\"allowGaming\":" << (cc.allow_gaming_mode ? "true" : "false")
+              << ",\"allowPerformanceGov\":" << (cc.allow_performance_governor ? "true" : "false")
+              << ",\"allowAutoBypass\":" << (cc.allow_auto_bypass_charging ? "true" : "false")
+              << ",\"allowSpeculativeBoost\":" << (cc.allow_speculative_boost ? "true" : "false")
+              << ",\"allowMemoryPrefetch\":" << (cc.allow_memory_prefetch ? "true" : "false")
+              << "},\"contextBelief\":{"
+              << "\"gamingProb\":" << safe_num(cb.gaming_prob)
+              << ",\"interactiveProb\":" << safe_num(cb.interactive_prob)
+              << ",\"mediaProb\":" << safe_num(cb.media_prob)
+              << ",\"cameraProb\":" << safe_num(cb.camera_prob)
+              << ",\"idleProb\":" << safe_num(cb.idle_prob, 1.0)
+              << ",\"gamingLatched\":" << (cb.gaming_latched ? "true" : "false")
+              << ",\"neurons\":{"
+              << "\"engine3d\":" << safe_num(cn.engine_3d)
+              << ",\"graphicsApi\":" << safe_num(cn.graphics_api)
+              << ",\"loadCoherence\":" << safe_num(cn.load_coherence)
+              << ",\"framePacing\":" << safe_num(cn.frame_pacing)
+              << ",\"touchRhythm\":" << safe_num(cn.touch_rhythm)
+              << ",\"semanticInhibit\":" << safe_num(cn.semantic_inhibit)
+              << ",\"appDnaPrior\":" << safe_num(cn.app_dna_prior)
+              << ",\"totalLogOdds\":" << safe_num(cn.total_log_odds)
+              << ",\"instantProb\":" << safe_num(cn.instant_prob)
+              << "}},\"ganglia\":{";
+            for (size_t gi = 0U; gi < v6::SynapticBusSnapshot::kGanglionCount; ++gi) {
+                if (gi != 0U) o << ',';
+                const auto& g = sc.ganglia[gi];
+                o << json_str(v6::SynapticCortex::ganglion_name(static_cast<v6::GanglionId>(gi))) << ":{"
+                  << "\"excitatory\":" << safe_num(g.excitatory)
+                  << ",\"inhibitory\":" << safe_num(g.inhibitory)
+                  << ",\"confidence\":" << safe_num(g.confidence)
+                  << ",\"vetoMask\":" << g.veto_mask
+                  << '}';
+            }
+            o << "}}";
+            return o.str();
+        }()
         << ",\"systemLearning\":" << serialize_system_learning(s.system_learning)
         << ",\"memory\":{"
         << "\"totalBytes\":" << s.memory.total_bytes

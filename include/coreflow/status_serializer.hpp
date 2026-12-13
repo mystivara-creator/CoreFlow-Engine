@@ -20,6 +20,7 @@
 #include "coreflow/v6/edp_knee_calibrator.hpp"
 #include "coreflow/v6/graphics_api_probe.hpp"
 #include "coreflow/v6/semantic_knob_engine.hpp"
+#include "coreflow/v6/synaptic_cortex.hpp"
 #include "coreflow/v6/system_observation_learner.hpp"
 #include "coreflow-engine/src/bridge.rs.h"
 
@@ -172,6 +173,8 @@ struct RuntimeStatusData {
     v6::EdpSnapshot silicon_edp{};
     // Multi-Day System Observation & Continuous Self-Evaluation (`system_learning.cfsl`, CFSL1)
     v6::SystemLearningSnapshot system_learning{};
+    // 9-Brain Octopus Architecture (`SynapticBus` + `CentralCortex` + 8 Specialist Ganglia)
+    v6::SynapticBusSnapshot synaptic_cortex{};
     std::vector<v6::AppDnaEntry> app_dna_entries{};
     std::vector<HistoryPoint> history{};
 };

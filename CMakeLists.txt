@@ -55,6 +55,7 @@ set(COREFLOW_V5_SOURCES
     src/v6/causal_verifier.cpp
     src/v6/edp_knee_calibrator.cpp
     src/v6/semantic_knob_engine.cpp
+    src/v6/synaptic_cortex.cpp
     src/v6/boot_calm_sanctuary.cpp
     src/v6/frame_pacing_sensor.cpp
     src/v6/graphics_api_probe.cpp
@@ -225,6 +226,13 @@ if(CORE_FLOW_BUILD_TESTS)
         target_link_libraries(test_v6_p99_and_edp_knee PRIVATE pthread)
     endif()
     add_test(NAME V6P99AndEdpKneeTest COMMAND test_v6_p99_and_edp_knee)
+
+    add_executable(test_v6_synaptic_cortex
+        tests/test_v6_synaptic_cortex.cpp
+        src/v6/synaptic_cortex.cpp
+        src/v5/context_engine.cpp
+    )
+    add_test(NAME V6SynapticCortexTest COMMAND test_v6_synaptic_cortex)
 
     add_executable(test_v6_system_observation_learner
         tests/test_v6_system_observation_learner.cpp

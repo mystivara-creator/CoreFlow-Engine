@@ -1004,7 +1004,7 @@ void SemanticKnobEngine::apply(
                         hints.boost_gpu_memory_supply;
                     if (knob.is_performance_capable && knob.is_big_or_mid_cluster &&
                         is_gaming && !thermal_guard && scale >= 0.95 && !battery_profile &&
-                        cool_for_perf && demand_for_perf) {
+                        !hints.cortex_performance_veto && cool_for_perf && demand_for_perf) {
                         target = "performance";
                     } else {
                         target = knob.target_string;

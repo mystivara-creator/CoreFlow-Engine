@@ -161,6 +161,11 @@ void ContextEngine::set_app_rules(
     }
 }
 
+bool ContextEngine::is_app_excluded(std::string_view pkg) const noexcept {
+    if (pkg.empty() || excluded_apps_.empty()) return false;
+    return excluded_apps_.contains(to_lower_copy(pkg));
+}
+
 void ContextEngine::notify_touch(uint64_t now_ms) noexcept {
     if (now_ms >= last_touch_ms_) last_touch_ms_ = now_ms;
 }
@@ -608,17 +613,26 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
     //    (GPU >= 65% or GPU >= 55% + CPU >= 55%), 4-tick exit (GPU < 28%) so UI blur,
     //    Reels/TikTok video decode, and app transitions never falsely trigger Gaming mode.
     const bool fast_3d = input.has_game_thread;
+    const bool is_skia_ui = (input.graphics_api == ForegroundGraphicsApi::SkiaVk);
     const bool gaming_ineligible =
         input.foreground_package.empty() ||
         is_cam ||
         is_system_launcher_package(input.foreground_package) ||
         (!fast_3d && is_non_game_utility_package(input.foreground_package)) ||
+        (!fast_3d && is_skia_ui) ||
         (!fast_3d && input.has_media_thread);
 
     if (gaming_ineligible) {
         gaming_latched_ = false;
         gpu_high_streak_ = 0;
         gpu_low_streak_ = 0;
+    } else if (input.cortex_gaming_override_active) {
+        // Brain 0 (Central Cortex) + Brain 1 (7-Neuron Bayesian ContextGanglion) hold authoritative
+        // gaming consensus on the main daemon tick so ContextMode never contradicts SynapticCortex.
+        gaming_latched_ = input.cortex_gaming_decision;
+        gpu_high_streak_ = gaming_latched_ ? 5U : 0U;
+        gpu_low_streak_ = gaming_latched_ ? 0U : 4U;
+        last_gaming_eval_ms_ = input.now_ms;
     } else {
         const bool streak_tick_ready =
             (last_gaming_eval_ms_ == 0U) ||
@@ -630,9 +644,12 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
             if (input.gpu_busy_pct.has_value()) {
                 last_gaming_eval_ms_ = input.now_ms;
                 const double gpu = *input.gpu_busy_pct;
+                // When live CPU telemetry is available for a non-3D-engine app, require coherent
+                // CPU >= 24% alongside GPU >= 65% so pure UI blur/shader spikes cannot false-latch.
+                const bool cpu_coherent = !input.cpu_util_valid || input.cpu_util_pct >= 24.0;
                 const bool high_load = fast_3d
                     ? (gpu >= 38.0 || input.cpu_util_pct >= 45.0)
-                    : (gpu >= 65.0 || (gpu >= 55.0 && input.cpu_util_pct >= 55.0));
+                    : ((gpu >= 65.0 && cpu_coherent) || (gpu >= 55.0 && input.cpu_util_pct >= 55.0));
                 const bool low_load = fast_3d
                     ? (gpu < 20.0 && input.cpu_util_pct < 25.0)
                     : (gpu < 28.0);

@@ -96,6 +96,7 @@ struct SymbioticHints {
     double p99_deadline_util{-1.0};             // Live p99 frame-budget utilization (e.g. 0.85 = 85% of budget)
     double render_pressure{0.0};                // Live render pressure (0..1)
     double runqueue_delay_ms{0.0};              // Live schedstat runqueue delay for EAS self-correction
+    bool cortex_performance_veto{false};        // Brain 0 CentralCortex thermal/ambient/SOC veto on performance gov
 };
 
 class SemanticKnobEngine {
