@@ -192,6 +192,20 @@ DiscoveredBatteryPaths find_unambiguous_battery_supply(const fs::path& sys_root)
     return {};
 }
 
+bool parse_battery_temp_celsius(const std::string& raw_str, double& out_c) noexcept {
+    double raw_val = 0.0;
+    if (!parse_ascii_double(raw_str, raw_val) || !std::isfinite(raw_val)) return false;
+    double c = raw_val;
+    if (std::abs(raw_val) > 1000.0) {
+        c = raw_val / 1000.0; // millidegrees Celsius (e.g. 39500 -> 39.5 C)
+    } else if (raw_str.find('.') == std::string::npos) {
+        c = raw_val / 10.0;   // standard Android power_supply tenths Celsius (e.g. 395 -> 39.5 C)
+    }
+    if (c < -10.0 || c > 85.0) return false;
+    out_c = c;
+    return true;
+}
+
 BatteryPowerTelemetry read_battery_telemetry(
     const std::string& battery_dir,
     const std::string& temp_node,
@@ -209,9 +223,9 @@ BatteryPowerTelemetry read_battery_telemetry(
     BatteryPowerTelemetry out{};
     if (temp_node.empty() || status_node.empty()) return out;
 
-    double raw_temp = 0.0;
-    if (parse_ascii_double(line(temp_node), raw_temp) && raw_temp >= 0.0 && raw_temp <= 800.0) {
-        out.temperature_celsius = raw_temp / 10.0;
+    double batt_c = 0.0;
+    if (parse_battery_temp_celsius(line(temp_node), batt_c)) {
+        out.temperature_celsius = batt_c;
         out.available = true;
     }
 
@@ -507,6 +521,43 @@ void HardwareLongevityManager::discover_battery_node() {
     }
 }
 
+double HardwareLongevityManager::step_charging_heat_rate(
+    double temp_c, double dt_sec,
+    double& last_change_c, double& unchanged_sec, double& rate_ewma_cpm) noexcept {
+    if (!std::isfinite(temp_c) || temp_c < -10.0 || temp_c > 85.0) return rate_ewma_cpm;
+    if (last_change_c < -50.0 || !std::isfinite(last_change_c)) {
+        last_change_c = temp_c;
+        unchanged_sec = 0.0;
+        rate_ewma_cpm = 0.0;
+        return 0.0;
+    }
+    const double step_dt = (std::isfinite(dt_sec) && dt_sec > 0.0) ? std::min(dt_sec, 600.0) : 0.0;
+    const double total_sec = unchanged_sec + step_dt;
+    const double delta_c = temp_c - last_change_c;
+
+    if (std::abs(delta_c) >= 0.05) {
+        // Compute rate over the true elapsed interval since the previous sensor step so a
+        // coarse 1.0C integer tick after 3 minutes yields 0.33 C/min instead of a +8.0 C/min spike.
+        const bool coarse_jump = (std::abs(delta_c) >= 0.85);
+        const double min_window_sec = coarse_jump ? 30.0 : 5.0;
+        const double eff_min = std::max(total_sec, min_window_sec) / 60.0;
+        const double inst_rate = std::clamp(delta_c / eff_min, -5.0, 6.0);
+        const double alpha = coarse_jump ? 0.35 : 0.30;
+        rate_ewma_cpm = std::clamp(rate_ewma_cpm * (1.0 - alpha) + inst_rate * alpha, -5.0, 6.0);
+        last_change_c = temp_c;
+        unchanged_sec = 0.0;
+    } else {
+        unchanged_sec = std::min(total_sec, 3600.0);
+        // Smoothly decay heat-rate toward 0 when temperature remains steady for >= 60s.
+        if (unchanged_sec >= 60.0 && step_dt > 0.0) {
+            const double decay = std::exp(-step_dt / 90.0);
+            rate_ewma_cpm *= decay;
+            if (std::abs(rate_ewma_cpm) < 0.01) rate_ewma_cpm = 0.0;
+        }
+    }
+    return rate_ewma_cpm;
+}
+
 bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
     (void)soc_temp; // Charge policy uses battery temperature, never CPU junction temperature.
     std::vector<PendingLeaseRelease> releases;
@@ -548,36 +599,30 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
             goto finish;
         }
 
-        double raw_temp = 0;
-        const bool battery_valid =
-            parse_ascii_double(line(battery_temp_node_), raw_temp) &&
-            raw_temp >= 0 && raw_temp <= 800; // power_supply temperature: tenths Celsius
+        double temperature = 0.0;
+        const bool battery_valid = parse_battery_temp_celsius(line(battery_temp_node_), temperature);
         const bool charging = line(battery_status_node_) == "Charging";
         if (!battery_valid || !charging) {
-            prev_charge_temp_c_ = -1.0;
+            prev_charge_temp_c_ = -100.0;
             prev_charge_sample_tp_ = {};
+            charge_unchanged_sec_ = 0.0;
             charging_heat_rate_cpm_ = 0.0;
             night_trickle_active_ = false;
             if (battery_stepped_) (void)rollback_battery_locked(releases);
             goto finish;
         }
 
-        const double temperature = raw_temp / 10.0;
         const auto sample_now = std::chrono::steady_clock::now();
-        if (prev_charge_temp_c_ >= 0.0 && prev_charge_sample_tp_.time_since_epoch().count() > 0) {
-            const double dt_min = std::chrono::duration<double>(sample_now - prev_charge_sample_tp_).count() / 60.0;
-            if (dt_min >= 0.03) {
-                const double inst_rate = std::clamp((temperature - prev_charge_temp_c_) / dt_min, -5.0, 8.0);
-                charging_heat_rate_cpm_ = charging_heat_rate_cpm_ * 0.70 + inst_rate * 0.30;
-                prev_charge_temp_c_ = temperature;
-                prev_charge_sample_tp_ = sample_now;
-            }
-        } else {
-            prev_charge_temp_c_ = temperature;
-            prev_charge_sample_tp_ = sample_now;
+        double dt_sec = 0.0;
+        if (prev_charge_sample_tp_.time_since_epoch().count() > 0) {
+            dt_sec = std::chrono::duration<double>(sample_now - prev_charge_sample_tp_).count();
         }
+        prev_charge_sample_tp_ = sample_now;
+        (void)step_charging_heat_rate(
+            temperature, dt_sec, prev_charge_temp_c_, charge_unchanged_sec_, charging_heat_rate_cpm_);
 
         // Optional Smart Charging 2.0 night trickle window (23:00 - 06:00 local time)
+        // with clean 1.5C hysteresis (engage >= 28.0C, release <= 26.5C) to prevent chatter.
         bool in_night_window = false;
         if (config_.night_trickle_charge) {
             const std::time_t now_tt = std::time(nullptr);
@@ -591,7 +636,8 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
              temperature >= (config_.battery_step_temp_threshold - 3.5));
         const bool thermal_step_trigger = config_.enable_battery_step_charging &&
             ((temperature >= config_.battery_step_temp_threshold) || heat_rate_taper);
-        const bool night_trickle_trigger = in_night_window && temperature >= 30.0;
+        const bool night_trickle_trigger = in_night_window &&
+            (night_trickle_active_ ? (temperature > 26.5) : (temperature >= 28.0));
 
         if ((thermal_step_trigger || night_trickle_trigger) && !battery_stepped_) {
             target = std::min(
@@ -802,7 +848,8 @@ release_and_fail:
 
 bool HardwareLongevityManager::apply_power_control(
     bool manual_bypass, bool gaming_mode, bool bypass_on_gaming,
-    uint32_t charge_limit_pct, bool auto_gaming_thermal_bypass) {
+    uint32_t charge_limit_pct, bool auto_gaming_thermal_bypass,
+    double outdoor_shift_c) {
     std::vector<PendingLeaseRelease> releases;
     std::string tx_id;
     std::string bypass_node_copy;
@@ -836,36 +883,42 @@ bool HardwareLongevityManager::apply_power_control(
             }
         }
 
-        // Charge ceiling hysteresis (3% band)
-        if (sanitized_limit == 0U || cap < 0) {
-            ceiling_latched_ = false;
-        } else if (cap >= static_cast<int>(sanitized_limit)) {
-            ceiling_latched_ = true;
-        } else if (cap <= static_cast<int>(sanitized_limit) - 3) {
-            ceiling_latched_ = false;
-        }
-
-        // Read live charger connection state so automatic gaming / thermal bypass NEVER engages
-        // while running unplugged on battery ("Discharging"). Note: once input_suspend=1 is written
-        // while plugged in, kernels report "Not charging" — keep an existing latch until unplugged
-        // ("Discharging"), cooled <37.5C, or game exit.
+        // Read live charger connection state so automatic gaming / thermal / charge-limit bypass
+        // NEVER holds input_suspend=1 while running unplugged on battery ("Discharging").
+        // Note: once input_suspend=1 is written while plugged in, kernels report "Not charging" —
+        // keep an existing latch until unplugged ("Discharging"), cooled, or game exit.
         const std::string batt_st = (!battery_status_node_.empty() && regular_non_symlink(battery_status_node_))
             ? line(battery_status_node_)
             : std::string{};
         const bool charger_active = (batt_st == "Charging" || batt_st == "Full");
         const bool unplugged_discharging = (batt_st == "Discharging");
 
-        // Thermal-Safety Gaming Bypass: automatically cut charging heat at >=39.5C while gaming+charging,
-        // releasing cleanly once battery cools <37.5C, cable is unplugged, or user exits the game.
+        // Charge ceiling hysteresis (3% band); automatically releases if cable is unplugged ("Discharging")
+        if (sanitized_limit == 0U || cap < 0 || unplugged_discharging) {
+            ceiling_latched_ = false;
+        } else if (cap >= static_cast<int>(sanitized_limit) &&
+                   (charger_active || (ceiling_latched_ && bypass_active_))) {
+            ceiling_latched_ = true;
+        } else if (cap <= static_cast<int>(sanitized_limit) - 3) {
+            ceiling_latched_ = false;
+        }
+
+        // Thermal-Safety Gaming Bypass synchronized with High-Ambient Outdoor Shift [0.0..1.5 C]:
+        // engages at >= (39.5 - shift) C while gaming+charging, releasing cleanly once battery cools
+        // below (37.5 - shift) C, cable is unplugged, or user exits the game.
+        const double shift = (std::isfinite(outdoor_shift_c) && outdoor_shift_c > 0.0)
+            ? std::clamp(outdoor_shift_c, 0.0, 1.5)
+            : 0.0;
+        const double engage_c = 39.5 - shift;
+        const double release_c = 37.5 - shift;
         if (!auto_gaming_thermal_bypass || !gaming_mode || unplugged_discharging) {
             gaming_thermal_bypass_latched_ = false;
         } else if (!battery_temp_node_.empty() && regular_non_symlink(battery_temp_node_)) {
-            double raw_t = 0.0;
-            if (parse_ascii_double(line(battery_temp_node_), raw_t)) {
-                const double batt_c = (raw_t > 120.0) ? (raw_t / 10.0) : raw_t;
-                if (batt_c >= 39.5 && (charger_active || (gaming_thermal_bypass_latched_ && bypass_active_))) {
+            double batt_c = 0.0;
+            if (parse_battery_temp_celsius(line(battery_temp_node_), batt_c)) {
+                if (batt_c >= engage_c && (charger_active || (gaming_thermal_bypass_latched_ && bypass_active_))) {
                     gaming_thermal_bypass_latched_ = true;
-                } else if (batt_c < 37.5) {
+                } else if (batt_c < release_c) {
                     gaming_thermal_bypass_latched_ = false;
                 }
             }

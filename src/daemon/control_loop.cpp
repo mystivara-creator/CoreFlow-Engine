@@ -594,6 +594,8 @@ int ControlLoopOrchestrator::run() {
     live_status.semantic_knob_leaves = collect_semantic_leaves();
     live_status.oem_yielded_paths = oem_map.permanently_yielded_paths();
     uint64_t last_refresh_check_ms = 0U;
+    double active_outdoor_shift_c = 0.0;
+    bool ladder_guard_latched = false;
 
     const auto collect_contended_paths = [&](uint64_t now_ms) {
         return oem_map.active_contended_paths(now_ms);
@@ -686,7 +688,8 @@ int ControlLoopOrchestrator::run() {
                 live_status.ctx.mode == ContextMode::Gaming,
                 config.bypass_on_gaming && cortex_plugged_ok,
                 config.charge_limit_pct,
-                config.auto_gaming_thermal_bypass && cortex_plugged_ok);
+                config.auto_gaming_thermal_bypass && cortex_plugged_ok,
+                active_outdoor_shift_c);
             const bool now_bypass = longevity.is_bypass_active();
             if (now_bypass != prev_bypass_active) {
                 live_status.battery = longevity.sample_battery_telemetry();
@@ -1293,6 +1296,16 @@ int ControlLoopOrchestrator::run() {
             config.memory_pressure_guard_pct, config.io_pressure_guard_pct,
             config.enable_pid_equilibrium});
         bool equilibrium_guard = false;
+        double tick_eq_chassis_c =
+            (std::isfinite(batt_temp) && batt_temp >= 44.0f) ? static_cast<double>(batt_temp)
+            : (chassis_fuser.fused_active() && std::isfinite(fused_chassis_c) && fused_chassis_c > 0.0)
+                ? fused_chassis_c
+                : (std::isfinite(batt_temp) && batt_temp > 0.0f ? static_cast<double>(batt_temp)
+                                                                 : (skin_temp > 0.0 ? skin_temp : -1.0));
+        double tick_ambient_est_c = (model_ewma_init && model_conf_ewma >= 1.0) ? model_ta_ewma : 28.0;
+        active_outdoor_shift_c = (tick_ambient_est_c > 35.0)
+            ? std::clamp((tick_ambient_est_c - 35.0) * 0.30, 0.0, 1.5)
+            : 0.0;
         if (pid_dec.valid) {
             double scale = pid_dec.capacity_scale;
             if (ai.valid && ai.confidence >= 0.60 && ai.predicted_pressure_10s > 76.0) {
@@ -1371,12 +1384,12 @@ int ControlLoopOrchestrator::run() {
             const bool smooth_model_valid = model_ewma_init && model_conf_ewma >= 1.0;
             const uint32_t smooth_model_conf = static_cast<uint32_t>(
                 std::clamp(std::llround(model_conf_ewma), 0LL, 100LL));
+            tick_ambient_est_c = smooth_model_valid ? model_ta_ewma : 28.0;
+            active_outdoor_shift_c = (tick_ambient_est_c > 35.0)
+                ? std::clamp((tick_ambient_est_c - 35.0) * 0.30, 0.0, 1.5)
+                : 0.0;
 
-            const double eq_batt_c =
-                (std::isfinite(batt_temp) && batt_temp >= 44.0f) ? static_cast<double>(batt_temp)
-                : (chassis_fuser.fused_active() && std::isfinite(fused_chassis_c) && fused_chassis_c > 0.0)
-                    ? fused_chassis_c
-                    : static_cast<double>(batt_temp);
+            const double eq_batt_c = tick_eq_chassis_c;
             const auto eq = engine::compute_thermal_equilibrium({
                 static_cast<double>(soc_temp),
                 eq_batt_c,
@@ -1402,28 +1415,38 @@ int ControlLoopOrchestrator::run() {
             live_status.power_budget_mw = eq.power_budget_w >= 0.0 ? eq.power_budget_w * 1000.0 : -1.0;
             equilibrium_guard = eq.equilibrium_guard;
 
-            // 4-Stage Smooth Thermal Physics Ladder (40.0C target / 42.0C hard ceiling)
-            // + High-Ambient Outdoor Shift (when ambient > 35.0C, engage earlier & smoother).
+            // C0 Piecewise-Linear 4-Stage Smooth Thermal Physics Ladder (40.0C target / 42.0C hard ceiling)
+            // + High-Ambient Outdoor Shift (up to 1.5C earlier engagement when ambient > 35.0C)
+            // + 0.8C hard-guard hysteresis (zero step-cliffs, zero boundary chatter).
             double ladder_scale_cap = 1.0;
             if (std::isfinite(eq_batt_c) && eq_batt_c > 0.0) {
-                const double ambient_est = smooth_model_valid ? model_ta_ewma : 30.0;
-                const double outdoor_shift = (ambient_est > 35.0)
-                    ? std::clamp((ambient_est - 35.0) * 0.30, 0.0, 1.5)
-                    : 0.0;
-                const double eff_batt = eq_batt_c + outdoor_shift;
-                if (eq_batt_c >= 42.0) {
+                const double eff_batt = eq_batt_c + active_outdoor_shift_c;
+                const double knee_cap = (edp_blend_ewma > 0.1 && edp_knee_ewma >= 0.55)
+                    ? std::clamp(edp_knee_ewma, 0.75, 0.88)
+                    : 0.84;
+                if (eff_batt >= 42.0 || (std::isfinite(batt_temp) && batt_temp >= 42.0f)) {
+                    ladder_guard_latched = true;
+                } else if (ladder_guard_latched && eff_batt < 41.2 && (!std::isfinite(batt_temp) || batt_temp < 41.2f)) {
+                    ladder_guard_latched = false;
+                }
+                if (ladder_guard_latched) {
                     equilibrium_guard = true;
                     ladder_scale_cap = 0.62;
                 } else if (eff_batt >= 40.5) {
-                    ladder_scale_cap = 0.72;
+                    const double t = std::clamp((eff_batt - 40.5) / 1.5, 0.0, 1.0);
+                    ladder_scale_cap = 0.72 - t * (0.72 - 0.62);
                 } else if (eff_batt >= 39.5) {
-                    const double knee_cap = (edp_blend_ewma > 0.1 && edp_knee_ewma >= 0.55)
-                        ? std::clamp(edp_knee_ewma, 0.75, 0.88)
-                        : 0.84;
-                    ladder_scale_cap = knee_cap;
+                    const double t = std::clamp((eff_batt - 39.5) / 1.0, 0.0, 1.0);
+                    ladder_scale_cap = knee_cap - t * (knee_cap - 0.72);
                 } else if (eff_batt >= 38.5) {
-                    ladder_scale_cap = 0.94;
+                    const double t = std::clamp((eff_batt - 38.5) / 1.0, 0.0, 1.0);
+                    ladder_scale_cap = 0.94 - t * (0.94 - knee_cap);
+                } else if (eff_batt > 38.0) {
+                    const double t = std::clamp((eff_batt - 38.0) / 0.5, 0.0, 1.0);
+                    ladder_scale_cap = 1.00 - t * (1.00 - 0.94);
                 }
+            } else {
+                ladder_guard_latched = false;
             }
 
             // Slew-rate limit post-PID AI/equilibrium scale changes (max 0.08/s down, 0.06/s up)
@@ -1459,6 +1482,7 @@ int ControlLoopOrchestrator::run() {
             }
         } else {
             pid_controller->reset();
+            ladder_guard_latched = false;
             live_status.charging_damped = false;
             live_status.thermal_model_closed_loop = false;
             live_status.effective_chassis_target_c = kChassisTargetCelsius;
@@ -1638,12 +1662,8 @@ int ControlLoopOrchestrator::run() {
         }
         cortex_frame.soc_temp_c = std::isfinite(soc_temp) ? static_cast<double>(soc_temp) : -1.0;
         cortex_frame.battery_temp_c = std::isfinite(batt_temp) ? static_cast<double>(batt_temp) : -1.0;
-        cortex_frame.effective_chassis_c = live_status.battery_temp > 0.0
-            ? live_status.battery_temp
-            : cortex_frame.battery_temp_c;
-        cortex_frame.ambient_c = live_status.thermal_model.valid
-            ? live_status.thermal_model.ambient_c
-            : 25.0;
+        cortex_frame.effective_chassis_c = tick_eq_chassis_c;
+        cortex_frame.ambient_c = tick_ambient_est_c;
         cortex_frame.thermal_pressure = thermal.pressure;
         cortex_frame.thermal_velocity_cpm = live_status.thermal_velocity_cpm;
         cortex_frame.ai_predicted_10s = live_status.ai_predicted_10s;

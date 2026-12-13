@@ -384,6 +384,79 @@ int main() {
         assert(get(gt_bat / "input_suspend") == "0");
         assert(mgr7.sample_battery_telemetry().bypass_reason == "off");
         assert(coord2.active_leases().empty());
+
+        // 10a. Titik #4 High-Ambient Outdoor Shift on gaming_thermal bypass (shift=1.5C -> engage>=38.0C, release<36.0C)
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "temp", "382"); // 38.2 C: below 39.5C indoors, above 38.0C under 40C outdoor shift!
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 0.0));
+        assert(!mgr7.is_bypass_active());
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 1.5));
+        assert(mgr7.is_bypass_active());
+        assert(mgr7.sample_battery_telemetry().bypass_reason == "gaming_thermal");
+        put(gt_bat / "temp", "365"); // Inside outdoor hysteresis band (>= 36.0 C) -> holds
+        put(gt_bat / "status", "Not charging");
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 1.5));
+        assert(mgr7.is_bypass_active());
+        put(gt_bat / "temp", "358"); // Below 36.0 C -> releases cleanly
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 1.5));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+
+        // 10b. Titik #4 Unplugged charge_limit_pct PMIC hygiene: ceiling 80% latches while plugged
+        //      and releases input_suspend=0 immediately when unplugged ("Discharging") even at 82% SOC!
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "capacity", "82");
+        put(gt_bat / "temp", "340");
+        assert(mgr7.apply_power_control(false, false, false, 80, false));
+        assert(mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "1");
+        put(gt_bat / "status", "Discharging");
+        assert(mgr7.apply_power_control(false, false, false, 80, false));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+        assert(coord2.active_leases().empty());
+
+        // 10c. Titik #4 Millidegree battery/temp normalization (39600 -> 39.6 C)
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "capacity", "65");
+        put(gt_bat / "temp", "39600");
+        const auto milli_tel = mgr7.sample_battery_telemetry();
+        assert(milli_tel.available);
+        assert(milli_tel.temperature_celsius >= 39.5 && milli_tel.temperature_celsius <= 39.7);
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 0.0));
+        assert(mgr7.is_bypass_active());
+        assert(mgr7.apply_power_control(false, false, false, 0, false, 0.0));
+        assert(!mgr7.is_bypass_active());
+
+        // 10d. Titik #4 Quantization-proof charging heat-rate estimator:
+        //      1C integer jump after 180s steady must NOT falsely spike >= 0.45 C/min!
+        double last_c = -100.0;
+        double unchanged_s = 0.0;
+        double rate_cpm = 0.0;
+        (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(38.0, 0.0, last_c, unchanged_s, rate_cpm);
+        for (int i = 0; i < 90; ++i) {
+            (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(38.0, 2.0, last_c, unchanged_s, rate_cpm);
+        }
+        const double after_1c_tick = coreflow::HardwareLongevityManager::step_charging_heat_rate(
+            39.0, 2.0, last_c, unchanged_s, rate_cpm);
+        assert(after_1c_tick > 0.05 && after_1c_tick < 0.25); // True rate is 0.33 C/min, EWMA ~0.12 (never +2.4 C/min!)
+
+        // Genuine fast-charge heating (+1.0 C every 45s = 1.33 C/min) DOES cross >= 0.45 C/min!
+        for (int step = 1; step <= 4; ++step) {
+            for (int t = 0; t < 22; ++t) {
+                (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(
+                    39.0 + static_cast<double>(step - 1), 2.0, last_c, unchanged_s, rate_cpm);
+            }
+            (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(
+                39.0 + static_cast<double>(step), 1.0, last_c, unchanged_s, rate_cpm);
+        }
+        assert(rate_cpm >= 0.65);
+
+        // Steady flat temperature for 4 minutes smoothly decays heat-rate back near 0
+        for (int t = 0; t < 120; ++t) {
+            (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(43.0, 2.0, last_c, unchanged_s, rate_cpm);
+        }
+        assert(rate_cpm < 0.20);
     }
 
     fs::remove_all(root);

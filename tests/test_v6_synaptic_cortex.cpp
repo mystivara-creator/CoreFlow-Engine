@@ -377,6 +377,41 @@ int main() {
         assert(sov_tamper.excitatory > 0.0);
     }
 
+    // 11. Brain 2 (ThermalGanglion): C0 piecewise-linear smooth braking (zero step-cliffs) + outdoor shift
+    {
+        cortex.reset();
+        double prev_brake = 0.0;
+        for (int step = 0; step <= 60; ++step) {
+            auto f = make_base_frame(700000ULL + static_cast<uint64_t>(step) * 1000ULL);
+            const double c_temp = 36.5 + static_cast<double>(step) * 0.1;
+            f.battery_temp_c = c_temp;
+            f.effective_chassis_c = c_temp;
+            f.ambient_c = 28.0;
+            (void)cortex.evaluate(f);
+            const auto& thm = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)];
+            assert(thm.inhibitory >= prev_brake - 1e-9);        // Strictly monotonic non-decreasing
+            assert((thm.inhibitory - prev_brake) <= 0.035);     // C0 smooth: zero step-cliffs per 0.1 C!
+            prev_brake = thm.inhibitory;
+        }
+        assert(prev_brake >= 0.89);
+
+        // Verify 40C outdoor ambient shifts braking 1.5C earlier (38.0C outdoor == 39.5C indoor)
+        auto f_in = make_base_frame(800000ULL);
+        f_in.battery_temp_c = 39.5;
+        f_in.effective_chassis_c = 39.5;
+        f_in.ambient_c = 28.0;
+        (void)cortex.evaluate(f_in);
+        const double indoor_39_5 = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)].inhibitory;
+
+        auto f_out = make_base_frame(801000ULL);
+        f_out.battery_temp_c = 38.0;
+        f_out.effective_chassis_c = 38.0;
+        f_out.ambient_c = 40.0; // +1.5C shift
+        (void)cortex.evaluate(f_out);
+        const double outdoor_38_0 = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)].inhibitory;
+        assert(std::abs(indoor_39_5 - outdoor_38_0) < 1e-6);
+    }
+
     std::cout << "v6.2.4 9-Brain SynapticCortex (CentralCortex + 8 Ganglia + 7-Neuron ContextGanglion) tests passed\n";
     return 0;
 }

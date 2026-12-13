@@ -331,35 +331,47 @@ void SynapticCortex::eval_thermal_ganglion(const CortexSensorFrame& f) noexcept 
     const double ambient_shift = (std::isfinite(f.ambient_c) && f.ambient_c > 35.0)
         ? std::clamp((f.ambient_c - 35.0) * 0.30, 0.0, 1.5)
         : 0.0;
+    const double eff_chassis = (chassis_c > 0.0) ? (chassis_c + ambient_shift) : -1.0;
 
     double brake = 0.0;
     if (f.thermal_emergency) {
         brake = 1.0;
         sig.veto_mask |= (CortexVeto::kThermalHard | CortexVeto::kThermalWarm);
         sig.state_code = 4U;
-    } else if (f.thermal_guard || (chassis_c > 0.0 && chassis_c >= (42.0 - ambient_shift))) {
+    } else if (f.thermal_guard || (eff_chassis >= 42.0)) {
         brake = 0.90;
         sig.veto_mask |= (CortexVeto::kThermalHard | CortexVeto::kThermalWarm);
         sig.state_code = 3U;
-    } else if (chassis_c > 0.0 && chassis_c >= (40.5 - ambient_shift)) {
-        brake = 0.68;
+    } else if (eff_chassis >= 40.5) {
+        // C0 smooth ramp 0.68 -> 0.90 across [40.5 .. 42.0]
+        const double t = std::clamp((eff_chassis - 40.5) / 1.5, 0.0, 1.0);
+        brake = 0.68 + t * (0.90 - 0.68);
         sig.veto_mask |= CortexVeto::kThermalWarm;
         sig.state_code = 2U;
-    } else if (chassis_c > 0.0 && chassis_c >= (39.5 - ambient_shift)) {
-        brake = 0.45;
+    } else if (eff_chassis >= 39.5) {
+        // C0 smooth ramp 0.45 -> 0.68 across [39.5 .. 40.5]
+        const double t = std::clamp((eff_chassis - 39.5) / 1.0, 0.0, 1.0);
+        brake = 0.45 + t * (0.68 - 0.45);
         sig.veto_mask |= CortexVeto::kThermalWarm;
         sig.state_code = 2U;
-    } else if (chassis_c > 0.0 && chassis_c >= (38.0 - ambient_shift)) {
-        brake = 0.22;
+    } else if (eff_chassis >= 38.0) {
+        // C0 smooth ramp 0.22 -> 0.45 across [38.0 .. 39.5]
+        const double t = std::clamp((eff_chassis - 38.0) / 1.5, 0.0, 1.0);
+        brake = 0.22 + t * (0.45 - 0.22);
         sig.veto_mask |= CortexVeto::kThermalWarm;
         sig.state_code = 1U;
+    } else if (eff_chassis >= 37.0) {
+        // Gentle pre-warm lead-in 0.00 -> 0.22 across [37.0 .. 38.0] (no veto asserted yet)
+        const double t = std::clamp((eff_chassis - 37.0) / 1.0, 0.0, 1.0);
+        brake = t * 0.22;
+        sig.state_code = 0U;
     }
 
     // Fuse 10s RLS-MLP predictive lookahead & thermal velocity
     if (f.ai_confidence >= 0.55 && f.ai_predicted_10s > 72.0) {
         brake = std::max(brake, clamp01((f.ai_predicted_10s - 72.0) / 28.0) * 0.75);
     }
-    if (f.thermal_velocity_cpm > 0.8 && chassis_c >= 37.5) {
+    if (f.thermal_velocity_cpm > 0.8 && eff_chassis >= 37.5) {
         brake = clamp01(brake + std::clamp((f.thermal_velocity_cpm - 0.8) * 0.12, 0.0, 0.25));
     }
 

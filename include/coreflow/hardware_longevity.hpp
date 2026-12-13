@@ -69,7 +69,8 @@ public:
     /// Apply CFJ4-journaled Bypass Charging & Charge Ceiling % (fail-closed when unsupported)
     bool apply_power_control(bool manual_bypass, bool gaming_mode,
                              bool bypass_on_gaming, uint32_t charge_limit_pct,
-                             bool auto_gaming_thermal_bypass = false);
+                             bool auto_gaming_thermal_bypass = false,
+                             double outdoor_shift_c = 0.0);
 
     /// Apply UFS storage write pacing to minimize write amplification and frame stutter
     bool apply_storage_pacing();
@@ -84,6 +85,11 @@ public:
     [[nodiscard]] std::string battery_node_path() const;
     [[nodiscard]] BatteryPowerTelemetry sample_battery_telemetry() const;
     [[nodiscard]] static BatteryPowerTelemetry probe_battery_telemetry(std::string_view sys_root = "/sys");
+
+    /// Quantization-proof charging heat-rate estimator (handles 1.0C integer sensors without derivative spikes).
+    [[nodiscard]] static double step_charging_heat_rate(
+        double temp_c, double dt_sec,
+        double& last_change_c, double& unchanged_sec, double& rate_ewma_cpm) noexcept;
 
     /// Hard lithium-ion SOC floor for bypass charging: auto-release at <= 20%
     /// and require >= 25% hysteresis before re-enabling to prevent UVLO brownout.
@@ -132,9 +138,10 @@ private:
     std::string storage_transaction_id_;
     uint64_t transaction_generation_{0};
     std::vector<std::string> storage_mutation_paths_;
-    // Smart Charging 2.0 heat-rate telemetry & state
-    double prev_charge_temp_c_{-1.0};
+    // Smart Charging 2.0 quantization-proof heat-rate telemetry & state
+    double prev_charge_temp_c_{-100.0};
     std::chrono::steady_clock::time_point prev_charge_sample_tp_{};
+    double charge_unchanged_sec_{0.0};
     double charging_heat_rate_cpm_{0.0};
     bool night_trickle_active_{false};
 
