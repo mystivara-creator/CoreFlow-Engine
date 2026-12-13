@@ -890,6 +890,23 @@ void test_all_domain_actuator_rollbacks_and_emergency_immunity() {
     assert(read_trimmed(swap_node) == "60");
     assert(read_trimmed(ttl_node) == "600");
 
+    // 3b. Even when StorageMemoryTuning is auto-bypassed by CFEM2, Sovereign TamperGuard
+    //     (with CentralMutationCoordinator attached) MUST still protect vm.swappiness from external tweakers!
+    {
+        CentralMutationCoordinator sov_coord;
+        StorageMemoryActuator sov_storage(baseline, proc_root.string(), &oem_map, &verifier, &sov_coord);
+        topo.vm.baseline_swappiness = 60U;
+        sov_storage.apply(topo, launch_ctx, PerformanceProfile::Balanced, true, true, 202200ULL, stel);
+        assert(!sov_storage.stats().vm_or_storage_active);
+        assert(read_trimmed(swap_node) == "60");
+        fs::permissions(swap_node, fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read);
+        write_text(swap_node, "0\n");
+        sov_storage.apply(topo, launch_ctx, PerformanceProfile::Balanced, true, true, 202500ULL, stel);
+        assert(read_trimmed(swap_node) == "60");
+        assert(sov_coord.total_tamper_events() == 1U);
+        assert(!sov_storage.stats().vm_or_storage_active);
+    }
+
     // 4. Safety immunity:
     //    - Under thermal_guard=true, ThermalGpuCap & CpuGovTuning STILL engage immediately!
     //    - Under direct_reclaim_storm=true, StorageMemoryTuning STILL overrides mglru_min_ttl_ms to "0"!

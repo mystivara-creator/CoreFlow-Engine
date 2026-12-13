@@ -510,10 +510,31 @@ void StorageMemoryActuator::apply(
             rollback_managed_node(topo.vm.mglru_enabled_path);
             rollback_managed_node(topo.vm.mglru_min_ttl_path);
             rollback_managed_node(topo.vm.page_cluster_path);
-            rollback_managed_node(topo.vm.swappiness_path);
             rollback_managed_node(topo.vm.compaction_proactiveness_path);
             rollback_managed_node(topo.vm.watermark_scale_factor_path);
-            stats_.vm_or_storage_active = !last_written_.empty();
+            // Even when speculative Storage/VM boosts are auto-bypassed by CFEM2,
+            // Sovereign TamperGuard MUST continue protecting swappiness at its calibrated
+            // equilibrium whenever the screen is ON (never abandoning /proc/sys/vm/swappiness
+            // to external kernel tweakers like FKM).
+            const bool awake_sovereign = (coordinator_ != nullptr &&
+                                          !topo.vm.swappiness_path.empty() &&
+                                          ctx.mode != ContextMode::ScreenOff &&
+                                          ctx.mode != ContextMode::Excluded);
+            if (awake_sovereign) {
+                const double eq_base = topo.zram_active
+                    ? (45.0 + 25.0 * std::min(zram_ratio, 1.0))
+                    : 35.0;
+                const double anchor = (topo.vm.baseline_swappiness >= 30U)
+                    ? std::clamp(static_cast<double>(topo.vm.baseline_swappiness), 30.0, 140.0)
+                    : eq_base;
+                const uint32_t eq_swap = static_cast<uint32_t>(
+                    std::clamp(std::lround(anchor / 5.0) * 5L, 30L, 140L));
+                (void)write_managed_node(topo.vm.swappiness_path, std::to_string(eq_swap), now_ms, 0.0, false, 5.0, true);
+            } else {
+                rollback_managed_node(topo.vm.swappiness_path);
+            }
+            // Report false while bypassed so CFEM2 knows no speculative boost deltas are active.
+            stats_.vm_or_storage_active = false;
             return;
         }
 
