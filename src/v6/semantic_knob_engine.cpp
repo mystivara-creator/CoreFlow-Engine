@@ -473,10 +473,8 @@ void SemanticKnobEngine::discover(
     }
 
     // 4. VM cache tuning, eMMC/UFS writeback, stat_interval + Coupled Devfreq Memory Bus nodes
-    if (!topo.vm.vfs_cache_pressure_path.empty()) {
-        try_register_node(topo.vm.vfs_cache_pressure_path, "vfs_cache_pressure", {}, seen);
-    }
     const bool is_emmc = (topo.primary_storage == v5::StorageType::eMMC);
+    const bool is_zstd = (topo.zram_active && topo.vm.zram_comp_algorithm == "zstd");
     auto register_int_equilibrium = [&](const std::string& path,
                                         const char* leaf,
                                         KnobFamily family,
@@ -486,7 +484,8 @@ void SemanticKnobEngine::discover(
                                         int64_t game_v,
                                         int64_t inter_v,
                                         int64_t eff_v,
-                                        bool keep_thermal) {
+                                        bool keep_thermal,
+                                        bool sovereign = false) {
         if (path.empty() || seen.contains(path)) return;
         const std::string base = read_line_trimmed(path);
         int64_t bval = 0;
@@ -507,13 +506,15 @@ void SemanticKnobEngine::discover(
         k.apply_in_interactive = true;
         k.apply_in_efficiency = true;
         k.keep_during_thermal_guard = keep_thermal;
+        k.sovereign_guard = sovereign;
         seen[path] = true;
         knobs_.push_back(std::move(k));
     };
     auto register_dynamic_writeback = [&](const std::string& path,
                                           const char* leaf,
                                           int64_t lo,
-                                          int64_t hi) {
+                                          int64_t hi,
+                                          bool sovereign = false) {
         if (path.empty() || seen.contains(path)) return;
         const std::string base = read_line_trimmed(path);
         int64_t bval = 0;
@@ -531,11 +532,14 @@ void SemanticKnobEngine::discover(
         k.apply_in_efficiency = true;
         k.keep_during_thermal_guard = true;
         k.is_emmc_media = is_emmc;
+        k.is_zstd_zram = is_zstd;
+        k.sovereign_guard = sovereign;
         seen[path] = true;
         knobs_.push_back(std::move(k));
     };
-    register_dynamic_writeback(topo.vm.dirty_background_ratio_path, "dirty_background_ratio", 1, 80);
-    register_dynamic_writeback(topo.vm.dirty_ratio_path, "dirty_ratio", 5, 90);
+    register_dynamic_writeback(topo.vm.vfs_cache_pressure_path, "vfs_cache_pressure", 10, 500, true);
+    register_dynamic_writeback(topo.vm.dirty_ratio_path, "dirty_ratio", 5, 90, true);
+    register_dynamic_writeback(topo.vm.dirty_background_ratio_path, "dirty_background_ratio", 1, 80, true);
     register_dynamic_writeback(topo.vm.dirty_writeback_cs_path, "dirty_writeback_centisecs", 50, 6000);
     register_dynamic_writeback(topo.vm.stat_interval_path, "stat_interval", 1, 60);
 
@@ -562,6 +566,7 @@ void SemanticKnobEngine::discover(
         k.apply_in_interactive = true;
         k.apply_in_efficiency = true;
         k.keep_during_thermal_guard = true;
+        k.sovereign_guard = true;
         seen[q.add_random_path] = true;
         knobs_.push_back(std::move(k));
     }
@@ -598,12 +603,13 @@ void SemanticKnobEngine::discover(
             qk.apply_in_interactive = true;
             qk.apply_in_efficiency = true;
             qk.keep_during_thermal_guard = true;
+            qk.sovereign_guard = true;
             seen[qk.path] = true;
             knobs_.push_back(std::move(qk));
         }
     }
     register_int_equilibrium(topo.network.tcp_fastopen_path, "tcp_fastopen",
-                             KnobFamily::NetworkStack, 0, 7, 3, 3, 3, 3, true);
+                             KnobFamily::NetworkStack, 0, 7, 3, 3, 3, 3, true, true);
 
     // 4d. Coupled Dynamic EAS CPU Governor:
     //     Always evaluate available_governors against the silicon EAS hierarchy
@@ -943,6 +949,38 @@ void SemanticKnobEngine::apply(
 
     // Phase 2: Apply active knobs in ascending order (downmigrate lowers before upmigrate).
     std::reverse(to_apply.begin(), to_apply.end());
+
+    // Pre-compute coupled dirty_ratio ceiling BEFORE iterating to_apply because
+    // "/proc/sys/vm/dirty_background_ratio" sorts alphabetically before "/proc/sys/vm/dirty_ratio".
+    const double io_norm_phase2 = std::isfinite(hints.io_psi) ? std::clamp(hints.io_psi / 25.0, 0.0, 1.0) : 0.0;
+    const double ram_tight_phase2 = std::clamp((0.40 - avail_ram_ratio) / 0.30, 0.0, 1.0);
+    const bool active_latency_phase2 = (is_burst || is_gaming || is_interactive) && !release_boost_knobs;
+    const bool reclaim_storm_phase2 = hints.direct_reclaim_storm || mem_psi >= 15.0 || avail_ram_ratio < 0.18;
+    const auto compute_dirty_ratio_target = [&](const DiscoveredKnob& k) noexcept -> int64_t {
+        const double base = static_cast<double>(std::max<int64_t>(k.baseline_int, 1));
+        const double media_factor = k.is_emmc_media ? 0.65 : 0.90;
+        const double storm_trim = reclaim_storm_phase2 ? 0.80 : 1.0;
+        const double factor = active_latency_phase2
+            ? std::clamp(media_factor + 0.10, 0.70, 0.95) * (1.0 - io_norm_phase2 * 0.25 - ram_tight_phase2 * 0.15) * storm_trim
+            : std::clamp(media_factor + 0.28 * (1.0 - io_norm_phase2), 0.85, 1.0) * storm_trim;
+        return std::clamp<int64_t>(std::llround(base * factor), 10, std::max<int64_t>(k.baseline_int, 15));
+    };
+    int64_t active_dirty_ratio_cap = 0;
+    for (size_t idx : to_apply) {
+        if (knobs_[idx].kind == KnobValueKind::DynamicWriteback && knobs_[idx].leaf == "dirty_ratio") {
+            active_dirty_ratio_cap = compute_dirty_ratio_target(knobs_[idx]);
+            break;
+        }
+    }
+    if (active_dirty_ratio_cap == 0) {
+        for (const auto& k : knobs_) {
+            if (k.kind == KnobValueKind::DynamicWriteback && k.leaf == "dirty_ratio" && k.baseline_int > 0) {
+                active_dirty_ratio_cap = k.baseline_int;
+                break;
+            }
+        }
+    }
+
     for (size_t idx : to_apply) {
         auto& knob = knobs_[idx];
         std::string target;
@@ -1015,32 +1053,54 @@ void SemanticKnobEngine::apply(
                 break;
             }
             case KnobValueKind::DynamicWriteback: {
-                // Physics-derived, OEM-relative VM writeback & timer jitter control (zero static hardcodes):
+                // Physics-derived, OEM-relative VM writeback, VFS cache conservation & timer jitter control:
                 // Scales continuously from each device's factory baseline, storage bandwidth (eMMC vs UFS),
-                // live io_psi pressure, available RAM ratio, and thermal capacity_scale.
+                // ZRAM compression algorithm, live io_psi / mem_psi / file refaults, and direct reclaim storms.
                 const double base = static_cast<double>(std::max<int64_t>(knob.baseline_int, 1));
-                const double io_norm = std::isfinite(hints.io_psi) ? std::clamp(hints.io_psi / 25.0, 0.0, 1.0) : 0.0;
-                const double ram_tight = std::clamp((0.40 - avail_ram_ratio) / 0.30, 0.0, 1.0);
+                const double io_norm = io_norm_phase2;
+                const double ram_tight = ram_tight_phase2;
                 const double media_factor = knob.is_emmc_media ? 0.65 : 0.90;
-                const bool active_latency = (is_burst || is_gaming || is_interactive) && !release_boost_knobs;
+                const bool active_latency = active_latency_phase2;
+                const bool reclaim_storm = reclaim_storm_phase2;
                 int64_t dyn_val = knob.baseline_int;
-                if (knob.leaf == "dirty_background_ratio") {
-                    const double factor = active_latency
-                        ? media_factor * (1.0 - io_norm * 0.30 - ram_tight * 0.20)
-                        : std::clamp(media_factor + 0.20 * (1.0 - io_norm), 0.75, 1.0);
-                    dyn_val = std::clamp<int64_t>(std::llround(base * factor), 3, std::max<int64_t>(knob.baseline_int, 5));
+                if (knob.leaf == "vfs_cache_pressure") {
+                    if (reclaim_storm) {
+                        // Direct-reclaim storm: release to OEM baseline so kernel immediately frees dentries/inodes.
+                        dyn_val = knob.baseline_int;
+                    } else if (hints.refault_file_per_sec >= 250.0) {
+                        // Coupled with StorageMemoryActuator raising swappiness during file-refault wave:
+                        // lower vfs_cache_pressure proportionally below active-latency floor to shield hot dentries/inodes.
+                        const double severity = std::clamp((hints.refault_file_per_sec - 250.0) / 1500.0, 0.0, 1.0);
+                        const double factor = 0.75 - 0.15 * severity; // 0.75 -> 0.60 of OEM baseline
+                        dyn_val = std::clamp<int64_t>(std::llround(base * factor), 40, std::max<int64_t>(knob.baseline_int, 40));
+                    } else if (active_latency) {
+                        dyn_val = std::clamp<int64_t>(std::llround(base * 0.80), 40, std::max<int64_t>(knob.baseline_int, 40));
+                    } else if (knob.is_zstd_zram && avail_ram_ratio >= 0.35 && !release_boost_knobs) {
+                        dyn_val = std::clamp<int64_t>(std::llround(base * 0.85), 40, std::max<int64_t>(knob.baseline_int, 40));
+                    } else {
+                        dyn_val = knob.baseline_int;
+                    }
                 } else if (knob.leaf == "dirty_ratio") {
+                    dyn_val = compute_dirty_ratio_target(knob);
+                    active_dirty_ratio_cap = dyn_val;
+                } else if (knob.leaf == "dirty_background_ratio") {
+                    const double storm_trim = reclaim_storm ? 0.75 : 1.0;
                     const double factor = active_latency
-                        ? std::clamp(media_factor + 0.10, 0.70, 0.95) * (1.0 - io_norm * 0.25 - ram_tight * 0.15)
-                        : std::clamp(media_factor + 0.28 * (1.0 - io_norm), 0.85, 1.0);
-                    dyn_val = std::clamp<int64_t>(std::llround(base * factor), 10, std::max<int64_t>(knob.baseline_int, 15));
+                        ? media_factor * (1.0 - io_norm * 0.30 - ram_tight * 0.20) * storm_trim
+                        : std::clamp(media_factor + 0.20 * (1.0 - io_norm), 0.75, 1.0) * storm_trim;
+                    // Strict Linux VM invariant: dirty_background_ratio <= dirty_ratio - 5
+                    const int64_t upper = active_dirty_ratio_cap > 8
+                        ? std::min<int64_t>(std::max<int64_t>(knob.baseline_int, 5), active_dirty_ratio_cap - 5)
+                        : std::max<int64_t>(knob.baseline_int, 5);
+                    dyn_val = std::clamp<int64_t>(std::llround(base * factor), 3, std::max<int64_t>(upper, 3));
                 } else if (knob.leaf == "dirty_writeback_centisecs") {
+                    const double storm_trim = reclaim_storm ? 0.70 : 1.0;
                     const double factor = active_latency
-                        ? media_factor * (1.0 - io_norm * 0.25)
-                        : std::clamp(1.0 + (1.0 - io_norm) * (knob.is_emmc_media ? 0.25 : 0.60), 1.0, 2.0);
-                    dyn_val = std::clamp<int64_t>(std::llround((base * factor) / 50.0) * 50LL, 200, 1500);
+                        ? media_factor * (1.0 - io_norm * 0.25) * storm_trim
+                        : std::clamp(1.0 + (1.0 - io_norm) * (knob.is_emmc_media ? 0.25 : 0.60), 1.0, 2.0) * storm_trim;
+                    dyn_val = std::clamp<int64_t>(std::llround((base * factor) / 50.0) * 50LL, 150, 1500);
                 } else if (knob.leaf == "stat_interval") {
-                    if (is_efficiency && mem_psi < 2.0 && io_norm < 0.15) {
+                    if (is_efficiency && mem_psi < 2.0 && io_norm < 0.15 && !reclaim_storm) {
                         dyn_val = std::clamp<int64_t>(std::max<int64_t>(knob.baseline_int * 5, 5), 5, 10);
                     } else {
                         dyn_val = knob.baseline_int;
@@ -1109,7 +1169,11 @@ void SemanticKnobEngine::apply(
         }
 
         if (!target.empty()) {
-            (void)write_knob(knob, target, now_ms);
+            if (target == knob.baseline_value && (!knob.sovereign_guard || coordinator_ == nullptr)) {
+                rollback_knob(knob.path);
+            } else {
+                (void)write_knob(knob, target, now_ms);
+            }
         }
     }
 

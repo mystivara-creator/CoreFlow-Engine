@@ -60,6 +60,7 @@ struct DiscoveredKnob {
     bool uses_yn_bool{false};
     bool is_memory_bus_opp{false};
     bool is_emmc_media{false};
+    bool is_zstd_zram{false};
     bool is_performance_capable{false};
     bool is_big_or_mid_cluster{false};
     std::vector<std::string> eas_candidates;
@@ -96,6 +97,8 @@ struct SymbioticHints {
     double p99_deadline_util{-1.0};             // Live p99 frame-budget utilization (e.g. 0.85 = 85% of budget)
     double render_pressure{0.0};                // Live render pressure (0..1)
     double runqueue_delay_ms{0.0};              // Live schedstat runqueue delay for EAS self-correction
+    double refault_file_per_sec{0.0};           // Live /proc/vmstat file refaults/s for coupled vfs_cache_pressure
+    bool direct_reclaim_storm{false};           // Live reclaim storm flag (releases vfs_cache_pressure & tightens dirty)
     bool cortex_performance_veto{false};        // Brain 0 CentralCortex thermal/ambient/SOC veto on performance gov
 };
 

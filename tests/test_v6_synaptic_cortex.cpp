@@ -351,6 +351,32 @@ int main() {
         assert(cortex.snapshot().context_belief.neurons.app_dna_prior > 0.5);
     }
 
+    // 10. Brain 8 (SovereignGanglion): tracks active guarded_nodes coverage & tamper alertness
+    {
+        cortex.reset();
+        auto f = make_base_frame(600000ULL);
+        f.guarded_nodes = 0U;
+        f.total_tamper_events = 0U;
+        (void)cortex.evaluate(f);
+        const auto& sov_idle = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Sovereign)];
+        assert(sov_idle.state_code == 0U);
+        assert(sov_idle.confidence < 0.90);
+
+        f.now_ms = 601000ULL;
+        f.guarded_nodes = 7U;
+        (void)cortex.evaluate(f);
+        const auto& sov_guarded = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Sovereign)];
+        assert(sov_guarded.state_code == 3U);
+        assert(sov_guarded.confidence >= 0.95);
+
+        f.now_ms = 602000ULL;
+        f.total_tamper_events = 1U;
+        (void)cortex.evaluate(f);
+        const auto& sov_tamper = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Sovereign)];
+        assert(sov_tamper.state_code == 2U);
+        assert(sov_tamper.excitatory > 0.0);
+    }
+
     std::cout << "v6.2.4 9-Brain SynapticCortex (CentralCortex + 8 Ganglia + 7-Neuron ContextGanglion) tests passed\n";
     return 0;
 }

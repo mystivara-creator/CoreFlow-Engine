@@ -139,6 +139,8 @@ struct RuntimeStatusData {
     double boot_ramp_progress{1.0};
     // Pillar 1: Sovereign Tamper Guard
     size_t locked_nodes{0};
+    size_t guarded_nodes{0};
+    std::vector<std::string> guarded_paths{};
     size_t quarantined_nodes{0};
     uint64_t total_tamper_events{0};
     std::vector<TamperEvent> tamper_events{};

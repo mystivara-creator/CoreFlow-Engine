@@ -323,15 +323,22 @@ int main() {
         assert(read_file(gpu_adrenoboost) == "2");
         assert(::lstat(gpu_adrenoboost.c_str(), &st_locked) == 0 && (st_locked.st_mode & 0777) == 0444);
 
-        // Release-on-Calm (Efficiency) unlocks 0444 back to 0644 and restores factory values!
+        // Release-on-Calm (Efficiency) unlocks boost nodes (ddr_min, gpu_adrenoboost) back to 0644
+        // and restores factory values, while equilibrium Sovereign nodes (vfs_cache_pressure) remain
+        // guarded while awake until ScreenOff!
         sov_engine.apply(ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, 0.50, 0.5, 16000);
         assert(read_file(ddr_min) == "1000000");
         assert(read_file(gpu_adrenoboost) == "0");
         struct stat st_restored{};
         assert(::lstat(gpu_adrenoboost.c_str(), &st_restored) == 0);
         assert((st_restored.st_mode & 0777) == 0644);
-        assert(baseline.locked_node_count() == 0U);
+        assert(::lstat(ddr_min.c_str(), &st_restored) == 0);
+        assert((st_restored.st_mode & 0777) == 0644);
+        assert(baseline.guarded_node_count() == 1U); // vfs_cache_pressure stays guarded while awake
         assert(!baseline.has_active_mutations());
+        sov_engine.apply(ContextMode::ScreenOff, PerformanceProfile::Balanced, 1.0, false, true, 0.50, 0.5, 16500);
+        assert(baseline.locked_node_count() == 0U);
+        assert(baseline.guarded_node_count() == 0U);
 
         // 6. Thermal sibling max_freq cap on memory bus devfreq:
         //    If OEM thermal daemon lowers ddr/max_freq to 1144000, CFAE must NEVER write min_freq > 1144000!
@@ -533,6 +540,84 @@ int main() {
         }
         assert(read_file(gov_node) == "schedutil");
         exp_engine.rollback_all();
+    }
+
+    // 12. Titik #2 Coupled Multi-Domain VM Physics & Sovereign Guarded Node Telemetry:
+    //     - vfs_cache_pressure couples with file-refault wave (drops below 80) and releases to OEM baseline on reclaim storm
+    //     - Strict Linux VM invariant dirty_background_ratio <= dirty_ratio - 5 holds regardless of alphabetical sort order
+    //     - BaselineStore::guarded_node_count()/guarded_node_paths() tracks all Sovereign-guarded nodes and clears on rollback
+    {
+        const fs::path c_sys = root / "coupled_sys";
+        const fs::path c_proc = root / "coupled_proc";
+        const fs::path vfs_p = c_proc / "sys/vm/vfs_cache_pressure";
+        const fs::path dirty_bg = c_proc / "sys/vm/dirty_background_ratio";
+        const fs::path dirty_r = c_proc / "sys/vm/dirty_ratio";
+        const fs::path tcp_cc = c_proc / "sys/net/ipv4/tcp_congestion_control";
+        const fs::path tcp_avail = c_proc / "sys/net/ipv4/tcp_available_congestion_control";
+        const fs::path gov_p = c_sys / "devices/system/cpu/cpufreq/policy0/scaling_governor";
+
+        write_file(vfs_p, "100\n");
+        write_file(dirty_bg, "10\n"); // Intentionally tight OEM pair: 10 vs 12 -> must satisfy bg <= dirty_ratio - 5!
+        write_file(dirty_r, "12\n");
+        write_file(tcp_cc, "cubic\n");
+        write_file(tcp_avail, "cubic bbr\n");
+        write_file(gov_p, "sugov_ext\n");
+
+        HardwareTopology c_topo{};
+        c_topo.primary_storage = StorageType::UFS;
+        c_topo.zram_active = true;
+        c_topo.vm.zram_comp_algorithm = "zstd";
+        c_topo.vm.vfs_cache_pressure_path = vfs_p.string();
+        c_topo.vm.dirty_background_ratio_path = dirty_bg.string();
+        c_topo.vm.dirty_ratio_path = dirty_r.string();
+        c_topo.network.tcp_congestion_path = tcp_cc.string();
+        c_topo.network.baseline_tcp_congestion = "cubic";
+        c_topo.network.available_tcp_congestion = {"cubic", "bbr"};
+        c_topo.network.preferred_bbr_algo = "bbr";
+        CpuClusterInfo c0{};
+        c0.policy_path = gov_p.parent_path().string();
+        c0.role = ClusterRole::Big;
+        c0.governor = "sugov_ext";
+        c0.governor_path = gov_p.string();
+        c0.available_governors = {"sugov_ext", "schedutil"};
+        c_topo.cpu_clusters.push_back(c0);
+
+        CentralMutationCoordinator c_coord;
+        OemCollaborationMap c_oem;
+        SemanticKnobEngine c_engine(baseline, c_oem, &c_coord);
+        c_engine.discover(c_topo, c_sys.string(), c_proc.string());
+
+        // 12a) Normal Interactive -> vfs_cache_pressure=80, dirty_background_ratio <= dirty_ratio - 5, all 5 sovereign nodes guarded
+        c_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 1.0, 500000);
+        assert(read_file(vfs_p) == "80");
+        const int64_t dr_active = std::stoll(read_file(dirty_r));
+        const int64_t bg_active = std::stoll(read_file(dirty_bg));
+        assert(bg_active <= dr_active - 5);
+        assert(baseline.guarded_node_count() >= 5U);
+        const auto guarded = baseline.guarded_node_paths();
+        assert(std::find(guarded.begin(), guarded.end(), vfs_p.string()) != guarded.end());
+        assert(std::find(guarded.begin(), guarded.end(), tcp_cc.string()) != guarded.end());
+        assert(std::find(guarded.begin(), guarded.end(), gov_p.string()) != guarded.end());
+
+        // 12b) File-refault wave (1200/s) -> vfs_cache_pressure drops proportionally below 80 (to ~65)
+        SymbioticHints refault_hints{};
+        refault_hints.refault_file_per_sec = 1200.0;
+        c_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.45, 2.0, 501000, false, refault_hints);
+        const int64_t vfs_refault = std::stoll(read_file(vfs_p));
+        assert(vfs_refault >= 60 && vfs_refault <= 68);
+
+        // 12c) Direct-reclaim storm -> immediately releases vfs_cache_pressure back to OEM 100 while preserving bg <= dr - 5!
+        SymbioticHints storm_hints{};
+        storm_hints.refault_file_per_sec = 1200.0;
+        storm_hints.direct_reclaim_storm = true;
+        c_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.14, 18.0, 502000, false, storm_hints);
+        assert(read_file(vfs_p) == "100");
+        assert(std::stoll(read_file(dirty_bg)) <= std::stoll(read_file(dirty_r)) - 5);
+
+        // 12d) Rollback releases all guarded nodes cleanly
+        c_engine.rollback_all();
+        assert(baseline.guarded_node_count() == 0U);
+        assert(baseline.locked_node_count() == 0U);
     }
 
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");

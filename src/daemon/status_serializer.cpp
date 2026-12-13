@@ -360,6 +360,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"tamperGuard\":{"
         << "\"enabled\":true"
         << ",\"lockedNodes\":" << s.locked_nodes
+        << ",\"guardedNodes\":" << s.guarded_nodes
+        << ",\"guardedPaths\":" << serialize_string_array(s.guarded_paths)
         << ",\"quarantinedNodes\":" << s.quarantined_nodes
         << ",\"totalEvents\":" << s.total_tamper_events
         << "}"

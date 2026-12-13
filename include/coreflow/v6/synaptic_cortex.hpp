@@ -204,6 +204,7 @@ struct CortexSensorFrame {
 
     // Sovereign & Integrity signals (Brain 8)
     uint64_t total_tamper_events{0};
+    uint32_t guarded_nodes{0};
     uint32_t contended_nodes{0};
     uint32_t causal_effective_count{0};
     uint32_t causal_bypassed_count{0};
