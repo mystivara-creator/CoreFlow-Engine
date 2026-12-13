@@ -156,6 +156,7 @@ struct CortexSensorFrame {
     double app_dna_bias{1.0};
     double app_dna_efficiency_weight{1.0};
     double app_dna_thermal_cpm{0.0};
+    double app_dna_natural_fps_cap{0.0};
     uint32_t app_dna_samples{0};
 
     // Thermal signals (Brain 2)
@@ -169,6 +170,7 @@ struct CortexSensorFrame {
     double ai_confidence{0.0};
     bool thermal_guard{false};
     bool thermal_emergency{false};
+    bool thermal_drift_detected{false};
 
     // Compute & Scheduler signals (Brain 3)
     double cpu_util_pct{0.0};
@@ -193,6 +195,7 @@ struct CortexSensorFrame {
     double thrashing_pressure{0.0};
     double refault_file_per_sec{0.0};
     bool direct_reclaim_storm{false};
+    bool memory_drift_detected{false};
 
     // Power & Charger signals (Brain 7)
     bool battery_available{false};
@@ -208,6 +211,7 @@ struct CortexSensorFrame {
     uint32_t contended_nodes{0};
     uint32_t causal_effective_count{0};
     uint32_t causal_bypassed_count{0};
+    uint32_t system_health_score{100U};
 };
 
 class SynapticCortex {

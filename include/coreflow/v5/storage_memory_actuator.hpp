@@ -35,6 +35,8 @@ struct StorageMemoryTelemetry {
     double pswpin_per_sec{0.0};
     bool direct_reclaim_storm{false};
     double starvation_pressure{-1.0};
+    // SystemObservationLearner self-evaluation memory drift defense (suppresses speculative read_ahead/prefetch inflation)
+    bool memory_drift_defense{false};
 };
 
 struct StorageMemoryStats {

@@ -337,6 +337,29 @@ int main() {
         assert(!evs.empty() && evs.front().reclaimed);
     }
 
+    // 14. Titik #5: SystemObservationLearner memory_drift_defense suppresses speculative read_ahead_kb
+    //     burst inflation back to OEM baseline during recovery window, and releases once cleared.
+    {
+        (void)baseline.rollback_all();
+        StorageMemoryTelemetry drift_tel = calm_tel;
+        drift_tel.io_psi = 12.0; // Normally triggers read_ahead_kb burst
+        drift_tel.memory_drift_defense = true;
+        ContextDecision drift_launch = launch_ctx;
+        drift_launch.foreground_package = "com.example.driftapp";
+        drift_launch.newly_launched_app = true;
+        const uint64_t prereads_before = act.stats().preread_files_total;
+        act.apply(topo, drift_launch, PerformanceProfile::Balanced, true, true, 1200000, drift_tel);
+        assert(read_file(ra_path) == "128");
+        assert(!act.stats().burst_active);
+        assert(act.stats().preread_files_total == prereads_before);
+
+        // Once memory drift clears, LaunchBurst read_ahead_kb burst engages normally again
+        drift_tel.memory_drift_defense = false;
+        act.apply(topo, drift_launch, PerformanceProfile::Balanced, true, true, 1205000, drift_tel);
+        assert(std::stoull(read_file(ra_path)) > 128U);
+        assert(act.stats().burst_active);
+    }
+
     (void)baseline.rollback_all();
     assert(!baseline.has_active_mutations());
     assert(read_file(mglru_en) == "0x0007");

@@ -509,19 +509,58 @@ int ControlLoopOrchestrator::run() {
     engine::SymbioticPlan symbiotic_plan{0, 0.0, 1.0, 0.65, false, false, false, 1.0, 1.0, 0.0, 0};
     uint8_t prev_symbiotic_regime = 0U;
     uint64_t last_symbiotic_episode_ms = 0U;
+    double active_eq_chassis_c = -1.0;
 
-    const auto build_thread_demand = [&](uint64_t now_ms) noexcept {
+    const auto compute_effective_thermal_lead = [&](const std::string& fg_pkg) noexcept {
+        double lead = symbiotic_plan.thermal_stepdown_lead;
+        if (!fg_pkg.empty() && active_eq_chassis_c >= 37.5 &&
+            app_dna.samples_for(fg_pkg) >= v6::AppDnaStore::kMinSamplesForCommit) {
+            const double thermal_cpm = app_dna.thermal_sensitivity_for(fg_pkg);
+            if (thermal_cpm >= 1.5) {
+                const double dna_extra = std::clamp((thermal_cpm - 1.5) * 0.025 + 0.02, 0.02, 0.05);
+                lead += dna_extra;
+            }
+        }
+        return std::clamp(lead, 0.0, 0.15);
+    };
+
+    const auto build_thread_demand = [&](uint64_t now_ms, const std::string& fg_pkg = {}) noexcept {
+        const std::string& active_pkg = fg_pkg.empty() ? last_fg.package_name : fg_pkg;
+        uint32_t eff_refresh_hz = topo.refresh_hz;
+        double eff_app_bias = (!active_pkg.empty())
+            ? app_dna.uclamp_bias_for(active_pkg)
+            : live_status.active_app_bias;
+        if (!active_pkg.empty() &&
+            app_dna.samples_for(active_pkg) >= v6::AppDnaStore::kMinSamplesForCommit) {
+            // App DNA v3 natural FPS cap: on >= 90 Hz displays, calibrate thread UClamp frame budget
+            // to the app's learned 30/45/60 FPS ceiling instead of wasting power chasing panel Hz.
+            const double nat_fps = app_dna.natural_fps_cap_for(active_pkg);
+            if (topo.refresh_hz >= 90U && nat_fps >= 24.0 && nat_fps <= 65.0) {
+                const uint32_t snapped_cap = (nat_fps <= 34.0) ? 30U : ((nat_fps <= 48.0) ? 45U : 60U);
+                eff_refresh_hz = std::min(topo.refresh_hz, snapped_cap);
+            }
+            // App DNA v3 cost-to-gain efficiency weight: gently trim UClamp bias for proven
+            // diminishing-return costly apps (< 0.95) whenever live pacing is smooth (not stuttering).
+            const double eff_w = app_dna.efficiency_weight_for(active_pkg);
+            const bool not_stuttering =
+                (live_status.jank_ratio < 0.03) &&
+                (!live_status.p99_available || live_status.p99_deadline_util < 0.85);
+            if (eff_w < 0.95 && not_stuttering) {
+                eff_app_bias = std::clamp(eff_app_bias * (1.0 - (1.0 - eff_w) * 0.35), 0.78, 1.18);
+            }
+        }
+
         ThreadDemandContext d{};
         d.little_capacity = topo.little_capacity;
         d.mid_capacity = topo.mid_capacity;
         d.big_capacity = topo.big_capacity;
-        d.refresh_hz = topo.refresh_hz;
+        d.refresh_hz = eff_refresh_hz;
         d.cpu_psi = live_status.cpu_psi.value_or(0.0);
         d.gpu_busy_pct = live_status.gpu_busy_pct.value_or(0.0);
         d.render_pressure = live_status.render_pressure;
         d.thermal_velocity_cpm = live_status.thermal_velocity_cpm;
         d.jank_ratio = live_status.jank_ratio;
-        d.app_uclamp_bias = live_status.active_app_bias;
+        d.app_uclamp_bias = eff_app_bias;
         d.feedforward_freeze = (now_ms <= feedforward_freeze_until_ms) ||
                                (live_status.ctx.touch_hold_remaining_ms > 0U);
         d.symbiotic_cpu_scale = std::clamp(symbiotic_plan.cpu_uclamp_scale * boot_dec.ramp_uclamp_scale, 0.88, 1.10);
@@ -548,15 +587,19 @@ int ControlLoopOrchestrator::run() {
         t.pswpin_per_sec = live_status.pswpin_per_sec;
         t.direct_reclaim_storm = live_status.direct_reclaim_storm;
         t.starvation_pressure = live_status.starvation_pressure;
+        t.memory_drift_defense =
+            !system_learner.is_observing() &&
+            system_learner.snapshot().self_evaluation.memory_drift_detected;
         return t;
     };
-    const auto build_symbiotic_hints = [&]() noexcept {
+    const auto build_symbiotic_hints = [&](const std::string& fg_pkg = {}) noexcept {
+        const std::string& active_pkg = fg_pkg.empty() ? last_fg.package_name : fg_pkg;
         v6::SymbioticHints h{};
         h.boost_gpu_memory_supply = symbiotic_plan.boost_gpu_memory_supply;
         h.encourage_cluster_spread = symbiotic_plan.encourage_cluster_spread;
         h.memory_bus_scale = symbiotic_plan.memory_bus_scale;
         h.scheduler_responsiveness_scale = symbiotic_plan.scheduler_responsiveness_scale;
-        h.thermal_stepdown_lead = symbiotic_plan.thermal_stepdown_lead;
+        h.thermal_stepdown_lead = compute_effective_thermal_lead(active_pkg);
         return h;
     };
     const auto is_passive_media_only = [&](const ContextDecision& ctx) noexcept {
@@ -568,14 +611,15 @@ int ControlLoopOrchestrator::run() {
                live_status.cpu_psi.value_or(0.0) < 12.0 &&
                live_status.gpu_busy_pct.value_or(0.0) < 25.0;
     };
-    const auto build_envelope_telemetry = [&]() noexcept {
+    const auto build_envelope_telemetry = [&](const std::string& fg_pkg = {}) noexcept {
+        const std::string& active_pkg = fg_pkg.empty() ? last_fg.package_name : fg_pkg;
         EnvelopeTelemetry e{};
         e.cpu_psi = live_status.cpu_psi.value_or(0.0);
         e.gpu_busy_pct = live_status.gpu_busy_pct.value_or(0.0);
         e.render_pressure = live_status.render_pressure;
         e.passive_media_only = is_passive_media_only(live_status.ctx);
         e.scheduler_responsiveness_scale = symbiotic_plan.scheduler_responsiveness_scale;
-        e.thermal_stepdown_lead = symbiotic_plan.thermal_stepdown_lead;
+        e.thermal_stepdown_lead = compute_effective_thermal_lead(active_pkg);
         e.jank_ratio = live_status.jank_ratio;
         e.low_battery_eco = live_status.low_battery_eco;
         return e;
@@ -623,7 +667,7 @@ int ControlLoopOrchestrator::run() {
                 live_status.ctx.mode, live_status.ctx.effective_profile,
                 live_status.capacity_scale, effective_guard,
                 config.enable_frame_smoothness, sf_tids, chain_tids,
-                build_thread_demand(now_ms), helper_tids);
+                build_thread_demand(now_ms, fg.package_name), helper_tids);
         }
         const auto sysfs_ctx = build_sysfs_ctx(live_status.ctx, now_ms, fg);
         const auto storage_tel = build_storage_telemetry(last_mem_snap);
@@ -637,7 +681,7 @@ int ControlLoopOrchestrator::run() {
                 storage_tel);
         }
         if (boot_dec.allow_envelope_and_semantic) {
-            auto sem_hints = build_symbiotic_hints();
+            auto sem_hints = build_symbiotic_hints(fg.package_name);
             sem_hints.io_psi = storage_tel.io_psi;
             sem_hints.battery_temp_c = live_status.battery_temp;
             sem_hints.p99_deadline_util = live_status.p99_available ? live_status.p99_deadline_util : -1.0;
@@ -672,7 +716,7 @@ int ControlLoopOrchestrator::run() {
                 topo, sysfs_ctx.mode, live_status.ctx.effective_profile,
                 live_status.capacity_scale, effective_guard,
                 config.enable_thermal_pacing,
-                build_envelope_telemetry(), now_ms);
+                build_envelope_telemetry(fg.package_name), now_ms);
         }
         if (!fast_path) {
             longevity.monitor_battery_thermals(soc_temp_c);
@@ -1098,7 +1142,7 @@ int ControlLoopOrchestrator::run() {
             live_status.symbiotic_regime = symbiotic_plan.regime;
             live_status.memory_bus_scale = symbiotic_plan.memory_bus_scale;
             live_status.scheduler_responsiveness_scale = symbiotic_plan.scheduler_responsiveness_scale;
-            live_status.thermal_stepdown_lead = symbiotic_plan.thermal_stepdown_lead;
+            live_status.thermal_stepdown_lead = compute_effective_thermal_lead(last_fg.package_name);
             live_status.coupling_mask = symbiotic_plan.coupling_mask;
             live_status.app_dna_flush_count = app_dna.flush_count();
             live_status.causal_domains = causal_verifier.snapshot_all();
@@ -1302,6 +1346,7 @@ int ControlLoopOrchestrator::run() {
                 ? fused_chassis_c
                 : (std::isfinite(batt_temp) && batt_temp > 0.0f ? static_cast<double>(batt_temp)
                                                                  : (skin_temp > 0.0 ? skin_temp : -1.0));
+        active_eq_chassis_c = tick_eq_chassis_c;
         double tick_ambient_est_c = (model_ewma_init && model_conf_ewma >= 1.0) ? model_ta_ewma : 28.0;
         active_outdoor_shift_c = (tick_ambient_est_c > 35.0)
             ? std::clamp((tick_ambient_est_c - 35.0) * 0.30, 0.0, 1.5)
@@ -1659,7 +1704,10 @@ int ControlLoopOrchestrator::run() {
             cortex_frame.app_dna_bias = app_dna.uclamp_bias_for(last_fg.package_name);
             cortex_frame.app_dna_efficiency_weight = app_dna.efficiency_weight_for(last_fg.package_name);
             cortex_frame.app_dna_thermal_cpm = app_dna.thermal_sensitivity_for(last_fg.package_name);
+            cortex_frame.app_dna_natural_fps_cap = app_dna.natural_fps_cap_for(last_fg.package_name);
         }
+        const auto& self_eval_now = system_learner.snapshot().self_evaluation;
+        const bool learner_active_mode = !system_learner.is_observing();
         cortex_frame.soc_temp_c = std::isfinite(soc_temp) ? static_cast<double>(soc_temp) : -1.0;
         cortex_frame.battery_temp_c = std::isfinite(batt_temp) ? static_cast<double>(batt_temp) : -1.0;
         cortex_frame.effective_chassis_c = tick_eq_chassis_c;
@@ -1670,6 +1718,7 @@ int ControlLoopOrchestrator::run() {
         cortex_frame.ai_confidence = live_status.ai_confidence;
         cortex_frame.thermal_guard = effective_thermal_guard;
         cortex_frame.thermal_emergency = live_status.thermal_emergency;
+        cortex_frame.thermal_drift_detected = learner_active_mode && self_eval_now.thermal_drift_detected;
         cortex_frame.cpu_util_pct = cpu_util;
         cortex_frame.cpu_util_valid = !screen_off;
         cortex_frame.cpu_psi = cpu_psi.value_or(0.0);
@@ -1688,6 +1737,7 @@ int ControlLoopOrchestrator::run() {
         cortex_frame.thrashing_pressure = live_status.thrashing_pressure;
         cortex_frame.refault_file_per_sec = live_status.refault_file_per_sec;
         cortex_frame.direct_reclaim_storm = live_status.direct_reclaim_storm;
+        cortex_frame.memory_drift_detected = learner_active_mode && self_eval_now.memory_drift_detected;
         cortex_frame.battery_available = live_status.battery.available;
         cortex_frame.charging = live_status.battery.charging;
         cortex_frame.discharging = (live_status.battery.status == "Discharging");
@@ -1701,6 +1751,7 @@ int ControlLoopOrchestrator::run() {
         cortex_frame.contended_nodes = static_cast<uint32_t>(live_status.contended_paths.size());
         cortex_frame.causal_effective_count = live_status.causal_effective_count;
         cortex_frame.causal_bypassed_count = live_status.causal_bypassed_count;
+        cortex_frame.system_health_score = learner_active_mode ? self_eval_now.health_score : 100U;
 
         last_cortex_consensus = synaptic_cortex.evaluate(cortex_frame);
         live_status.synaptic_cortex = synaptic_cortex.snapshot();

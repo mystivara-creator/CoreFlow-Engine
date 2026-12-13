@@ -398,11 +398,14 @@ void StorageMemoryActuator::apply(
 
     // 1. Demand-Driven UFS/eMMC Burst Readahead + Adaptive Background Isolation (Release-on-Calm)
     if (enable_storage_burst && !bypass_storage_vm && ctx.mode != ContextMode::Excluded) {
-        // Under severe page-cache thrashing (>= 0.45), hold read_ahead_kb at OEM baseline so
-        // speculative sequential I/O never evicts hot foreground working-set pages.
-        const bool need_ra_burst = (thrashing < 0.45) &&
+        // Under severe page-cache thrashing (>= 0.45) or active SystemObservationLearner memory drift
+        // defense, hold read_ahead_kb at OEM baseline so speculative sequential I/O never evicts hot
+        // foreground working-set pages while memory pressure recovers.
+        const bool need_ra_burst = !telemetry.memory_drift_defense &&
+                                   (thrashing < 0.45) &&
                                    ((ctx.mode == ContextMode::LaunchBurst) || (io_psi >= 5.0));
-        stats_.burst_active = (ctx.mode == ContextMode::LaunchBurst) && (thrashing < 0.45);
+        stats_.burst_active = !telemetry.memory_drift_defense &&
+                              (ctx.mode == ContextMode::LaunchBurst) && (thrashing < 0.45);
         uint64_t primary_ra = 0U;
         for (const auto& q : topo.storage_queues) {
             if (need_ra_burst) {
@@ -649,8 +652,10 @@ void StorageMemoryActuator::apply(
         }
 
         // 3. Smart asynchronous UFS/eMMC page-cache pre-read on newly launched foreground app
-        //    Self-gated: skips prefetch under memory pressure or active page-cache thrashing.
+        //    Self-gated: skips prefetch under memory pressure, active page-cache thrashing,
+        //    or SystemObservationLearner self-evaluation memory drift defense.
         if (ctx.newly_launched_app && ctx.foreground_pid > 0 && !ctx.foreground_package.empty() &&
+            !telemetry.memory_drift_defense &&
             mem_psi < 10.0 && avail_ratio >= 0.15 && thrashing < 0.25 && !reclaim_storm) {
             const uint64_t budget_basis = telemetry.memory.valid
                 ? telemetry.memory.available_bytes

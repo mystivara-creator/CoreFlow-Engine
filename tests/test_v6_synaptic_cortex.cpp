@@ -412,6 +412,120 @@ int main() {
         assert(std::abs(indoor_39_5 - outdoor_38_0) < 1e-6);
     }
 
+    // 12. Titik #5 — Brain 2 (ThermalGanglion): App DNA v3 proactive thermal foresight + thermal_drift_detected
+    {
+        cortex.reset();
+        auto f_cool = make_base_frame(810000ULL);
+        f_cool.effective_chassis_c = 36.2;
+        f_cool.battery_temp_c = 36.2;
+        f_cool.app_dna_samples = 30U;
+        f_cool.app_dna_thermal_cpm = 2.5;
+        (void)cortex.evaluate(f_cool);
+        // Below 36.5C chassis, App DNA thermal foresight stays dormant (0 braking)
+        assert(cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)].inhibitory == 0.0);
+
+        auto f_warm_no_dna = make_base_frame(811000ULL);
+        f_warm_no_dna.effective_chassis_c = 37.5;
+        f_warm_no_dna.battery_temp_c = 37.5;
+        (void)cortex.evaluate(f_warm_no_dna);
+        const double base_brake = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)].inhibitory;
+
+        auto f_warm_dna = f_warm_no_dna;
+        f_warm_dna.now_ms = 812000ULL;
+        f_warm_dna.app_dna_samples = 30U;
+        f_warm_dna.app_dna_thermal_cpm = 2.5; // +0.104 proactive foresight at 37.5C
+        (void)cortex.evaluate(f_warm_dna);
+        const double dna_brake = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)].inhibitory;
+        assert(dna_brake > base_brake + 0.08 && dna_brake <= base_brake + 0.145);
+
+        // Self-evaluation thermal drift adds +0.10 protective brake (post-observation only)
+        auto f_drift = f_warm_no_dna;
+        f_drift.now_ms = 813000ULL;
+        f_drift.thermal_drift_detected = true;
+        (void)cortex.evaluate(f_drift);
+        const double drift_brake = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Thermal)].inhibitory;
+        assert(std::abs((drift_brake - base_brake) - 0.10) < 1e-6);
+    }
+
+    // 13. Titik #5 — Brain 4 (GraphicsGanglion) & Brain 0: App DNA v3 natural_fps_cap awareness
+    {
+        cortex.reset();
+        auto f = make_base_frame(820000ULL);
+        f.foreground_pid = 70001;
+        f.foreground_package = "com.miHoYo.GenshinImpact";
+        f.has_game_thread = true;
+        f.graphics_api = coreflow::v5::ForegroundGraphicsApi::Vulkan;
+        f.gpu_busy_pct = 50.0;
+        f.cpu_util_pct = 45.0;
+        f.render_pressure = 0.48;
+        f.frame_pacing_verified = true;
+        f.measured_fps = 59.5;
+        f.p99_deadline_util = 1.05; // 16.6ms on a 120Hz panel looks > 1.0 against 8.33ms panel budget
+        f.jank_ratio = 0.005;
+        // Without committed App DNA natural cap, Brain 4 over-excites on panel-Hz p99 and allows performance gov
+        for (int i = 0; i < 4; ++i) {
+            f.now_ms = 820000ULL + static_cast<uint64_t>(i) * 1000ULL;
+            (void)cortex.evaluate(f);
+        }
+        const double raw_gfx_exc = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Graphics)].excitatory;
+        assert(cortex.snapshot().consensus.allow_gaming_mode);
+        assert(cortex.snapshot().consensus.allow_performance_governor);
+        assert(raw_gfx_exc >= 0.78);
+
+        // With committed App DNA proving natural 60 FPS cap and smooth 59.5 FPS (< 3% jank):
+        // Brain 4 dampens p99 over-excitation and Brain 0 avoids locking Big cores to performance gov!
+        f.now_ms = 824000ULL;
+        f.app_dna_samples = 40U;
+        f.app_dna_natural_fps_cap = 60.0;
+        const auto c_capped = cortex.evaluate(f);
+        const double capped_gfx_exc = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Graphics)].excitatory;
+        assert(capped_gfx_exc < raw_gfx_exc - 0.20);
+        assert(c_capped.allow_gaming_mode);
+        assert(!c_capped.allow_performance_governor);
+
+        // Once FPS actually drops below 94% of natural cap (52 fps) or jank spikes, full excitation returns!
+        f.now_ms = 825000ULL;
+        f.measured_fps = 51.0;
+        f.jank_ratio = 0.08;
+        const auto c_drop = cortex.evaluate(f);
+        assert(cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Graphics)].excitatory >= 0.78);
+        assert(c_drop.allow_performance_governor);
+    }
+
+    // 14. Titik #5 — Brain 5 (MemoryGanglion) & Brain 0: memory_drift_detected vetoes prefetch honestly
+    //     WITHOUT falsely flipping dominant_intent to MemoryDefense when RAM is not in live storm.
+    {
+        cortex.reset();
+        auto f = make_base_frame(830000ULL);
+        f.avail_ram_ratio = 0.42;
+        f.mem_psi = 1.0;
+        f.thrashing_pressure = 0.05;
+        f.direct_reclaim_storm = false;
+        f.memory_drift_detected = true;
+        const auto c = cortex.evaluate(f);
+        const auto& mem_sig = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Memory)];
+        assert(mem_sig.inhibitory >= 0.55);
+        assert(mem_sig.state_code == 1U);
+        assert((c.veto_mask & CortexVeto::kMemoryStorm) == 0U);
+        assert(!c.allow_memory_prefetch);
+        assert(c.dominant_intent != CortexIntent::MemoryDefense);
+    }
+
+    // 15. Titik #5 — Brain 8 (SovereignGanglion): system_health_score < 70 raises gentle inhibitory drag
+    {
+        cortex.reset();
+        auto f = make_base_frame(840000ULL);
+        f.system_health_score = 100U;
+        (void)cortex.evaluate(f);
+        assert(cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Sovereign)].inhibitory == 0.0);
+
+        f.now_ms = 841000ULL;
+        f.system_health_score = 55U; // 70 - 55 = 15 -> +0.15 drag
+        (void)cortex.evaluate(f);
+        const double drag = cortex.snapshot().ganglia[static_cast<size_t>(GanglionId::Sovereign)].inhibitory;
+        assert(std::abs(drag - 0.15) < 1e-6);
+    }
+
     std::cout << "v6.2.4 9-Brain SynapticCortex (CentralCortex + 8 Ganglia + 7-Neuron ContextGanglion) tests passed\n";
     return 0;
 }

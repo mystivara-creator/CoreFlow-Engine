@@ -374,6 +374,17 @@ void SynapticCortex::eval_thermal_ganglion(const CortexSensorFrame& f) noexcept 
     if (f.thermal_velocity_cpm > 0.8 && eff_chassis >= 37.5) {
         brake = clamp01(brake + std::clamp((f.thermal_velocity_cpm - 0.8) * 0.12, 0.0, 0.25));
     }
+    // App DNA v3 proactive thermal foresight: for committed apps (>= 15 samples) with proven
+    // heating sensitivity (>= 1.2 C/min), smoothly ramp anticipatory braking across 36.5..37.5C.
+    if (f.app_dna_samples >= 15U && f.app_dna_thermal_cpm >= 1.2 && eff_chassis > 36.5) {
+        const double warm_ramp = std::clamp((eff_chassis - 36.5) / 1.0, 0.0, 1.0);
+        const double dna_lead = std::clamp((f.app_dna_thermal_cpm - 1.2) * 0.08, 0.0, 0.14) * warm_ramp;
+        brake = clamp01(brake + dna_lead);
+    }
+    // SystemObservationLearner self-evaluation thermal drift defense (post-observation only)
+    if (f.thermal_drift_detected && !f.observing_or_paused) {
+        brake = clamp01(brake + 0.10);
+    }
 
     sig.excitatory = 0.0; // Thermal ganglion is purely protective/inhibitory
     sig.inhibitory = clamp01(brake);
@@ -402,7 +413,16 @@ void SynapticCortex::eval_graphics_ganglion(const CortexSensorFrame& f) noexcept
     if (f.screen_off) return;
 
     const double gpu_norm = (f.gpu_busy_pct >= 0.0) ? clamp01(f.gpu_busy_pct / 90.0) : 0.0;
-    const double p99_norm = (f.p99_deadline_util >= 0.0) ? clamp01(f.p99_deadline_util / 1.15) : 0.0;
+    const double p99_norm_raw = (f.p99_deadline_util >= 0.0) ? clamp01(f.p99_deadline_util / 1.15) : 0.0;
+    // App DNA v3 natural FPS cap awareness: when a committed app (>= 15 samples) has a learned
+    // 24..65 FPS cap (e.g. 60 FPS game on a 120 Hz panel) and is smoothly meeting >= 94% of that
+    // ceiling with < 3% jank, dampen panel-Hz p99 over-excitation so Brain 4 does not chase unreachable FPS.
+    const bool meeting_natural_cap =
+        (f.app_dna_samples >= 15U) &&
+        (f.app_dna_natural_fps_cap >= 24.0 && f.app_dna_natural_fps_cap <= 65.0) &&
+        (f.measured_fps >= f.app_dna_natural_fps_cap * 0.94) &&
+        (f.jank_ratio >= 0.0 && f.jank_ratio < 0.03);
+    const double p99_norm = meeting_natural_cap ? (p99_norm_raw * 0.65) : p99_norm_raw;
     const double rp_norm = clamp01(f.render_pressure);
     const double jank_norm = (f.jank_ratio >= 0.0) ? clamp01(f.jank_ratio * 3.0) : 0.0;
 
@@ -425,14 +445,18 @@ void SynapticCortex::eval_memory_ganglion(const CortexSensorFrame& f) noexcept {
     const double psi_norm = clamp01(f.mem_psi / 25.0);
     const double thrash = clamp01(f.thrashing_pressure);
     const bool storm = f.direct_reclaim_storm || f.mem_psi >= 15.0 || f.avail_ram_ratio < 0.15;
+    const bool drift_defense = f.memory_drift_detected && !f.observing_or_paused;
 
     sig.excitatory = clamp01(std::max({scarcity, psi_norm, thrash}));
     sig.inhibitory = storm ? 0.85 : clamp01(thrash * 0.50);
+    if (drift_defense) {
+        sig.inhibitory = std::max(sig.inhibitory, 0.55);
+    }
     if (storm) {
         sig.veto_mask |= CortexVeto::kMemoryStorm;
     }
     sig.confidence = 0.88;
-    sig.state_code = storm ? 2U : (sig.excitatory >= 0.45 ? 1U : 0U);
+    sig.state_code = storm ? 2U : ((sig.excitatory >= 0.45 || drift_defense) ? 1U : 0U);
 }
 
 void SynapticCortex::eval_storage_ganglion(const CortexSensorFrame& f) noexcept {
@@ -492,8 +516,11 @@ void SynapticCortex::eval_sovereign_ganglion(const CortexSensorFrame& f) noexcep
     }
 
     const double contention_drag = clamp01(static_cast<double>(f.contended_nodes) * 0.15);
+    const double health_drag = (f.system_health_score < 70U)
+        ? std::clamp(static_cast<double>(70U - f.system_health_score) / 100.0, 0.0, 0.20)
+        : 0.0;
     sig.excitatory = (f.total_tamper_events > 0U) ? 0.40 : 0.0;
-    sig.inhibitory = contention_drag;
+    sig.inhibitory = clamp01(contention_drag + health_drag);
     sig.confidence = (f.guarded_nodes > 0U || f.causal_effective_count > 0U) ? 0.98 : 0.85;
     sig.state_code = (f.total_tamper_events > 0U) ? 2U : ((f.guarded_nodes > 0U) ? 3U : 0U);
 }
@@ -555,9 +582,15 @@ void SynapticCortex::arbitrate_central_cortex(const CortexSensorFrame& f) noexce
     c.allow_gaming_mode =
         !screen_off && !excluded && !non_game && bus_.context_belief.gaming_latched;
 
+    const bool meeting_natural_cap =
+        (f.app_dna_samples >= 15U) &&
+        (f.app_dna_natural_fps_cap >= 24.0 && f.app_dna_natural_fps_cap <= 65.0) &&
+        (f.measured_fps >= f.app_dna_natural_fps_cap * 0.94) &&
+        (f.jank_ratio >= 0.0 && f.jank_ratio < 0.03);
+    const bool p99_heavy = (f.p99_deadline_util >= 0.85) && !meeting_natural_cap;
     const bool real_heavy_demand =
         (g_gfx.excitatory >= 0.65) || (g_cpu.excitatory >= 0.70) ||
-        (f.p99_deadline_util >= 0.85) || (f.render_pressure >= 0.70);
+        p99_heavy || (f.render_pressure >= 0.70);
     c.allow_performance_governor =
         c.allow_gaming_mode &&
         !observing && !thermal_hard && !thermal_warm && !low_soc &&
@@ -571,7 +604,7 @@ void SynapticCortex::arbitrate_central_cortex(const CortexSensorFrame& f) noexce
         !screen_off && !excluded && !observing && !thermal_hard;
 
     c.allow_memory_prefetch =
-        !screen_off && !excluded && !observing && !mem_storm;
+        !screen_off && !excluded && !observing && !mem_storm && !f.memory_drift_detected;
 
     // Smooth headroom ceiling driven by Thermal + Power inhibitory signals
     if (f.thermal_emergency) {
