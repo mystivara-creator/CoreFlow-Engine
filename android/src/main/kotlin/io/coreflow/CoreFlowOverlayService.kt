@@ -467,6 +467,7 @@ class CoreFlowOverlayService : Service() {
             metricsText?.text = "$fpsText · Daemon offline"
             return
         }
+        CoreFlowNotificationManager.onStatusUpdate(applicationContext, status)
 
         isPausedState = status.inspectionMode
         isBypassSupported = status.batteryPower.bypassSupported

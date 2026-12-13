@@ -132,6 +132,10 @@ fun CoreFlowApp(
     var startupStatusLabel by remember { mutableStateOf("") }
     var showOnboarding by remember { mutableStateOf(!AppPreferences.isOnboardingCompleted(context)) }
     var dismissedUpdatePopupVersion by rememberSaveable { mutableStateOf<String?>(null) }
+    var notifGamingEnabled by remember { mutableStateOf(AppPreferences.isNotifGamingEnabled(context)) }
+    var notifSecurityEnabled by remember { mutableStateOf(AppPreferences.isNotifSecurityEnabled(context)) }
+    var notifThermalEnabled by remember { mutableStateOf(AppPreferences.isNotifThermalEnabled(context)) }
+    var notifLearningEnabled by remember { mutableStateOf(AppPreferences.isNotifLearningEnabled(context)) }
 
     LaunchedEffect(pendingTab, pendingDialoguePrompt) {
         if (pendingTab != null || pendingDialoguePrompt != null) {
@@ -240,6 +244,7 @@ fun CoreFlowApp(
                     .onSuccess {
                         status = it
                         lastError = null
+                        io.coreflow.CoreFlowNotificationManager.onStatusUpdate(context, it)
                     }
                     .onFailure { err ->
                         lastError = err.message ?: "Unable to reach CoreFlow backend"
@@ -269,6 +274,7 @@ fun CoreFlowApp(
             .onSuccess {
                 status = it
                 lastError = null
+                io.coreflow.CoreFlowNotificationManager.onStatusUpdate(context, it)
             }
             .onFailure { err ->
                 lastError = err.message ?: "Unable to reach CoreFlow backend"
@@ -935,6 +941,26 @@ fun CoreFlowApp(
                                 }
                             }
                         },
+                        onDisableConflict = { modId ->
+                            scope.launch {
+                                busyAction = true
+                                CoreFlowManager.disableConflictingModule(modId)
+                                    .onSuccess {
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) {
+                                                "Modul $modId dinonaktifkan · reboot untuk menerapkan sepenuhnya"
+                                            } else {
+                                                "Disabled $modId · reboot to take full effect"
+                                            },
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to disable $modId")
+                                    }
+                                busyAction = false
+                            }
+                        },
                     )
 
                     1 -> ControlHubTab(
@@ -1363,6 +1389,68 @@ fun CoreFlowApp(
                             }
                         },
                         onOpenAbout = { showAboutScreen = true },
+                        notifGamingEnabled = notifGamingEnabled,
+                        notifSecurityEnabled = notifSecurityEnabled,
+                        notifThermalEnabled = notifThermalEnabled,
+                        notifLearningEnabled = notifLearningEnabled,
+                        onToggleNotifGaming = { enabled ->
+                            notifGamingEnabled = enabled
+                            AppPreferences.setNotifGamingEnabled(context, enabled)
+                        },
+                        onToggleNotifSecurity = { enabled ->
+                            notifSecurityEnabled = enabled
+                            AppPreferences.setNotifSecurityEnabled(context, enabled)
+                        },
+                        onToggleNotifThermal = { enabled ->
+                            notifThermalEnabled = enabled
+                            AppPreferences.setNotifThermalEnabled(context, enabled)
+                        },
+                        onToggleNotifLearning = { enabled ->
+                            notifLearningEnabled = enabled
+                            AppPreferences.setNotifLearningEnabled(context, enabled)
+                        },
+                        onToggleAutoGamingThermalBypass = { enabled ->
+                            scope.launch {
+                                busyAction = true
+                                CoreFlowManager.setPowerControl("auto_gaming_thermal_bypass", if (enabled) "true" else "false")
+                                    .onSuccess {
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) {
+                                                if (enabled) "Auto Gaming Thermal Bypass (≥39.5°C) aktif"
+                                                else "Auto Gaming Thermal Bypass dimatikan"
+                                            } else {
+                                                if (enabled) "Auto Gaming Thermal Bypass (≥39.5°C) enabled"
+                                                else "Auto Gaming Thermal Bypass disabled"
+                                            },
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to update thermal bypass")
+                                    }
+                                busyAction = false
+                            }
+                        },
+                        onToggleAutoDisableConflicts = { enabled ->
+                            scope.launch {
+                                busyAction = true
+                                CoreFlowManager.setAutoDisableConflicts(enabled)
+                                    .onSuccess {
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isIndonesian) {
+                                                if (enabled) "Auto-Disable konflik modul aktif" else "Auto-Disable konflik modul dimatikan"
+                                            } else {
+                                                if (enabled) "Auto-disable conflicting modules enabled" else "Auto-disable conflicting modules disabled"
+                                            },
+                                        )
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to update conflict setting")
+                                    }
+                                busyAction = false
+                            }
+                        },
                     )
                 }
                 }

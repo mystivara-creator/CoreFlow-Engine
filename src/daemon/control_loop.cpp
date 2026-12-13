@@ -59,6 +59,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -128,15 +130,54 @@ int ControlLoopOrchestrator::run() {
             : ThreadSchedulerActuator::ApplierFn{});
     (void)thread_scheduler.probe_support();
     const std::string rom_fp = v6::OemCollaborationMap::discover_rom_fingerprint(procfs_root);
+    v6::SystemObservationLearner system_learner;
+    const bool skip_initial_obs = sim_mode || (std::getenv("COREFLOW_SKIP_SYSTEM_LEARNING") != nullptr);
+    system_learner.initialize(state_dir, kVersion, topo.kernel_version, rom_fp, clock_epoch_ms(), skip_initial_obs);
+    // Total fresh reset on CoreFlow version upgrade: clear stale App DNA, Silicon EDP, and Causal Memory
+    // so the new 24-48h observation cycle learns cleanly from 0%.
+    if (!sim_mode) {
+        const auto ls = system_learner.snapshot();
+        if (ls.active && ls.trigger == "version_upgrade" && ls.active_observed_sec == 0U) {
+            std::error_code uec;
+            std::filesystem::remove(state_dir + "/app_dna.dat", uec);
+            std::filesystem::remove(state_dir + "/silicon_edp.dat", uec);
+            std::filesystem::remove(state_dir + "/causal_memory.dat", uec);
+        }
+        // Immutable Cold-Boot Baseline per (kernel_version, rom_fingerprint):
+        // captured once on clean boot and never overwritten on warm restarts.
+        const std::string boot_base_path = state_dir + "/boot_baseline.json";
+        const std::string fp_sig = topo.kernel_version + "|" + rom_fp;
+        bool need_boot_snapshot = true;
+        {
+            std::ifstream in(boot_base_path);
+            if (in.is_open()) {
+                std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                if (content.find(fp_sig) != std::string::npos) {
+                    need_boot_snapshot = false;
+                }
+            }
+        }
+        if (need_boot_snapshot) {
+            std::ostringstream bjson;
+            bjson << "{\"fingerprint\":" << json_str(fp_sig)
+                  << ",\"swappiness\":" << topo.vm.baseline_swappiness
+                  << ",\"tcpCongestion\":" << json_str(topo.network.baseline_tcp_congestion)
+                  << ",\"governors\":[";
+            for (size_t gi = 0U; gi < topo.cpu_clusters.size(); ++gi) {
+                if (gi != 0U) bjson << ',';
+                bjson << json_str(topo.cpu_clusters[gi].governor);
+            }
+            bjson << "]}\n";
+            std::ofstream out(boot_base_path, std::ios::trunc);
+            if (out.is_open()) out << bjson.str();
+        }
+    }
     v6::OemCollaborationMap oem_map;
     oem_map.initialize(state_dir, topo.kernel_version, rom_fp);
     v6::CausalVerifier causal_verifier;
     causal_verifier.initialize(state_dir, topo.kernel_version, rom_fp);
     v6::EdpKneeCalibrator edp_calibrator;
     edp_calibrator.initialize(state_dir, topo.kernel_version, rom_fp);
-    v6::SystemObservationLearner system_learner;
-    const bool skip_initial_obs = sim_mode || (std::getenv("COREFLOW_SKIP_SYSTEM_LEARNING") != nullptr);
-    system_learner.initialize(state_dir, kVersion, topo.kernel_version, rom_fp, clock_epoch_ms(), skip_initial_obs);
     v6::ChassisTempFuser chassis_fuser;
     StorageMemoryActuator storage_memory(baseline, procfs_root, &oem_map, &causal_verifier, &coordinator);
     ThermalEnvelopeActuator thermal_envelope(baseline, &oem_map, &causal_verifier);
@@ -222,6 +263,13 @@ int ControlLoopOrchestrator::run() {
     live_status.causal_flush_count = causal_verifier.flush_count();
     live_status.silicon_edp = edp_calibrator.snapshot();
     live_status.ai_backend = std::string(neural.last_prediction().backend);
+    if (!sim_mode && config.auto_disable_conflicts) {
+        for (const auto& mod_id : detect_active_conflicting_modules()) {
+            if (disable_conflicting_module(mod_id)) {
+                emit_log(false, "[CoreFlow] Auto-disabled conflicting module (reboot required): " + mod_id);
+            }
+        }
+    }
     live_status.conflicting_modules_json = read_conflicting_modules_json();
     live_status.session.started_steady_ms = clock_steady_ms();
 
@@ -593,6 +641,10 @@ int ControlLoopOrchestrator::run() {
         if (boot_dec.allow_envelope_and_semantic) {
             auto sem_hints = build_symbiotic_hints();
             sem_hints.io_psi = storage_tel.io_psi;
+            sem_hints.battery_temp_c = live_status.battery_temp;
+            sem_hints.p99_deadline_util = live_status.p99_available ? live_status.p99_deadline_util : -1.0;
+            sem_hints.render_pressure = live_status.render_pressure;
+            sem_hints.runqueue_delay_ms = live_status.runqueue_delay_ms;
             semantic_knobs.apply(
                 sysfs_ctx.mode, live_status.ctx.effective_profile,
                 live_status.capacity_scale, effective_guard,
@@ -611,12 +663,13 @@ int ControlLoopOrchestrator::run() {
         if (!fast_path) {
             longevity.monitor_battery_thermals(soc_temp_c);
         }
-        if (!fast_path || config.bypass_on_gaming) {
+        if (!fast_path || config.bypass_on_gaming || config.auto_gaming_thermal_bypass) {
             (void)longevity.apply_power_control(
                 config.bypass_charging,
                 live_status.ctx.mode == ContextMode::Gaming,
                 config.bypass_on_gaming,
-                config.charge_limit_pct);
+                config.charge_limit_pct,
+                config.auto_gaming_thermal_bypass);
             const bool now_bypass = longevity.is_bypass_active();
             if (now_bypass != prev_bypass_active) {
                 live_status.battery = longevity.sample_battery_telemetry();
@@ -799,6 +852,14 @@ int ControlLoopOrchestrator::run() {
             thread_scheduler.reset_all();
             (void)baseline.rollback_all();
         }
+        if (!sim_mode && config.auto_disable_conflicts) {
+            for (const auto& mod_id : detect_active_conflicting_modules()) {
+                if (disable_conflicting_module(mod_id)) {
+                    emit_log(false, "[CoreFlow] Auto-disabled conflicting module (reboot required): " + mod_id);
+                }
+            }
+        }
+        live_status.conflicting_modules_json = read_conflicting_modules_json();
         live_status.ctx.effective_profile = context_engine.profile();
         live_status.autonomous_regime = compute_autonomous_regime(live_status);
         if (!sim_mode) {
@@ -1309,10 +1370,35 @@ int ControlLoopOrchestrator::run() {
             live_status.effective_chassis_target_c = eq.effective_target_c;
             live_status.power_budget_mw = eq.power_budget_w >= 0.0 ? eq.power_budget_w * 1000.0 : -1.0;
             equilibrium_guard = eq.equilibrium_guard;
+
+            // 4-Stage Smooth Thermal Physics Ladder (40.0C target / 42.0C hard ceiling)
+            // + High-Ambient Outdoor Shift (when ambient > 35.0C, engage earlier & smoother).
+            double ladder_scale_cap = 1.0;
+            if (std::isfinite(eq_batt_c) && eq_batt_c > 0.0) {
+                const double ambient_est = smooth_model_valid ? model_ta_ewma : 30.0;
+                const double outdoor_shift = (ambient_est > 35.0)
+                    ? std::clamp((ambient_est - 35.0) * 0.30, 0.0, 1.5)
+                    : 0.0;
+                const double eff_batt = eq_batt_c + outdoor_shift;
+                if (eq_batt_c >= 42.0) {
+                    equilibrium_guard = true;
+                    ladder_scale_cap = 0.62;
+                } else if (eff_batt >= 40.5) {
+                    ladder_scale_cap = 0.72;
+                } else if (eff_batt >= 39.5) {
+                    const double knee_cap = (edp_blend_ewma > 0.1 && edp_knee_ewma >= 0.55)
+                        ? std::clamp(edp_knee_ewma, 0.75, 0.88)
+                        : 0.84;
+                    ladder_scale_cap = knee_cap;
+                } else if (eff_batt >= 38.5) {
+                    ladder_scale_cap = 0.94;
+                }
+            }
+
             // Slew-rate limit post-PID AI/equilibrium scale changes (max 0.08/s down, 0.06/s up)
             // with 2.5% asymmetric reversal deadband so 0.1 C quantization & confidence ramp blips never
             // cause chatter while same-direction tracking and urgent thermal guard drops remain immediate.
-            const double target_scale = std::clamp(eq.effective_scale, 0.25, 1.0);
+            const double target_scale = std::clamp(std::min(eq.effective_scale, ladder_scale_cap), 0.25, 1.0);
             const double max_drop = std::clamp(0.08 * elapsed, 0.02, 0.20);
             const double max_rise = std::clamp(0.06 * elapsed, 0.02, 0.15);
             double desired_delta = target_scale - prev_scale;

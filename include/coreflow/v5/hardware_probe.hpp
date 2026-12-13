@@ -169,6 +169,12 @@ struct UmbrellaKernelInfo {
     bool memory_bus_devfreq_gki{false};
 };
 
+struct CpuIdleInfo {
+    std::string driver;
+    std::string governor;
+    uint32_t state_count{0};
+};
+
 struct HardwareTopology {
     std::string soc_model{"Unknown SoC"};
     std::string kernel_version{"Unknown"};
@@ -182,6 +188,7 @@ struct HardwareTopology {
     uint32_t big_capacity{1024};
     StorageType primary_storage{StorageType::Unknown};
     std::vector<CpuClusterInfo> cpu_clusters;
+    CpuIdleInfo cpuidle;
     GpuInfo gpu;
     std::vector<MemoryBusNodeInfo> memory_bus_nodes;
     std::vector<StorageQueueInfo> storage_queues;

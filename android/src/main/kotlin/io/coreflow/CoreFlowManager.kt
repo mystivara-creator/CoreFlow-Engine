@@ -53,12 +53,16 @@ object CoreFlowManager {
 
     private const val CONFIG_PATH = "/data/adb/coreflow/coreflow.conf"
     private val PACKAGE_REGEX = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+    private val MODULE_ID_REGEX = Regex("^[A-Za-z0-9._-]{1,96}$")
 
     @Volatile
     private var lastRawStatusJson: String? = null
 
     @Volatile
     private var lastParsedStatus: DaemonStatus? = null
+
+    @Volatile
+    private var cachedRootProviderLabel: String = "Root (UID 0)"
 
     private val ALLOWED_FEATURE_KEYS = setOf(
         "enable_frame_smoothness",
@@ -74,6 +78,7 @@ object CoreFlowManager {
     private val ALLOWED_POWER_KEYS = setOf(
         "bypass_charging",
         "bypass_on_gaming",
+        "auto_gaming_thermal_bypass",
         "charge_limit_pct",
         "night_trickle_charge",
     )
@@ -215,6 +220,7 @@ object CoreFlowManager {
     data class PowerConfig(
         val bypassCharging: Boolean = false,
         val bypassOnGaming: Boolean = false,
+        val autoGamingThermalBypass: Boolean = true,
         val chargeLimitPct: Int = 0,
         val nightTrickleCharge: Boolean = false,
     )
@@ -511,6 +517,7 @@ object CoreFlowManager {
         val tamperEvents: List<TamperEventInfo> = emptyList(),
         val coupledOrchestration: CoupledOrchestrationStats = CoupledOrchestrationStats(),
         val conflictingModules: List<String> = emptyList(),
+        val autoDisableConflicts: Boolean = false,
         val powerConfig: PowerConfig = PowerConfig(),
         val batteryPower: BatteryPower = BatteryPower(),
         val hardware: HardwareInfo = HardwareInfo(),
@@ -568,11 +575,28 @@ object CoreFlowManager {
         runCatching { Shell.getShell().isRoot }.getOrDefault(false)
     }
 
+    private fun detectAuthorizedRootProviderLabel(): String {
+        val probe = runCatching {
+            execRootCommand(
+                "if [ -d /data/adb/ap ]; then echo APatch; " +
+                    "elif [ -x /data/adb/ksud ] || [ -d /data/adb/ksu ]; then " +
+                    "  V=\$(/data/adb/ksud --version 2>/dev/null || true); " +
+                    "  case \"\$V\" in *Suki*|*suki*) echo SukiSU ;; *Next*|*next*) echo 'KernelSU Next' ;; *) echo KernelSU ;; esac; " +
+                    "elif command -v magisk >/dev/null 2>&1 || [ -d /data/adb/magisk ]; then echo Magisk; " +
+                    "else echo 'Authorized su'; fi",
+            ).trim().lines().lastOrNull()?.trim().orEmpty()
+        }.getOrDefault("")
+        return if (probe.isNotBlank()) "$probe (UID 0)" else "Root (UID 0)"
+    }
+
     suspend fun detectPrivilegeMode(context: Context): PrivilegeMode = withContext(Dispatchers.IO) {
         init(context)
         val hasRoot = checkRootAccess()
         val mode = when {
-            hasRoot -> PrivilegeMode.ROOT_DAEMON
+            hasRoot -> {
+                cachedRootProviderLabel = detectAuthorizedRootProviderLabel()
+                PrivilegeMode.ROOT_DAEMON
+            }
             ShizukuBridge.hasPermission() && ShizukuBridge.ensureConnected() != null ->
                 PrivilegeMode.SHIZUKU_AXMANAGER
             else -> PrivilegeMode.LOCAL_READONLY
@@ -933,9 +957,11 @@ object CoreFlowManager {
                     memoryBusNodes = coupledJson?.optInt("memoryBusNodes", 0) ?: 0,
                 ),
                 conflictingModules = json.optJSONArray("conflictingModules").toStringList(),
+                autoDisableConflicts = json.optBoolean("autoDisableConflicts", false),
                 powerConfig = PowerConfig(
                     bypassCharging = powerCfgJson?.optBoolean("bypassCharging", false) ?: false,
                     bypassOnGaming = powerCfgJson?.optBoolean("bypassOnGaming", false) ?: false,
+                    autoGamingThermalBypass = powerCfgJson?.optBoolean("autoGamingThermalBypass", true) ?: true,
                     chargeLimitPct = powerCfgJson?.optInt("chargeLimitPct", 0) ?: 0,
                     nightTrickleCharge = powerCfgJson?.optBoolean("nightTrickleCharge", false) ?: false,
                 ),
@@ -1084,6 +1110,7 @@ object CoreFlowManager {
                         steps = stepsList,
                     )
                 },
+                privilegeProviderLabel = cachedRootProviderLabel,
             ).also { parsed ->
                 lastRawStatusJson = lastLine
                 lastParsedStatus = parsed
@@ -1196,7 +1223,8 @@ object CoreFlowManager {
         runCatching {
             require(key in ALLOWED_POWER_KEYS) { "Unsupported power key: $key" }
             val safeVal = when (key) {
-                "bypass_charging", "bypass_on_gaming", "night_trickle_charge" -> if (value == "true") "true" else "false"
+                "bypass_charging", "bypass_on_gaming", "auto_gaming_thermal_bypass", "night_trickle_charge" ->
+                    if (value == "true") "true" else "false"
                 "charge_limit_pct" -> {
                     val n = value.toIntOrNull() ?: 0
                     if (n in 60..95) n.toString() else "0"
@@ -1204,6 +1232,30 @@ object CoreFlowManager {
                 else -> error("Invalid key")
             }
             execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --set-config '$key=$safeVal'")
+            Unit
+        }
+    }
+
+    suspend fun setAutoDisableConflicts(enabled: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+            return@withContext Result.failure(IllegalStateException("Root module management requires Root"))
+        }
+        runCatching {
+            val valStr = if (enabled) "true" else "false"
+            execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --set-config 'auto_disable_conflicts=$valStr'")
+            Unit
+        }
+    }
+
+    suspend fun disableConflictingModule(moduleId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (activePrivilegeMode == PrivilegeMode.SHIZUKU_AXMANAGER) {
+            return@withContext Result.failure(IllegalStateException("Disabling root modules requires Root"))
+        }
+        runCatching {
+            val clean = moduleId.trim()
+            require(MODULE_ID_REGEX.matches(clean) && !clean.contains("..")) { "Invalid module ID" }
+            execRootCommand("$RESOLVE_DAEMON; \"\$BIN\" --disable-conflict '$clean'")
+            lastRawStatusJson = null
             Unit
         }
     }

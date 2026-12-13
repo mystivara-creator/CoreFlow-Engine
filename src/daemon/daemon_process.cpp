@@ -4,13 +4,17 @@
 #include "coreflow/mount_topology.hpp"
 #include "coreflow/telemetry_samplers.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cerrno>
 #include <charconv>
 #include <csignal>
 #include <cstdlib>
+#include <dirent.h>
 #include <fcntl.h>
 #include <iostream>
+#include <set>
 #include <sstream>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -440,31 +444,148 @@ bool daemonize_process() noexcept {
     return true;
 }
 
-std::string read_conflicting_modules_json() {
+namespace {
+
+bool is_valid_module_id(std::string_view id) noexcept {
+    if (id.empty() || id.size() > 96U) return false;
+    if (id == "." || id == ".." || id.find("..") != std::string_view::npos) return false;
+    for (unsigned char c : id) {
+        if (!(std::isalnum(c) || c == '.' || c == '_' || c == '-')) return false;
+    }
+    return true;
+}
+
+bool is_coreflow_self_module(std::string_view id) noexcept {
+    std::string lower;
+    lower.reserve(id.size());
+    for (unsigned char c : id) lower.push_back(static_cast<char>(std::tolower(c)));
+    return lower == "coreflow" || lower == "coreflow_engine" || lower == "cfae_framework" ||
+           lower.find("coreflow") != std::string::npos || lower.find("cfae") != std::string::npos;
+}
+
+bool is_known_conflicting_module_id(std::string_view id) noexcept {
+    if (!is_valid_module_id(id) || is_coreflow_self_module(id)) return false;
+    std::string lower;
+    lower.reserve(id.size());
+    for (unsigned char c : id) lower.push_back(static_cast<char>(std::tolower(c)));
+    static constexpr const char* kPatterns[] = {
+        "encore", "uperf", "perfmtk", "fas-rs", "fas_rs", "fasrs",
+        "ktweak", "fkm", "thermal_mod", "thermalmod", "disable_thermal",
+        "ram_booster", "rambooster", "zram_swap", "zramswap", "magisk_ram",
+        "scene", "lkt", "nfs", "gputurbo", "celestial", "gameopt",
+        "magisk_opt", "performance_tweak", "cpu_tweak", "governor_tweak"
+    };
+    for (const char* pat : kPatterns) {
+        if (lower.find(pat) != std::string::npos) return true;
+    }
+    return false;
+}
+
+std::string modules_root_dir() {
+    const char* env_mod = std::getenv("COREFLOW_MODULES_DIR");
+    return (env_mod && env_mod[0] != '\0') ? std::string(env_mod) : std::string("/data/adb/modules");
+}
+
+bool module_is_disabled_or_removed(const std::string& mod_dir) noexcept {
+    const std::string disable_path = mod_dir + "/disable";
+    const std::string remove_path = mod_dir + "/remove";
+    return ::access(disable_path.c_str(), F_OK) == 0 || ::access(remove_path.c_str(), F_OK) == 0;
+}
+
+} // namespace
+
+std::vector<std::string> detect_active_conflicting_modules() {
+    std::set<std::string> found;
+    const std::string mod_root = modules_root_dir();
+
+    // 1. Live scan of /data/adb/modules/* (active, non-disabled modules matching known tuning/thermal/RAM conflicts)
+    if (DIR* dp = ::opendir(mod_root.c_str())) {
+        while (struct dirent* ent = ::readdir(dp)) {
+            const std::string_view name(ent->d_name);
+            if (!is_valid_module_id(name) || is_coreflow_self_module(name)) continue;
+            const std::string mod_dir = mod_root + "/" + std::string(name);
+            struct stat st{};
+            if (::lstat(mod_dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+            if (module_is_disabled_or_removed(mod_dir)) continue;
+            if (is_known_conflicting_module_id(name)) {
+                found.insert(std::string(name));
+            }
+        }
+        ::closedir(dp);
+    }
+
+    // 2. Merge with install-time detected_conflicts.json, filtering out any module now disabled/removed
     const char* env_dir = std::getenv("COREFLOW_STATE_DIR");
     const std::string state_dir = (env_dir && env_dir[0] != '\0') ? std::string(env_dir) : std::string(kStateDir);
     const std::string path = state_dir + "/detected_conflicts.json";
     UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK));
-    if (!fd.valid()) return "[]";
+    if (fd.valid()) {
+        struct stat st{};
+        if (::fstat(fd.get(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= 16384) {
+            std::string raw(static_cast<size_t>(st.st_size), '\0');
+            size_t off = 0;
+            while (off < raw.size()) {
+                const ssize_t n = ::read(fd.get(), raw.data() + off, raw.size() - off);
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) break;
+                off += static_cast<size_t>(n);
+            }
+            raw.resize(off);
+            const size_t key = raw.find("\"modules\":[");
+            if (key != std::string::npos) {
+                const size_t start = raw.find('[', key);
+                const size_t end = raw.find(']', start);
+                if (start != std::string::npos && end != std::string::npos && end > start) {
+                    size_t pos = start + 1U;
+                    while (pos < end) {
+                        const size_t q1 = raw.find('"', pos);
+                        if (q1 == std::string::npos || q1 >= end) break;
+                        const size_t q2 = raw.find('"', q1 + 1U);
+                        if (q2 == std::string::npos || q2 >= end) break;
+                        const std::string id = raw.substr(q1 + 1U, q2 - q1 - 1U);
+                        pos = q2 + 1U;
+                        if (!is_valid_module_id(id) || is_coreflow_self_module(id)) continue;
+                        const std::string mod_dir = mod_root + "/" + id;
+                        struct stat mst{};
+                        // If modules dir exists on this system, drop entries that were already disabled or uninstalled
+                        if (::stat(mod_root.c_str(), &mst) == 0 && S_ISDIR(mst.st_mode)) {
+                            struct stat dst{};
+                            if (::lstat(mod_dir.c_str(), &dst) != 0 || !S_ISDIR(dst.st_mode)) continue;
+                            if (module_is_disabled_or_removed(mod_dir)) continue;
+                        }
+                        found.insert(id);
+                    }
+                }
+            }
+        }
+    }
+
+    return std::vector<std::string>(found.begin(), found.end());
+}
+
+bool disable_conflicting_module(std::string_view module_id) {
+    if (!is_valid_module_id(module_id) || is_coreflow_self_module(module_id)) return false;
+    const std::string mod_dir = modules_root_dir() + "/" + std::string(module_id);
     struct stat st{};
-    if (::fstat(fd.get(), &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > 16384) {
-        return "[]";
+    if (::lstat(mod_dir.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) return false;
+    const std::string disable_path = mod_dir + "/disable";
+    UniqueFd fd(::open(disable_path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600));
+    if (!fd.valid()) return false;
+    (void)::fsync(fd.get());
+    return true;
+}
+
+std::string read_conflicting_modules_json() {
+    const auto mods = detect_active_conflicting_modules();
+    if (mods.empty()) return "[]";
+    std::ostringstream out;
+    out << '[';
+    for (size_t i = 0U; i < mods.size(); ++i) {
+        if (i != 0U) out << ',';
+        out << json_str(mods[i]);
     }
-    std::string raw(static_cast<size_t>(st.st_size), '\0');
-    size_t off = 0;
-    while (off < raw.size()) {
-        const ssize_t n = ::read(fd.get(), raw.data() + off, raw.size() - off);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        off += static_cast<size_t>(n);
-    }
-    raw.resize(off);
-    const size_t key = raw.find("\"modules\":[");
-    if (key == std::string::npos) return "[]";
-    const size_t start = raw.find('[', key);
-    const size_t end = raw.find(']', start);
-    if (start == std::string::npos || end == std::string::npos || end < start) return "[]";
-    return raw.substr(start, end - start + 1U);
+    out << ']';
+    return out.str();
 }
 
 std::string serialize_tamper_event_json(const TamperEvent& ev) {

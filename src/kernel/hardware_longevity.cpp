@@ -801,7 +801,8 @@ release_and_fail:
 }
 
 bool HardwareLongevityManager::apply_power_control(
-    bool manual_bypass, bool gaming_mode, bool bypass_on_gaming, uint32_t charge_limit_pct) {
+    bool manual_bypass, bool gaming_mode, bool bypass_on_gaming,
+    uint32_t charge_limit_pct, bool auto_gaming_thermal_bypass) {
     std::vector<PendingLeaseRelease> releases;
     std::string tx_id;
     std::string bypass_node_copy;
@@ -820,6 +821,7 @@ bool HardwareLongevityManager::apply_power_control(
         if (bypass_node_.empty()) {
             bypass_active_ = false;
             ceiling_latched_ = false;
+            gaming_thermal_bypass_latched_ = false;
             soc_floor_latched_ = false;
             bypass_reason_ = "off";
             return false;
@@ -843,7 +845,24 @@ bool HardwareLongevityManager::apply_power_control(
             ceiling_latched_ = false;
         }
 
-        const bool want_bypass = manual_bypass || (bypass_on_gaming && gaming_mode) || ceiling_latched_;
+        // Thermal-Safety Gaming Bypass: automatically cut charging heat at >=39.5C while gaming,
+        // releasing cleanly once battery cools <37.5C or user exits the game.
+        if (!auto_gaming_thermal_bypass || !gaming_mode) {
+            gaming_thermal_bypass_latched_ = false;
+        } else if (!battery_temp_node_.empty() && regular_non_symlink(battery_temp_node_)) {
+            double raw_t = 0.0;
+            if (parse_ascii_double(line(battery_temp_node_), raw_t)) {
+                const double batt_c = (raw_t > 120.0) ? (raw_t / 10.0) : raw_t;
+                if (batt_c >= 39.5) {
+                    gaming_thermal_bypass_latched_ = true;
+                } else if (batt_c < 37.5) {
+                    gaming_thermal_bypass_latched_ = false;
+                }
+            }
+        }
+
+        const bool want_bypass =
+            manual_bypass || (bypass_on_gaming && gaming_mode) || gaming_thermal_bypass_latched_ || ceiling_latched_;
 
         // T3: Hard lithium-ion SOC safety floor (fail-closed if capacity unreadable,
         // auto-release at <= 20%, require >= 25% hysteresis before re-enabling).
@@ -855,6 +874,7 @@ bool HardwareLongevityManager::apply_power_control(
 
         if (soc_floor_latched_) {
             ceiling_latched_ = false;
+            gaming_thermal_bypass_latched_ = false;
             const bool released = !bypass_active_ || rollback_bypass_locked(releases);
             if (!bypass_active_) {
                 bypass_reason_ = want_bypass ? "soc_floor" : "off";
@@ -866,6 +886,7 @@ bool HardwareLongevityManager::apply_power_control(
 
         if (manual_bypass) reason = "manual";
         else if (bypass_on_gaming && gaming_mode) reason = "gaming";
+        else if (gaming_thermal_bypass_latched_) reason = "gaming_thermal";
         else if (ceiling_latched_) reason = "charge_limit";
 
         if (!want_bypass) {

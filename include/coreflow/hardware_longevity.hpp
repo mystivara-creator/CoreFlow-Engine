@@ -68,7 +68,8 @@ public:
 
     /// Apply CFJ4-journaled Bypass Charging & Charge Ceiling % (fail-closed when unsupported)
     bool apply_power_control(bool manual_bypass, bool gaming_mode,
-                             bool bypass_on_gaming, uint32_t charge_limit_pct);
+                             bool bypass_on_gaming, uint32_t charge_limit_pct,
+                             bool auto_gaming_thermal_bypass = false);
 
     /// Apply UFS storage write pacing to minimize write amplification and frame stutter
     bool apply_storage_pacing();
@@ -118,6 +119,7 @@ private:
     bool battery_stepped_{false};
     bool bypass_active_{false};
     bool ceiling_latched_{false};
+    bool gaming_thermal_bypass_latched_{false};
     bool soc_floor_latched_{false};
     uint32_t active_charge_limit_pct_{0};
     std::string bypass_reason_{"off"};

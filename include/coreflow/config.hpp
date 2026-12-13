@@ -54,6 +54,8 @@ struct DaemonConfig {
     bool bypass_on_gaming{false};
     uint32_t charge_limit_pct{0}; // 0 = off, 60..95 = active charge ceiling
     bool night_trickle_charge{false}; // Optional gentle night charging window (23:00-06:00)
+    bool auto_gaming_thermal_bypass{true}; // Auto-engage bypass at >=39.5C during gaming+charging
+    bool auto_disable_conflicts{false};    // Opt-in auto-disable for conflicting 3rd-party perf modules
 
     // [apps] Optional per-app overrides (comma-separated Android package names)
     std::string gaming_apps{};
@@ -195,8 +197,12 @@ struct DaemonConfig {
             return "features";
         }
         if (key == "bypass_charging" || key == "bypass_on_gaming" ||
-            key == "charge_limit_pct" || key == "night_trickle_charge") {
+            key == "charge_limit_pct" || key == "night_trickle_charge" ||
+            key == "auto_gaming_thermal_bypass") {
             return "power";
+        }
+        if (key == "auto_disable_conflicts") {
+            return "general";
         }
         if (key == "gaming_apps" || key == "smoothness_apps" ||
             key == "battery_apps" || key == "excluded_apps") {
@@ -466,6 +472,8 @@ struct DaemonConfig {
             else if (key == "bypass_charging") cfg.bypass_charging = parse_bool(val);
             else if (key == "bypass_on_gaming") cfg.bypass_on_gaming = parse_bool(val);
             else if (key == "night_trickle_charge") cfg.night_trickle_charge = parse_bool(val);
+            else if (key == "auto_gaming_thermal_bypass") cfg.auto_gaming_thermal_bypass = parse_bool(val);
+            else if (key == "auto_disable_conflicts") cfg.auto_disable_conflicts = parse_bool(val);
             else if (key == "charge_limit_pct") {
                 uint32_t v = 0;
                 if (parse_uint32_safe(val, v)) {

@@ -142,6 +142,16 @@ fun SystemTab(
     onResetOemMap: () -> Unit,
     onRollback: () -> Unit,
     onOpenAbout: () -> Unit,
+    notifGamingEnabled: Boolean = true,
+    notifSecurityEnabled: Boolean = true,
+    notifThermalEnabled: Boolean = true,
+    notifLearningEnabled: Boolean = true,
+    onToggleNotifGaming: (Boolean) -> Unit = {},
+    onToggleNotifSecurity: (Boolean) -> Unit = {},
+    onToggleNotifThermal: (Boolean) -> Unit = {},
+    onToggleNotifLearning: (Boolean) -> Unit = {},
+    onToggleAutoGamingThermalBypass: (Boolean) -> Unit = {},
+    onToggleAutoDisableConflicts: (Boolean) -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val blueInk = IosPalette.blue(dark)
@@ -310,6 +320,110 @@ fun SystemTab(
                         title = strings.navBadgesTitle,
                         summary = strings.navBadgesSummary,
                         leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = redInk) },
+                    )
+                }
+            }
+
+            // Engine Safety & Protection (Root only)
+            if (status != null && !status.isNonRootShizuku) {
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "Keamanan Mesin & Konflik" else "Engine Safety & Conflicts",
+                    )
+                }
+                item {
+                    IosGroupedCard {
+                        IosSwitchRow(
+                            checked = status.powerConfig.autoGamingThermalBypass,
+                            onCheckedChange = onToggleAutoGamingThermalBypass,
+                            title = if (strings.isIndonesian) {
+                                "Bypass Otomatis Gaming ≥39.5°C"
+                            } else {
+                                "Auto Gaming Thermal Bypass (≥39.5°C)"
+                            },
+                            summary = if (strings.isIndonesian) {
+                                "Alihkan daya charger langsung ke sistem saat gaming + cas menyentuh 39.5°C"
+                            } else {
+                                "Route charger power directly to system if gaming + charging reaches 39.5°C"
+                            },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = orangeInk) },
+                            enabled = !busy && status.batteryPower.bypassSupported,
+                        )
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosSwitchRow(
+                            checked = status.autoDisableConflicts,
+                            onCheckedChange = onToggleAutoDisableConflicts,
+                            title = if (strings.isIndonesian) {
+                                "Nonaktifkan Otomatis Modul Bentrok"
+                            } else {
+                                "Auto-Disable Conflicting Modules"
+                            },
+                            summary = if (strings.isIndonesian) {
+                                "Otomatis menonaktifkan modul tuning lain yang terdeteksi bentrok (butuh reboot)"
+                            } else {
+                                "Automatically disable detected conflicting tuning modules (reboot required)"
+                            },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Settings, tint = redInk) },
+                            enabled = !busy,
+                        )
+                    }
+                }
+            }
+
+            // Live 4-Channel Notification Controls (Root & Non-Root parity)
+            item {
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Notifikasi Langsung (4 Saluran)" else "Live Notifications (4 Channels)",
+                )
+            }
+            item {
+                IosGroupedCard {
+                    IosSwitchRow(
+                        checked = notifGamingEnabled,
+                        onCheckedChange = onToggleNotifGaming,
+                        title = if (strings.isIndonesian) "Sesi Gaming" else "Gaming Sessions",
+                        summary = if (strings.isIndonesian) {
+                            "Info mulai game dan ringkasan FPS/suhu setelah sesi ≥1 menit"
+                        } else {
+                            "Game start alerts and FPS/thermal summary after ≥1 min sessions"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Home, tint = greenInk) },
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
+                        checked = notifSecurityEnabled,
+                        onCheckedChange = onToggleNotifSecurity,
+                        title = if (strings.isIndonesian) "Sovereign Guard & Konflik" else "Sovereign Guard & Conflicts",
+                        summary = if (strings.isIndonesian) {
+                            "Peringatan TamperBlocked dan modul bentrok (cooldown 5 menit)"
+                        } else {
+                            "TamperBlocked and conflicting module alerts (5-min cooldown)"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Settings, tint = redInk) },
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
+                        checked = notifThermalEnabled,
+                        onCheckedChange = onToggleNotifThermal,
+                        title = if (strings.isIndonesian) "Keamanan Termal & Pengisian" else "Thermal & Charging Safety",
+                        summary = if (strings.isIndonesian) {
+                            "Thermal Guard (≥42°C), Bypass Charging, dan Night Trickle"
+                        } else {
+                            "Thermal Guard (≥42°C), Bypass Charging, and Night Trickle"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Timer, tint = orangeInk) },
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
+                        checked = notifLearningEnabled,
+                        onCheckedChange = onToggleNotifLearning,
+                        title = if (strings.isIndonesian) "Observasi & Evaluasi Mandiri" else "Observation & Self-Evaluation",
+                        summary = if (strings.isIndonesian) {
+                            "Status selesai observasi 24–48 jam dan deteksi drift sistem"
+                        } else {
+                            "24–48h observation completion and self-evaluation drift alerts"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                     )
                 }
             }

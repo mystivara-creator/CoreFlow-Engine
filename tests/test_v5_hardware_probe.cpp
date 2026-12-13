@@ -366,6 +366,25 @@ int main() {
         assert(busy.has_value() && std::abs(*busy - 63.0) < 0.1);
     }
 
+    // 8. Read-only CPUIdle topology discovery (driver, governor, C-state count)
+    {
+        const fs::path idle_root = root / "cpuidle_test";
+        const fs::path isys = idle_root / "sys";
+        const fs::path iproc = idle_root / "proc";
+        fs::create_directories(iproc);
+        write_file(isys / "devices/system/cpu/cpuidle/current_driver", "psci_idle\n");
+        write_file(isys / "devices/system/cpu/cpuidle/current_governor", "menu\n");
+        write_file(isys / "devices/system/cpu/cpu0/cpuidle/state0/name", "WFI\n");
+        write_file(isys / "devices/system/cpu/cpu0/cpuidle/state1/name", "cpu-sleep\n");
+        write_file(isys / "devices/system/cpu/cpu0/cpuidle/state2/name", "cluster-sleep\n");
+
+        HardwareProbe iprobe(isys.string(), iproc.string());
+        const HardwareTopology itopo = iprobe.discover();
+        assert(itopo.cpuidle.driver == "psci_idle");
+        assert(itopo.cpuidle.governor == "menu");
+        assert(itopo.cpuidle.state_count == 3U);
+    }
+
     fs::remove_all(root);
     std::cout << "v5 HardwareProbe tests passed\n";
     return 0;

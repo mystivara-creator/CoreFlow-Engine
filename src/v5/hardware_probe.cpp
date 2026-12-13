@@ -934,6 +934,22 @@ HardwareTopology HardwareProbe::discover() const noexcept {
         }
     }
 
+    // 6c. CPUIdle / C-State read-only topology (deep-sleep awareness, zero C-state disabling)
+    {
+        const fs::path idle_root = sys / "devices/system/cpu/cpuidle";
+        if (is_regular_readable(idle_root / "current_driver")) {
+            topo.cpuidle.driver = read_first_line(idle_root / "current_driver");
+        }
+        if (is_regular_readable(idle_root / "current_governor")) {
+            topo.cpuidle.governor = read_first_line(idle_root / "current_governor");
+        }
+        for (const auto& st_dir : child_dirs(sys / "devices/system/cpu/cpu0/cpuidle", 16U)) {
+            if (st_dir.filename().string().rfind("state", 0) == 0) {
+                ++topo.cpuidle.state_count;
+            }
+        }
+    }
+
     // 7. Backlights, Display Power (OLED/DRM/FB) & Live Refresh Rate (DRM + Graphics + Xiaomi mi_display + SDE CRTC)
     {
         for (const auto& bl : child_dirs(sys / "class/backlight", 16U)) {

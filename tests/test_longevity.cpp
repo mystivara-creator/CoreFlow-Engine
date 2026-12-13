@@ -339,6 +339,42 @@ int main() {
         assert(tel.charge_limit_ua == 0U);
         const auto probed = coreflow::HardwareLongevityManager::probe_battery_telemetry(hq_sys.string());
         assert(probed.charge_limit_ua == 0U);
+
+        // 9. Gaming Thermal-Safety Auto-Bypass (>= 39.5 C latches gaming_thermal, holds at 38.5 C, releases < 37.5 C)
+        const auto gt_sys = root / "sys_gaming_thermal_bp";
+        const auto gt_bat = gt_sys / "class" / "power_supply" / "battery";
+        put(gt_bat / "type", "Battery");
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "capacity", "65");
+        put(gt_bat / "temp", "380"); // 38.0 C -> below 39.5 C, should NOT engage
+        put(gt_bat / "input_suspend", "0");
+
+        coreflow::HardwareLongevityManager mgr7(coord2, gt_sys.string(), (root / "proc").string());
+        mgr7.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(mgr7.is_bypass_supported());
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+
+        // Cross 39.5 C while Gaming + Charging -> latches gaming_thermal bypass
+        put(gt_bat / "temp", "396");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "1");
+        assert(mgr7.sample_battery_telemetry().bypass_reason == "gaming_thermal");
+
+        // Hysteresis hold at 38.5 C (>= 37.5 C) -> remains latched
+        put(gt_bat / "temp", "385");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "1");
+
+        // Cools below 37.5 C -> releases cleanly
+        put(gt_bat / "temp", "372");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+        assert(coord2.active_leases().empty());
     }
 
     fs::remove_all(root);

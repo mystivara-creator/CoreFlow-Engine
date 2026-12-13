@@ -62,6 +62,12 @@ struct DiscoveredKnob {
     bool is_emmc_media{false};
     bool is_performance_capable{false};
     bool is_big_or_mid_cluster{false};
+    std::vector<std::string> eas_candidates;
+    size_t active_eas_idx{0};
+    uint64_t eas_eval_samples{0};
+    uint64_t eas_bad_samples{0};
+    uint64_t eas_window_start_ms{0};
+    uint64_t eas_locked_until_ms{0};
     std::vector<uint64_t> opp_table_khz;
 };
 
@@ -86,6 +92,10 @@ struct SymbioticHints {
     double scheduler_responsiveness_scale{1.0}; // 0.70..1.00 coupled scheduler responsiveness
     double thermal_stepdown_lead{0.0};          // 0.00..0.15 coupled thermal headroom lead
     double io_psi{0.0};                         // Live I/O PSI avg10 for physics-coupled writeback
+    double battery_temp_c{-1.0};                // Live battery/chassis temp for demand-gated gaming governor
+    double p99_deadline_util{-1.0};             // Live p99 frame-budget utilization (e.g. 0.85 = 85% of budget)
+    double render_pressure{0.0};                // Live render pressure (0..1)
+    double runqueue_delay_ms{0.0};              // Live schedstat runqueue delay for EAS self-correction
 };
 
 class SemanticKnobEngine {

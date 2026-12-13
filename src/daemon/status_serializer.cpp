@@ -324,6 +324,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"powerConfig\":{"
         << "\"bypassCharging\":" << (s.config.bypass_charging ? "true" : "false")
         << ",\"bypassOnGaming\":" << (s.config.bypass_on_gaming ? "true" : "false")
+        << ",\"autoGamingThermalBypass\":" << (s.config.auto_gaming_thermal_bypass ? "true" : "false")
         << ",\"chargeLimitPct\":" << s.config.charge_limit_pct
         << ",\"nightTrickleCharge\":" << (s.config.night_trickle_charge ? "true" : "false")
         << "}"
@@ -399,6 +400,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"flushCount\":" << s.silicon_edp.flush_count
         << "}"
         << ",\"conflictingModules\":" << (s.conflicting_modules_json.empty() ? "[]" : s.conflicting_modules_json)
+        << ",\"autoDisableConflicts\":" << (s.config.auto_disable_conflicts ? "true" : "false")
         << ",\"hardware\":{"
         << "\"socModel\":" << json_str(s.topo.soc_model)
         << ",\"kernelVersion\":" << json_str(s.topo.kernel_version)
@@ -582,6 +584,10 @@ std::string build_atlas_json() {
         << ",\"bbrAvailable\":" << (!topo.network.preferred_bbr_algo.empty() ? "true" : "false")
         << ",\"preferredBbr\":" << json_str(topo.network.preferred_bbr_algo)
         << ",\"defaultQdisc\":" << json_str(topo.network.baseline_qdisc)
+        << "}"
+        << ",\"cpuidle\":{\"driver\":" << json_str(topo.cpuidle.driver)
+        << ",\"governor\":" << json_str(topo.cpuidle.governor)
+        << ",\"stateCount\":" << topo.cpuidle.state_count
         << "}"
         << ",\"gpu\":{\"available\":" << (topo.gpu.available ? "true" : "false")
         << ",\"model\":" << json_str(topo.gpu.model)

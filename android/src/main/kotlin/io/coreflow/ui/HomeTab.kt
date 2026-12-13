@@ -104,6 +104,7 @@ fun HomeTab(
     shizukuProviderLabel: String = "Shizuku / AxManager",
     shizukuBinderAlive: Boolean = false,
     onConnectShizuku: () -> Unit = {},
+    onDisableConflict: (String) -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val blueInk = IosPalette.blue(dark)
@@ -113,6 +114,7 @@ fun HomeTab(
     val redInk = IosPalette.red(dark)
     val tealInk = IosPalette.teal(dark)
     val purpleInk = IosPalette.purple(dark)
+    var pendingDisableConflict by remember { mutableStateOf<String?>(null) }
     val pullState = rememberPullToRefreshState()
 
     PullToRefresh(
@@ -999,6 +1001,83 @@ fun HomeTab(
                                 height = 42.dp,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                    }
+                }
+            }
+
+            val conflicts = if (status?.isNonRootShizuku == true) emptyList() else status?.conflictingModules.orEmpty()
+            if (conflicts.isNotEmpty()) {
+                item {
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "Modul Bentrok Terdeteksi (${conflicts.size})"
+                                } else {
+                                    "Conflicting Modules Detected (${conflicts.size})"
+                                },
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            HeroStatusBadge(
+                                text = if (strings.isIndonesian) "BENTROK" else "CONFLICT",
+                                accent = redInk,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Modul berikut dapat berebut kendali kernel dengan CoreFlow. Nonaktifkan 1-tap (berlaku setelah reboot)."
+                            } else {
+                                "These modules may fight CoreFlow over kernel knobs. Disable 1-tap (takes effect after reboot)."
+                            },
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        conflicts.forEachIndexed { idx, modId ->
+                            if (idx > 0) Spacer(Modifier.height(8.dp))
+                            val confirming = pendingDisableConflict == modId
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = modId,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.size(10.dp))
+                                if (!confirming) {
+                                    IosSecondaryButton(
+                                        text = if (strings.isIndonesian) "Nonaktifkan" else "Disable",
+                                        onClick = { pendingDisableConflict = modId },
+                                        enabled = !busy,
+                                        height = 36.dp,
+                                    )
+                                } else {
+                                    IosPrimaryButton(
+                                        text = if (strings.isIndonesian) "Konfirmasi" else "Confirm",
+                                        onClick = {
+                                            pendingDisableConflict = null
+                                            onDisableConflict(modId)
+                                        },
+                                        enabled = !busy,
+                                        height = 36.dp,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -413,7 +413,7 @@ object NonRootAutonomousEngine {
             }
 
             val lowBatteryEco = !battery.charging && (battery.capacityPct ?: 100) in 1..20
-            val thermalGuard = thermalStatus >= 3 || (refBattC != null && refBattC >= 43.5f)
+            val thermalGuard = thermalStatus >= 3 || (refBattC != null && refBattC >= 42.0f)
             val thermalEmergency = thermalStatus >= 4 || (refBattC != null && refBattC >= 52.0f)
             if (thermalGuard && !prevThermalGuard) {
                 thermalGuardEvents++
@@ -493,8 +493,8 @@ object NonRootAutonomousEngine {
             if (!paused && isGame && Build.VERSION.SDK_INT >= 33) {
                 val baselineMode = captureGameModeBaseline(context, fgPkg)
                 val desiredGameMode = when {
-                    thermalGuard || thermalEmergency || lowBatteryEco || (refBattC != null && refBattC >= 41.0f) -> "battery"
-                    refBattC == null || refBattC < 39.5f -> "performance"
+                    thermalGuard || thermalEmergency || lowBatteryEco || (refBattC != null && refBattC >= 40.5f) -> "battery"
+                    refBattC == null || refBattC < 38.5f -> "performance"
                     else -> "standard"
                 }
                 if (baselineMode != null && appliedGameModes[fgPkg] != desiredGameMode) {

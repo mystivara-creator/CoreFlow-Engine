@@ -497,6 +497,42 @@ int main() {
         assert(read_file(tfo) == "1");
         assert(read_file(add_rnd) == "1");
         assert(read_file(gov_node) == "schedutil");
+
+        // 11. Demand-gated performance governor (<38 C + real demand only) & evidence-driven EAS self-correction (6h cooldown)
+        // 11a) Warm gaming (>= 38.0 C) must NOT switch to performance even with boost_gpu_memory_supply=true
+        SymbioticHints warm_game{};
+        warm_game.boost_gpu_memory_supply = true;
+        warm_game.battery_temp_c = 38.5;
+        warm_game.p99_deadline_util = 1.05;
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, 0.55, 0.5, 300000, false, warm_game);
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // 11b) Cool gaming without actual demand (lobby/menu) must stay on EAS governor
+        SymbioticHints lobby_game{};
+        lobby_game.battery_temp_c = 34.0;
+        lobby_game.p99_deadline_util = 0.45;
+        lobby_game.render_pressure = 0.25;
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, 0.55, 0.5, 301000, false, lobby_game);
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // 11c) Evidence-driven EAS self-correction: 30+ degraded samples over >= 15 min switches sugov_ext -> schedutil
+        //      and locks it for 6 hours (anti-flapping).
+        SymbioticHints bad_sched{};
+        bad_sched.runqueue_delay_ms = 6.5;
+        bad_sched.p99_deadline_util = 1.25;
+        uint64_t ts = 400000ULL;
+        for (int i = 0; i < 32; ++i) {
+            exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, ts, false, bad_sched);
+            ts += 30000ULL; // 32 * 30s = 16 min >= 15 min window
+        }
+        assert(read_file(gov_node) == "schedutil");
+        // Within 6-hour cooldown, further degraded samples must NOT flap back to sugov_ext
+        for (int i = 0; i < 32; ++i) {
+            exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, ts, false, bad_sched);
+            ts += 30000ULL;
+        }
+        assert(read_file(gov_node) == "schedutil");
+        exp_engine.rollback_all();
     }
 
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");

@@ -612,18 +612,18 @@ void SemanticKnobEngine::discover(
     //     schedutil/powersave/conservative, while keeping CFJ4 baseline rollback 100% intact.
     for (const auto& cluster : topo.cpu_clusters) {
         if (cluster.governor_path.empty() || seen.contains(cluster.governor_path)) continue;
-        std::string target_gov;
+        std::vector<std::string> eas_cands;
         if (!cluster.available_governors.empty()) {
             for (const char* pref : {"walt", "sugov_ext", "sched_pixel", "energy_step", "schedhorizon", "schedutil"}) {
                 if (std::find(cluster.available_governors.begin(),
                               cluster.available_governors.end(), pref) != cluster.available_governors.end()) {
-                    target_gov = pref;
-                    break;
+                    eas_cands.emplace_back(pref);
                 }
             }
         }
-        if (target_gov.empty()) target_gov = cluster.governor;
+        std::string target_gov = !eas_cands.empty() ? eas_cands.front() : cluster.governor;
         if (target_gov.empty()) continue;
+        if (eas_cands.empty()) eas_cands.push_back(target_gov);
         const bool has_perf = std::find(cluster.available_governors.begin(),
                                         cluster.available_governors.end(),
                                         "performance") != cluster.available_governors.end();
@@ -634,6 +634,7 @@ void SemanticKnobEngine::discover(
         gk.kind = KnobValueKind::StringToken;
         gk.baseline_value = cluster.governor;
         gk.target_string = target_gov;
+        gk.eas_candidates = std::move(eas_cands);
         gk.is_performance_capable = has_perf;
         gk.is_big_or_mid_cluster = (cluster.role == v5::ClusterRole::Big || cluster.role == v5::ClusterRole::Mid);
         gk.apply_in_launch_burst = true;
@@ -943,7 +944,7 @@ void SemanticKnobEngine::apply(
     // Phase 2: Apply active knobs in ascending order (downmigrate lowers before upmigrate).
     std::reverse(to_apply.begin(), to_apply.end());
     for (size_t idx : to_apply) {
-        const auto& knob = knobs_[idx];
+        auto& knob = knobs_[idx];
         std::string target;
         switch (knob.kind) {
             case KnobValueKind::BoolToggle: {
@@ -968,11 +969,46 @@ void SemanticKnobEngine::apply(
                 break;
             }
             case KnobValueKind::StringToken: {
-                if (knob.family == KnobFamily::CpuGovernor &&
-                    knob.is_performance_capable && knob.is_big_or_mid_cluster &&
-                    is_gaming && !thermal_guard && scale >= 0.94 && !battery_profile &&
-                    hints.boost_gpu_memory_supply) {
-                    target = "performance";
+                if (knob.family == KnobFamily::CpuGovernor) {
+                    // Evidence-driven EAS self-correction (15-min window, >=30 active samples, 6h anti-flapping cooldown)
+                    if ((is_interactive || is_gaming) && !thermal_guard &&
+                        knob.eas_candidates.size() >= 2U && now_ms >= knob.eas_locked_until_ms) {
+                        if (knob.eas_window_start_ms == 0U) knob.eas_window_start_ms = now_ms;
+                        ++knob.eas_eval_samples;
+                        const bool degraded =
+                            (hints.runqueue_delay_ms > 4.0) ||
+                            (hints.p99_deadline_util > 1.15);
+                        if (degraded) ++knob.eas_bad_samples;
+                        if (knob.eas_eval_samples >= 30U &&
+                            now_ms >= knob.eas_window_start_ms + 900'000ULL) {
+                            const double bad_ratio =
+                                static_cast<double>(knob.eas_bad_samples) /
+                                static_cast<double>(knob.eas_eval_samples);
+                            if (bad_ratio >= 0.40) {
+                                knob.active_eas_idx = (knob.active_eas_idx + 1U) % knob.eas_candidates.size();
+                                knob.target_string = knob.eas_candidates[knob.active_eas_idx];
+                                knob.eas_locked_until_ms = now_ms + 21'600'000ULL; // 6-hour anti-flapping cooldown
+                            }
+                            knob.eas_eval_samples = 0U;
+                            knob.eas_bad_samples = 0U;
+                            knob.eas_window_start_ms = now_ms;
+                        }
+                    }
+                    // Demand-gated performance governor: Big/Mid only when Gaming + cool (<38C) +
+                    // scale >= 0.95 + genuine frame/render demand (never wasted heat on light games).
+                    const bool cool_for_perf =
+                        (hints.battery_temp_c < 0.0 || hints.battery_temp_c < 38.0);
+                    const bool demand_for_perf =
+                        (hints.p99_deadline_util >= 0.85) ||
+                        (hints.render_pressure >= 0.70) ||
+                        hints.boost_gpu_memory_supply;
+                    if (knob.is_performance_capable && knob.is_big_or_mid_cluster &&
+                        is_gaming && !thermal_guard && scale >= 0.95 && !battery_profile &&
+                        cool_for_perf && demand_for_perf) {
+                        target = "performance";
+                    } else {
+                        target = knob.target_string;
+                    }
                 } else {
                     target = knob.target_string;
                 }

@@ -15,6 +15,7 @@
 #include <string_view>
 #include <sys/types.h>
 #include <unordered_map>
+#include <vector>
 
 namespace coreflow::daemon {
 
@@ -57,6 +58,8 @@ void load_preloader_state(engine::AppPreloader& preloader,
 void escape_app_cgroups_and_protect_oom();
 [[nodiscard]] bool daemonize_process() noexcept;
 
+[[nodiscard]] std::vector<std::string> detect_active_conflicting_modules();
+[[nodiscard]] bool disable_conflicting_module(std::string_view module_id);
 [[nodiscard]] std::string read_conflicting_modules_json();
 [[nodiscard]] std::string serialize_tamper_event_json(const TamperEvent& ev);
 void dispatch_tamper_broadcast(const TamperEvent& ev) noexcept;
