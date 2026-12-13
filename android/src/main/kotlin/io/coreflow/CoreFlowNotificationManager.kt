@@ -172,11 +172,11 @@ object CoreFlowNotificationManager {
                     postNotification(context, CHANNEL_GAMING, ID_GAMING, title, body, highPriority = false)
                 }
             } else {
-                if (status.measuredFps >= 10f) {
-                    gameFpsSum += status.measuredFps
+                if (status.hyperFluid.measuredFps >= 10f) {
+                    gameFpsSum += status.hyperFluid.measuredFps
                     gameFpsSamples++
                 }
-                status.p99FrameTimeMs?.takeIf { it > 0f && it < 200f }?.let {
+                status.hyperFluid.p99FrameTimeMs?.takeIf { it > 0f && it < 200f }?.let {
                     gameP99Sum += it
                     gameP99Samples++
                 }
