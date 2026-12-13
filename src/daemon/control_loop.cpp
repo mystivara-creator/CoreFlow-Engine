@@ -2105,11 +2105,14 @@ int ControlLoopOrchestrator::run() {
             live_status.silicon_edp = edp_calibrator.snapshot();
             v6::CausalObservation cobs{};
             cobs.now_ms = now_ms;
+            cobs.wall_epoch_ms = clock_epoch_ms();
             cobs.dt_sec = elapsed;
             cobs.screen_off = screen_off;
             cobs.boot_settle = boot_dec.boot_settle_active;
+            cobs.observing = system_learner.is_observing();
             cobs.thermal_guard = effective_thermal_guard;
             cobs.inspection_mode = config.inspection_mode;
+            cobs.launch_burst_active = (live_status.ctx.mode == ContextMode::LaunchBurst);
             cobs.uclamp_cap_active = (live_status.envelope_stats.eas_top_app_cap_pct <= v6::CausalVerifier::kMaxUclampTrialCapPct);
             cobs.uclamp_cap_pct = live_status.envelope_stats.eas_top_app_cap_pct;
             cobs.gpu_cap_active = live_status.envelope_stats.gpu_cap_active;
@@ -2145,6 +2148,18 @@ int ControlLoopOrchestrator::run() {
                             " (" + std::to_string(snap.samples) + " trials, score=" +
                             std::to_string(safe_num(snap.score)) + "); rolled back via BaselineStore",
                         "rolled_back", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+                }
+            }
+            if (cres.newly_reprobed_mask != 0U) {
+                for (size_t di = 0U; di < v6::CausalVerifier::kDomainCount; ++di) {
+                    if ((cres.newly_reprobed_mask & (1U << di)) == 0U) continue;
+                    const auto dom = static_cast<v6::CausalDomain>(di);
+                    decision_journal.record(
+                        clock_epoch_ms(), "causal", "CausalReprobe",
+                        std::string("24h self-healing re-probe re-enabled ") +
+                            v6::CausalVerifier::domain_key(dom) +
+                            " for fresh high-SNR verification",
+                        "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
                 }
             }
         }

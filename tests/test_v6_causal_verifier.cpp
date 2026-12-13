@@ -1097,6 +1097,229 @@ void test_thermal_uclamp_cap_light_load_and_shallow_cap_precondition() {
     std::cout << "[PASS] ThermalUclampCap preconditions, VerifiedEffective hysteresis & CFEM1->CFEM2 auto-upgrade\n";
 }
 
+void test_cfem3_anti_premature_bypass_and_self_healing_reprobe() {
+    CausalVerifier verifier;
+    verifier.initialize("", "6.6.118-android15", "MT6769_HYPEROS2");
+    uint64_t now_ms = 10000ULL;
+    CausalObserveResult res{};
+
+    // 1. MT6769 field regression: ThermalGpuCap under low-power SkiaVK UI blur (65% GPU, 1550 mW)
+    //    with -2.9% fuel-gauge noise across 16 trials MUST NOT record samples or bypass!
+    {
+        CausalObservation pre{};
+        pre.cpu_util_pct = 26.0;
+        pre.gpu_busy_pct = 65.0;
+        pre.power_available = true;
+        pre.charging = false;
+        pre.power_mw = 1550.0;
+        pre.gpu_cap_active = false;
+
+        CausalObservation post = pre;
+        post.gpu_cap_active = true;
+        post.power_mw = 1595.0; // +2.9% display/fuel-gauge noise
+
+        for (int k = 0; k < 16; ++k) {
+            run_matched_trial(verifier, now_ms, pre, post, res);
+        }
+        const auto snap = verifier.domain_snapshot(CausalDomain::ThermalGpuCap);
+        assert(snap.samples == 0U);
+        assert(snap.state == CausalState::Probing);
+        assert(!verifier.is_bypassed(CausalDomain::ThermalGpuCap, false));
+    }
+
+    // 2. MT6769 field regression: StorageMemoryTuning during LaunchBurst app-open I/O spikes
+    //    AND unmatched CPU-ramp spikes MUST NOT blame StorageMemoryTuning or bypass in 5 trials!
+    {
+        CausalObservation pre{};
+        pre.cpu_util_pct = 20.0;
+        pre.gpu_busy_pct = 10.0;
+        pre.io_psi = 9.0;
+        pre.refault_file_per_sec = 250.0;
+        pre.storage_memory_active = false;
+
+        CausalObservation post_launch = pre;
+        post_launch.launch_burst_active = true;
+        post_launch.storage_memory_active = true;
+        post_launch.io_psi = 30.0;
+        post_launch.refault_file_per_sec = 900.0;
+
+        for (int k = 0; k < 8; ++k) {
+            run_matched_trial(verifier, now_ms, pre, post_launch, res);
+        }
+        assert(verifier.domain_snapshot(CausalDomain::StorageMemoryTuning).samples == 0U);
+        assert(!verifier.is_bypassed(CausalDomain::StorageMemoryTuning, false));
+
+        // Unmatched CPU jump (20% -> 58%, delta=38% > 24%) during app-switch I/O spike
+        CausalObservation post_jump = pre;
+        post_jump.cpu_util_pct = 58.0;
+        post_jump.storage_memory_active = true;
+        post_jump.io_psi = 26.0;
+        post_jump.refault_file_per_sec = 800.0;
+
+        for (int k = 0; k < 6; ++k) {
+            run_matched_trial(verifier, now_ms, pre, post_jump, res);
+        }
+        assert(verifier.domain_snapshot(CausalDomain::StorageMemoryTuning).samples == 0U);
+        assert(!verifier.is_bypassed(CausalDomain::StorageMemoryTuning, false));
+    }
+
+    // 3. MT6769 field regression: SemanticCpuGpuBoost workload-ramp power rise (+16% CPU, +9% power)
+    //    MUST NOT score as wasted power, AND mixed evidence (positive + noisy trials) MUST NOT bypass at 5 samples!
+    {
+        CausalObservation pre{};
+        pre.cpu_util_pct = 24.0;
+        pre.gpu_busy_pct = 32.0;
+        pre.power_available = true;
+        pre.power_mw = 1450.0;
+        pre.jank_ratio = 0.0;
+        pre.starvation_pressure = 0.02;
+        pre.semantic_boost_active = false;
+
+        CausalObservation post_ramp = pre;
+        post_ramp.cpu_util_pct = 40.0; // +16% CPU jump (> 10% tight power-match limit)
+        post_ramp.power_mw = 1580.0;   // +9% power explained by higher workload
+        post_ramp.semantic_boost_active = true;
+
+        for (int k = 0; k < 6; ++k) {
+            run_matched_trial(verifier, now_ms, pre, post_ramp, res);
+        }
+        assert(verifier.domain_snapshot(CausalDomain::SemanticCpuGpuBoost).samples == 0U);
+
+        // Mixed evidence: 2 genuinely positive UX trials (+0.15) followed by 3 slightly negative noise trials (-0.11)
+        CausalObservation mpre{};
+        mpre.cpu_util_pct = 62.0;
+        mpre.gpu_busy_pct = 64.0;
+        mpre.power_available = true;
+        mpre.power_mw = 3100.0;
+        mpre.jank_ratio = 0.08;
+        mpre.starvation_pressure = 0.30;
+        mpre.semantic_boost_active = false;
+
+        CausalObservation mpost_good = mpre;
+        mpost_good.semantic_boost_active = true;
+        mpost_good.jank_ratio = 0.02; // +0.15 UX gain
+
+        CausalObservation mpost_bad = mpre;
+        mpost_bad.semantic_boost_active = true;
+        mpost_bad.jank_ratio = 0.13;          // -0.125 noisy regression
+        mpost_bad.starvation_pressure = 0.42; // -0.18 starvation regression
+
+        for (int k = 0; k < 2; ++k) run_matched_trial(verifier, now_ms, mpre, mpost_good, res);
+        for (int k = 0; k < 3; ++k) run_matched_trial(verifier, now_ms, mpre, mpost_bad, res);
+        const auto mixed_snap = verifier.domain_snapshot(CausalDomain::SemanticCpuGpuBoost);
+        assert(mixed_snap.samples == 5U);
+        assert(mixed_snap.score <= 0.0); // Even with score <= 0 at 5 samples, mixed-evidence hysteresis holds Probing!
+        assert(mixed_snap.state == CausalState::Probing);
+        assert(!verifier.is_bypassed(CausalDomain::SemanticCpuGpuBoost, false));
+
+        // 5 more sustained negative trials (total 10, score <= 0.0) -> now legitimately bypasses!
+        for (int k = 0; k < 5; ++k) run_matched_trial(verifier, now_ms, mpre, mpost_bad, res);
+        assert(verifier.domain_snapshot(CausalDomain::SemanticCpuGpuBoost).samples == 10U);
+        assert(verifier.is_bypassed(CausalDomain::SemanticCpuGpuBoost, false));
+    }
+
+    // 4. 24-Hour Self-Healing Re-Probe + Max-2-Epoch Anti-Oscillation + CFEM3 Persistence + CFEM2 Auto-Upgrade
+    {
+        const fs::path tmp = fs::temp_directory_path() / ("coreflow_cfem3_reprobe_" + std::to_string(::getpid()));
+        std::error_code ec;
+        fs::remove_all(tmp, ec);
+        fs::create_directories(tmp);
+
+        // 4a) Legacy CFEM2 map with stale bypasses auto-unlinks cleanly on CFEM3 upgrade!
+        {
+            std::ofstream legacy(tmp / "device_effectiveness.map", std::ios::trunc);
+            legacy << "CFEM2\t6.6.118-android15\tMT6769_HYPEROS2\n"
+                   << "thermal_gpu_cap\tbypassed\t16\t-0.0294\t100\n"
+                   << "semantic_cpu_gpu_boost\tbypassed\t5\t-0.0028\t100\n"
+                   << "storage_memory_tuning\tbypassed\t5\t-0.1200\t100\n";
+        }
+        CausalVerifier reprobe_v;
+        reprobe_v.initialize(tmp.string(), "6.6.118-android15", "MT6769_HYPEROS2");
+        assert(reprobe_v.probing_count() == CausalVerifier::kDomainCount);
+        assert(!fs::exists(tmp / "device_effectiveness.map"));
+
+        // 4b) Drive ThermalGpuCap to BypassedIneffective (Epoch 1) using wall_epoch_ms
+        uint64_t t_wall = 1'700'000'000'000ULL;
+        uint64_t t_mono = 10000ULL;
+        CausalObservation pre{};
+        pre.cpu_util_pct = 60.0;
+        pre.gpu_busy_pct = 75.0;
+        pre.power_available = true;
+        pre.power_mw = 3600.0;
+        pre.wall_epoch_ms = t_wall;
+
+        CausalObservation post_noop = pre;
+        post_noop.gpu_cap_active = true;
+
+        for (int k = 0; k < 5; ++k) {
+            pre.wall_epoch_ms = t_wall;
+            post_noop.wall_epoch_ms = t_wall + 15000ULL;
+            run_matched_trial(reprobe_v, t_mono, pre, post_noop, res);
+            t_wall += 20000ULL;
+        }
+        assert(reprobe_v.is_bypassed(CausalDomain::ThermalGpuCap, false));
+        assert(reprobe_v.domain_snapshot(CausalDomain::ThermalGpuCap).bypass_epochs == 1U);
+
+        // Persist CFEM3 & reload across simulated reboot
+        assert(reprobe_v.flush_if_significant());
+        CausalVerifier reloaded;
+        reloaded.initialize(tmp.string(), "6.6.118-android15", "MT6769_HYPEROS2");
+        assert(reloaded.is_bypassed(CausalDomain::ThermalGpuCap, false));
+        assert(reloaded.domain_snapshot(CausalDomain::ThermalGpuCap).bypass_epochs == 1U);
+
+        // +12 hours: still bypassed
+        CausalObservation tick12 = pre;
+        tick12.now_ms = 5000ULL;
+        tick12.wall_epoch_ms = t_wall + 43'200'000ULL;
+        auto r12 = reloaded.observe(tick12);
+        assert(r12.newly_reprobed_mask == 0U);
+        assert(reloaded.is_bypassed(CausalDomain::ThermalGpuCap, false));
+
+        // +24 hours: self-healing re-probe fires cleanly!
+        CausalObservation tick24 = pre;
+        tick24.now_ms = 6000ULL;
+        tick24.wall_epoch_ms = t_wall + CausalVerifier::kBypassReprobeCooldownMs + 60'000ULL;
+        auto r24 = reloaded.observe(tick24);
+        assert((r24.newly_reprobed_mask & (1U << static_cast<uint32_t>(CausalDomain::ThermalGpuCap))) != 0U);
+        assert(!reloaded.is_bypassed(CausalDomain::ThermalGpuCap, false));
+        assert(reloaded.domain_snapshot(CausalDomain::ThermalGpuCap).state == CausalState::Probing);
+
+        // Epoch 2 also proves stubbed no-op -> bypasses permanently (bypass_epochs == 2) & does NOT oscillate at +72h!
+        uint64_t t_wall2 = tick24.wall_epoch_ms + 1000ULL;
+        uint64_t t_mono2 = 10000ULL;
+        for (int k = 0; k < 5; ++k) {
+            pre.wall_epoch_ms = t_wall2;
+            post_noop.wall_epoch_ms = t_wall2 + 15000ULL;
+            run_matched_trial(reloaded, t_mono2, pre, post_noop, res);
+            t_wall2 += 20000ULL;
+        }
+        assert(reloaded.is_bypassed(CausalDomain::ThermalGpuCap, false));
+        assert(reloaded.domain_snapshot(CausalDomain::ThermalGpuCap).bypass_epochs == CausalVerifier::kMaxAutoBypassEpochs);
+
+        CausalObservation tick72 = pre;
+        tick72.now_ms = t_mono2 + 1000ULL;
+        tick72.wall_epoch_ms = t_wall2 + 3ULL * CausalVerifier::kBypassReprobeCooldownMs;
+        auto r72 = reloaded.observe(tick72);
+        assert(r72.newly_reprobed_mask == 0U);
+        assert(reloaded.is_bypassed(CausalDomain::ThermalGpuCap, false));
+
+        // 4c) Observing sanctuary flag resets trial state and never records samples
+        CausalVerifier obs_v;
+        obs_v.initialize("", "6.6.118", "OBS");
+        CausalObservation obs_pre = pre;
+        obs_pre.observing = true;
+        CausalObservation obs_post = post_noop;
+        obs_post.observing = true;
+        uint64_t obs_t = 10000ULL;
+        for (int k = 0; k < 6; ++k) run_matched_trial(obs_v, obs_t, obs_pre, obs_post, res);
+        assert(obs_v.domain_snapshot(CausalDomain::ThermalGpuCap).samples == 0U);
+
+        fs::remove_all(tmp, ec);
+    }
+
+    std::cout << "[PASS] CFEM3 high-SNR preconditions, LaunchBurst guard, mixed-evidence hysteresis & 24h self-healing re-probe\n";
+}
+
 } // namespace
 
 int main() {
@@ -1107,6 +1330,7 @@ int main() {
     test_actuator_rollback_and_thermal_guard_immunity();
     test_all_domain_actuator_rollbacks_and_emergency_immunity();
     test_thermal_uclamp_cap_light_load_and_shallow_cap_precondition();
+    test_cfem3_anti_premature_bypass_and_self_healing_reprobe();
     std::cout << "ALL V6 CAUSAL VERIFIER & CHASSIS FUSER TESTS PASSED!\n";
     return 0;
 }

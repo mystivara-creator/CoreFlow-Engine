@@ -482,7 +482,7 @@ void SynapticCortex::eval_sovereign_ganglion(const CortexSensorFrame& f) noexcep
     const double contention_drag = clamp01(static_cast<double>(f.contended_nodes) * 0.15);
     sig.excitatory = (f.total_tamper_events > 0U) ? 0.40 : 0.0;
     sig.inhibitory = contention_drag;
-    sig.confidence = (f.guarded_nodes > 0U) ? 0.98 : 0.85;
+    sig.confidence = (f.guarded_nodes > 0U || f.causal_effective_count > 0U) ? 0.98 : 0.85;
     sig.state_code = (f.total_tamper_events > 0U) ? 2U : ((f.guarded_nodes > 0U) ? 3U : 0U);
 }
 
