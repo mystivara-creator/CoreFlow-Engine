@@ -1045,7 +1045,7 @@ fun LiveFeedTab(
 }
 
 @Composable
-private fun BadgeTag(label: String, color: Color) {
+internal fun BadgeTag(label: String, color: Color) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
