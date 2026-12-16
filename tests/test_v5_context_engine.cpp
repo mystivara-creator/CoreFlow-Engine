@@ -296,6 +296,8 @@ int main() {
 
     // 15. System Launcher detection excludes launchers from LaunchBurst preread & BOOT_SETTLE soft bypass
     assert(ContextEngine::is_system_launcher_package("com.miui.home"));
+    assert(ContextEngine::is_system_launcher_package("com.mi.globalminusscreen"));
+    assert(ContextEngine::is_system_launcher_package("com.miui.personalassistant"));
     assert(ContextEngine::is_system_launcher_package("com.android.launcher3"));
     assert(ContextEngine::is_system_launcher_package("com.google.android.apps.nexuslauncher"));
     assert(!ContextEngine::is_system_launcher_package("com.whatsapp"));
@@ -352,6 +354,18 @@ int main() {
     lnch_sig.foreground_pid = 0;
     for (int i = 0; i < 8; ++i) {
         lnch_sig.now_ms = 110000ULL + static_cast<uint64_t>(i) * 1000ULL;
+        assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
+    }
+    // 16d. CoreFlow Companion (Liquid Glass SkiaVK blur) & non-game utilities MUST NEVER trigger Gaming
+    assert(ContextEngine::is_non_game_utility_package("io.coreflow.companion"));
+    assert(ContextEngine::is_non_game_utility_package("com.android.chrome"));
+    assert(!ContextEngine::is_non_game_utility_package("com.miHoYo.GenshinImpact"));
+    lnch_sig.foreground_package = "io.coreflow.companion";
+    lnch_sig.foreground_pid = 9004;
+    lnch_sig.gpu_busy_pct = 80.0;
+    lnch_sig.cpu_util_pct = 30.0;
+    for (int i = 0; i < 8; ++i) {
+        lnch_sig.now_ms = 120000ULL + static_cast<uint64_t>(i) * 1000ULL;
         assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
     }
 

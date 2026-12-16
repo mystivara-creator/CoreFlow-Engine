@@ -6,6 +6,7 @@
 #pragma once
 
 #include "coreflow/baseline_store.hpp"
+#include "coreflow/mutation_coordinator.hpp"
 #include "coreflow/v5/context_engine.hpp"
 #include "coreflow/v5/hardware_probe.hpp"
 #include "coreflow/v6/causal_verifier.hpp"
@@ -34,6 +35,8 @@ struct StorageMemoryTelemetry {
     double pswpin_per_sec{0.0};
     bool direct_reclaim_storm{false};
     double starvation_pressure{-1.0};
+    // SystemObservationLearner self-evaluation memory drift defense (suppresses speculative read_ahead/prefetch inflation)
+    bool memory_drift_defense{false};
 };
 
 struct StorageMemoryStats {
@@ -59,7 +62,8 @@ public:
     StorageMemoryActuator(BaselineStore& baseline,
                           std::string procfs_root = "/proc",
                           v6::OemCollaborationMap* oem_map = nullptr,
-                          const v6::CausalVerifier* causal_verifier = nullptr) noexcept;
+                          const v6::CausalVerifier* causal_verifier = nullptr,
+                          CentralMutationCoordinator* coordinator = nullptr) noexcept;
 
     void apply(const HardwareTopology& topo,
                const ContextDecision& ctx,
@@ -121,13 +125,15 @@ private:
                             uint64_t now_ms,
                             double numeric_tolerance = 0.0,
                             bool verify_nonzero_mask = false,
-                            double deadband = 0.0) noexcept;
+                            double deadband = 0.0,
+                            bool sovereign_tamper_guard = false) noexcept;
     void rollback_managed_node(const std::string& path) noexcept;
 
     BaselineStore& baseline_;
     std::string procfs_root_;
     v6::OemCollaborationMap* oem_map_{nullptr};
     const v6::CausalVerifier* causal_verifier_{nullptr};
+    CentralMutationCoordinator* coordinator_{nullptr};
     std::unordered_map<std::string, std::string> last_written_;
     std::unordered_map<std::string, ContentionEntry> contended_paths_;
     std::unordered_map<std::string, uint64_t> last_preread_ms_;

@@ -15,13 +15,14 @@
 #include <string_view>
 #include <sys/types.h>
 #include <unordered_map>
+#include <vector>
 
 namespace coreflow::daemon {
 
 inline constexpr char kStateDir[] = "/data/adb/coreflow";
 inline constexpr char kRamStatusDir[] = "/dev/.coreflow";
 inline constexpr char kPidPath[] = "/data/adb/coreflow/coreflowd.pid";
-inline constexpr char kVersion[] = "6.2.3";
+inline constexpr char kVersion[] = "6.2.4";
 // Nominal chassis (battery/skin node) comfort target; closed-loop equilibrium adapts
 // effective target between 38.0 C and 41.5 C when online RC ambient identification has confidence >= 45.
 inline constexpr double kChassisTargetCelsius = 38.0;
@@ -57,6 +58,8 @@ void load_preloader_state(engine::AppPreloader& preloader,
 void escape_app_cgroups_and_protect_oom();
 [[nodiscard]] bool daemonize_process() noexcept;
 
+[[nodiscard]] std::vector<std::string> detect_active_conflicting_modules();
+[[nodiscard]] bool disable_conflicting_module(std::string_view module_id);
 [[nodiscard]] std::string read_conflicting_modules_json();
 [[nodiscard]] std::string serialize_tamper_event_json(const TamperEvent& ev);
 void dispatch_tamper_broadcast(const TamperEvent& ev) noexcept;

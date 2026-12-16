@@ -10,6 +10,7 @@
 #include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
+#include <unordered_set>
 
 #include <cstdio>
 #include <cstdlib>
@@ -423,6 +424,43 @@ void ThermalEnvelopeActuator::rollback_all_managed() noexcept {
     stats_.eas_capped_groups = 0U;
     stats_.gpu_cap_active = false;
     stats_.cpu_gov_active = false;
+}
+
+void ThermalEnvelopeActuator::on_governor_changed(const HardwareTopology& topo) noexcept {
+    // When scaling_governor changes (e.g. schedutil <-> sugov_ext <-> performance),
+    // the kernel removes the old governor sysfs subdirectory and creates the new one.
+    // Prune vanished governor-tunable paths from last_written_ so ThermalEnvelopeActuator
+    // never hits ENOENT or triggers false OEM contention, and re-bind cleanly to the new paths.
+    std::unordered_set<std::string> valid_gov_paths;
+    for (const auto& c : topo.cpu_clusters) {
+        if (!c.hispeed_freq_path.empty()) valid_gov_paths.insert(c.hispeed_freq_path);
+        if (!c.hispeed_load_path.empty()) valid_gov_paths.insert(c.hispeed_load_path);
+        if (!c.up_rate_limit_path.empty()) valid_gov_paths.insert(c.up_rate_limit_path);
+        if (!c.down_rate_limit_path.empty()) valid_gov_paths.insert(c.down_rate_limit_path);
+        if (!c.rate_limit_path.empty()) valid_gov_paths.insert(c.rate_limit_path);
+    }
+    for (auto it = last_written_.begin(); it != last_written_.end();) {
+        const std::string& p = it->first;
+        const bool is_cpufreq_tunable =
+            (p.find("/cpufreq/") != std::string::npos) &&
+            (p.find("/scaling_governor") == std::string::npos);
+        if (is_cpufreq_tunable && !valid_gov_paths.contains(p)) {
+            if (::access(p.c_str(), F_OK) == 0) {
+                (void)baseline_.rollback(p);
+            } else {
+                (void)baseline_.retire_vanished_node(p);
+            }
+            baseline_hispeed_khz_.erase(p);
+            contended_paths_.erase(p);
+            it = last_written_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (!oem_map_) {
+        stats_.contended_nodes = static_cast<uint32_t>(contended_paths_.size());
+    }
+    stats_.managed_nodes = static_cast<uint32_t>(last_written_.size());
 }
 
 void ThermalEnvelopeActuator::apply(

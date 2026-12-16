@@ -69,6 +69,11 @@ struct ContextSignalInput {
     bool has_media_thread{false};
     uint32_t refresh_hz{60};
     bool low_battery_eco{false};
+    // v6.2.4 SynapticCortex / Graphics-API & Load-Coherence extensions (backward-compatible defaults)
+    ForegroundGraphicsApi graphics_api{ForegroundGraphicsApi::Unknown};
+    bool cpu_util_valid{false};
+    bool cortex_gaming_override_active{false};
+    bool cortex_gaming_decision{false};
 };
 
 struct ContextDecision {
@@ -111,6 +116,7 @@ public:
         uint64_t now_ms_override = 0) noexcept;
 
     [[nodiscard]] PerformanceProfile profile() const noexcept { return profile_; }
+    [[nodiscard]] bool is_app_excluded(std::string_view pkg) const noexcept;
     [[nodiscard]] static PerformanceProfile parse_profile(std::string_view text) noexcept;
     [[nodiscard]] static const char* profile_name(PerformanceProfile profile) noexcept;
     [[nodiscard]] static const char* mode_name(ContextMode mode) noexcept;
@@ -121,6 +127,7 @@ public:
     [[nodiscard]] static bool is_camera_package(std::string_view pkg) noexcept;
     [[nodiscard]] static bool is_background_system_service(std::string_view pkg) noexcept;
     [[nodiscard]] static bool is_system_launcher_package(std::string_view pkg) noexcept;
+    [[nodiscard]] static bool is_non_game_utility_package(std::string_view pkg) noexcept;
 
     // Universal zero-subprocess IME auto-discovery from AOSP settings_secure.xml
     // (extracts package name from default_input_method="pkg/class" on any OEM/ROM).

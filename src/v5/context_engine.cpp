@@ -161,6 +161,11 @@ void ContextEngine::set_app_rules(
     }
 }
 
+bool ContextEngine::is_app_excluded(std::string_view pkg) const noexcept {
+    if (pkg.empty() || excluded_apps_.empty()) return false;
+    return excluded_apps_.contains(to_lower_copy(pkg));
+}
+
 void ContextEngine::notify_touch(uint64_t now_ms) noexcept {
     if (now_ms >= last_touch_ms_) last_touch_ms_ = now_ms;
 }
@@ -273,6 +278,8 @@ bool ContextEngine::is_system_launcher_package(std::string_view pkg) noexcept {
     };
     return lower == "com.miui.home" ||
            lower == "com.mi.android.globallauncher" ||
+           lower == "com.mi.globalminusscreen" ||
+           lower == "com.miui.personalassistant" ||
            starts_with("com.android.launcher") ||
            lower == "com.google.android.apps.nexuslauncher" ||
            lower == "com.sec.android.app.launcher" ||
@@ -282,6 +289,49 @@ bool ContextEngine::is_system_launcher_package(std::string_view pkg) noexcept {
            lower == "com.bbk.launcher2" ||
            lower == "com.huawei.android.launcher" ||
            lower == "com.transsion.hilauncher";
+}
+
+bool ContextEngine::is_non_game_utility_package(std::string_view pkg) noexcept {
+    if (pkg.empty()) return false;
+    const std::string lower = to_lower_copy(pkg);
+    auto starts_with = [&](std::string_view prefix) {
+        return lower.size() >= prefix.size() && lower.compare(0, prefix.size(), prefix) == 0;
+    };
+    return starts_with("io.coreflow.") ||
+           starts_with("dev.mystivara.") ||
+           starts_with("com.android.settings") ||
+           starts_with("com.android.systemui") ||
+           starts_with("com.android.vending") ||
+           starts_with("com.android.chrome") ||
+           starts_with("com.chrome.") ||
+           starts_with("org.mozilla.firefox") ||
+           starts_with("com.brave.browser") ||
+           starts_with("com.microsoft.emmx") ||
+           starts_with("com.opera.") ||
+           starts_with("com.kiwibrowser.") ||
+           starts_with("org.telegram.") ||
+           lower == "com.whatsapp" ||
+           lower == "com.whatsapp.w4b" ||
+           lower == "com.instagram.android" ||
+           starts_with("com.facebook.") ||
+           lower == "com.twitter.android" ||
+           lower == "com.discord" ||
+           lower == "jp.naver.line.android" ||
+           lower == "com.zhiliaoapp.musically" ||
+           starts_with("com.ss.android.ugc.") ||
+           lower == "com.google.android.youtube" ||
+           starts_with("com.miui.") ||
+           starts_with("com.mi.") ||
+           lower == "com.termux" ||
+           lower == "com.franco.kernel" ||
+           starts_with("me.weishu.kernelsu") ||
+           lower == "com.topjohnwu.magisk" ||
+           starts_with("me.bmax.apatch") ||
+           starts_with("moe.shizuku.") ||
+           lower == "com.openai.chatgpt" ||
+           lower == "ru.zdevs.zarchiver" ||
+           lower == "flar2.devcheck" ||
+           lower == "com.rhmsoft.code";
 }
 
 bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept {
@@ -563,16 +613,26 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
     //    (GPU >= 65% or GPU >= 55% + CPU >= 55%), 4-tick exit (GPU < 28%) so UI blur,
     //    Reels/TikTok video decode, and app transitions never falsely trigger Gaming mode.
     const bool fast_3d = input.has_game_thread;
+    const bool is_skia_ui = (input.graphics_api == ForegroundGraphicsApi::SkiaVk);
     const bool gaming_ineligible =
         input.foreground_package.empty() ||
         is_cam ||
         is_system_launcher_package(input.foreground_package) ||
+        (!fast_3d && is_non_game_utility_package(input.foreground_package)) ||
+        (!fast_3d && is_skia_ui) ||
         (!fast_3d && input.has_media_thread);
 
     if (gaming_ineligible) {
         gaming_latched_ = false;
         gpu_high_streak_ = 0;
         gpu_low_streak_ = 0;
+    } else if (input.cortex_gaming_override_active) {
+        // Brain 0 (Central Cortex) + Brain 1 (7-Neuron Bayesian ContextGanglion) hold authoritative
+        // gaming consensus on the main daemon tick so ContextMode never contradicts SynapticCortex.
+        gaming_latched_ = input.cortex_gaming_decision;
+        gpu_high_streak_ = gaming_latched_ ? 5U : 0U;
+        gpu_low_streak_ = gaming_latched_ ? 0U : 4U;
+        last_gaming_eval_ms_ = input.now_ms;
     } else {
         const bool streak_tick_ready =
             (last_gaming_eval_ms_ == 0U) ||
@@ -584,9 +644,12 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
             if (input.gpu_busy_pct.has_value()) {
                 last_gaming_eval_ms_ = input.now_ms;
                 const double gpu = *input.gpu_busy_pct;
+                // When live CPU telemetry is available for a non-3D-engine app, require coherent
+                // CPU >= 24% alongside GPU >= 65% so pure UI blur/shader spikes cannot false-latch.
+                const bool cpu_coherent = !input.cpu_util_valid || input.cpu_util_pct >= 24.0;
                 const bool high_load = fast_3d
                     ? (gpu >= 38.0 || input.cpu_util_pct >= 45.0)
-                    : (gpu >= 65.0 || (gpu >= 55.0 && input.cpu_util_pct >= 55.0));
+                    : ((gpu >= 65.0 && cpu_coherent) || (gpu >= 55.0 && input.cpu_util_pct >= 55.0));
                 const bool low_load = fast_3d
                     ? (gpu < 20.0 && input.cpu_util_pct < 25.0)
                     : (gpu < 28.0);

@@ -130,6 +130,29 @@ void test_p99_deadline_estimation_trim_rescue_and_cadence_switch() {
         fs::remove_all(mtmp, mec);
     }
 
+    // MediaTek /sys/kernel/fpsgo/fstb/fpsgo_status tabular output with hex bufID ("0x...")
+    {
+        const fs::path ftmp = make_temp_dir("mtk_fpsgo_status");
+        const fs::path fsys = ftmp / "sys";
+        const fs::path fproc = ftmp / "proc";
+        write_text(fsys / "kernel/fpsgo/fstb/fpsgo_status",
+                   "tid     bufID           name            currentFPS      targetFPS       self_time\n"
+                   "19204   0x0000007b12a0  RenderThread    59              60              16600\n"
+                   "19288   0x0000007b12ff  SurfaceView     0               60              0\n");
+        FramePacingSensor fsensor;
+        fsensor.discover(fsys.string(), fproc.string());
+        uint64_t t_ms = 10000ULL;
+        FramePacingSample fs_out{};
+        for (int i = 0; i < 4; ++i) {
+            t_ms += 1000ULL;
+            fs_out = fsensor.sample(60U, t_ms, true, nullptr, false, 0.2, 0.50);
+        }
+        assert(fs_out.available && fs_out.measured_fps >= 58.0 && fs_out.measured_fps <= 60.0);
+        assert(fs_out.p99_available);
+        std::error_code fec;
+        fs::remove_all(ftmp, fec);
+    }
+
     std::error_code ec;
     fs::remove_all(tmp, ec);
     std::cout << "[PASS] Per-frame p99 deadline estimation, proportional trim/rescue, cadence shift & multi-CRTC\n";

@@ -119,6 +119,8 @@ const char* SemanticKnobEngine::family_name(KnobFamily family) noexcept {
         case KnobFamily::GpuLatency: return "gpu_latency";
         case KnobFamily::StorageLatency: return "storage_latency";
         case KnobFamily::MemoryCache: return "memory_cache";
+        case KnobFamily::NetworkStack: return "network_stack";
+        case KnobFamily::CpuGovernor: return "cpu_governor";
         default: return "unknown";
     }
 }
@@ -470,10 +472,187 @@ void SemanticKnobEngine::discover(
         }
     }
 
-    // 4. VM cache tuning + Coupled Devfreq Memory Bus nodes
-    if (!topo.vm.vfs_cache_pressure_path.empty()) {
-        try_register_node(topo.vm.vfs_cache_pressure_path, "vfs_cache_pressure", {}, seen);
+    // 4. VM cache tuning, eMMC/UFS writeback, stat_interval + Coupled Devfreq Memory Bus nodes
+    const bool is_emmc = (topo.primary_storage == v5::StorageType::eMMC);
+    const bool is_zstd = (topo.zram_active && topo.vm.zram_comp_algorithm == "zstd");
+    auto register_int_equilibrium = [&](const std::string& path,
+                                        const char* leaf,
+                                        KnobFamily family,
+                                        int64_t lo,
+                                        int64_t hi,
+                                        int64_t burst_v,
+                                        int64_t game_v,
+                                        int64_t inter_v,
+                                        int64_t eff_v,
+                                        bool keep_thermal,
+                                        bool sovereign = false) {
+        if (path.empty() || seen.contains(path)) return;
+        const std::string base = read_line_trimmed(path);
+        int64_t bval = 0;
+        if (base.empty() || !parse_i64_exact(base, bval) || bval < lo || bval > hi) return;
+        DiscoveredKnob k{};
+        k.path = path;
+        k.leaf = leaf;
+        k.family = family;
+        k.kind = KnobValueKind::IntLevel;
+        k.baseline_value = base;
+        k.baseline_int = bval;
+        k.active_burst_value = burst_v;
+        k.active_gaming_value = game_v;
+        k.active_interactive_value = inter_v;
+        k.active_efficiency_value = eff_v;
+        k.apply_in_launch_burst = true;
+        k.apply_in_gaming = true;
+        k.apply_in_interactive = true;
+        k.apply_in_efficiency = true;
+        k.keep_during_thermal_guard = keep_thermal;
+        k.sovereign_guard = sovereign;
+        seen[path] = true;
+        knobs_.push_back(std::move(k));
+    };
+    auto register_dynamic_writeback = [&](const std::string& path,
+                                          const char* leaf,
+                                          int64_t lo,
+                                          int64_t hi,
+                                          bool sovereign = false) {
+        if (path.empty() || seen.contains(path)) return;
+        const std::string base = read_line_trimmed(path);
+        int64_t bval = 0;
+        if (base.empty() || !parse_i64_exact(base, bval) || bval < lo || bval > hi) return;
+        DiscoveredKnob k{};
+        k.path = path;
+        k.leaf = leaf;
+        k.family = KnobFamily::MemoryCache;
+        k.kind = KnobValueKind::DynamicWriteback;
+        k.baseline_value = base;
+        k.baseline_int = bval;
+        k.apply_in_launch_burst = true;
+        k.apply_in_gaming = true;
+        k.apply_in_interactive = true;
+        k.apply_in_efficiency = true;
+        k.keep_during_thermal_guard = true;
+        k.is_emmc_media = is_emmc;
+        k.is_zstd_zram = is_zstd;
+        k.sovereign_guard = sovereign;
+        seen[path] = true;
+        knobs_.push_back(std::move(k));
+    };
+    register_dynamic_writeback(topo.vm.vfs_cache_pressure_path, "vfs_cache_pressure", 10, 500, true);
+    register_dynamic_writeback(topo.vm.dirty_ratio_path, "dirty_ratio", 5, 90, true);
+    register_dynamic_writeback(topo.vm.dirty_background_ratio_path, "dirty_background_ratio", 1, 80, true);
+    register_dynamic_writeback(topo.vm.dirty_writeback_cs_path, "dirty_writeback_centisecs", 50, 6000);
+    register_dynamic_writeback(topo.vm.stat_interval_path, "stat_interval", 1, 60);
+
+    // 4b. Flash storage add_random=0 (zero rotational entropy overhead on eMMC/UFS)
+    for (const auto& q : topo.storage_queues) {
+        if (q.is_mapper || q.add_random_path.empty() || seen.contains(q.add_random_path)) continue;
+        const std::string base = read_line_trimmed(q.add_random_path);
+        bool bval = false;
+        bool uses_yn = false;
+        if (!parse_bool_token(base, bval, uses_yn)) continue;
+        DiscoveredKnob k{};
+        k.path = q.add_random_path;
+        k.leaf = "add_random";
+        k.family = KnobFamily::StorageLatency;
+        k.kind = KnobValueKind::BoolToggle;
+        k.baseline_value = base;
+        k.uses_yn_bool = uses_yn;
+        k.active_burst_value = 0;
+        k.active_gaming_value = 0;
+        k.active_interactive_value = 0;
+        k.active_efficiency_value = 0;
+        k.apply_in_launch_burst = true;
+        k.apply_in_gaming = true;
+        k.apply_in_interactive = true;
+        k.apply_in_efficiency = true;
+        k.keep_during_thermal_guard = true;
+        k.sovereign_guard = true;
+        seen[q.add_random_path] = true;
+        knobs_.push_back(std::move(k));
     }
+
+    // 4c. Network / TCP Congestion Control (auto-BBR if kernel supports it, fq qdisc, TCP Fast Open)
+    if (!topo.network.tcp_congestion_path.empty() && !topo.network.preferred_bbr_algo.empty() &&
+        !seen.contains(topo.network.tcp_congestion_path)) {
+        DiscoveredKnob k{};
+        k.path = topo.network.tcp_congestion_path;
+        k.leaf = "tcp_congestion_control";
+        k.family = KnobFamily::NetworkStack;
+        k.kind = KnobValueKind::StringToken;
+        k.baseline_value = topo.network.baseline_tcp_congestion;
+        k.target_string = topo.network.preferred_bbr_algo;
+        k.apply_in_launch_burst = true;
+        k.apply_in_gaming = true;
+        k.apply_in_interactive = true;
+        k.apply_in_efficiency = true;
+        k.keep_during_thermal_guard = true;
+        k.sovereign_guard = true;
+        seen[k.path] = true;
+        knobs_.push_back(std::move(k));
+
+        if (!topo.network.default_qdisc_path.empty() && !seen.contains(topo.network.default_qdisc_path)) {
+            DiscoveredKnob qk{};
+            qk.path = topo.network.default_qdisc_path;
+            qk.leaf = "default_qdisc";
+            qk.family = KnobFamily::NetworkStack;
+            qk.kind = KnobValueKind::StringToken;
+            qk.baseline_value = topo.network.baseline_qdisc;
+            qk.target_string = "fq";
+            qk.apply_in_launch_burst = true;
+            qk.apply_in_gaming = true;
+            qk.apply_in_interactive = true;
+            qk.apply_in_efficiency = true;
+            qk.keep_during_thermal_guard = true;
+            qk.sovereign_guard = true;
+            seen[qk.path] = true;
+            knobs_.push_back(std::move(qk));
+        }
+    }
+    register_int_equilibrium(topo.network.tcp_fastopen_path, "tcp_fastopen",
+                             KnobFamily::NetworkStack, 0, 7, 3, 3, 3, 3, true, true);
+
+    // 4d. Coupled Dynamic EAS CPU Governor:
+    //     Always evaluate available_governors against the silicon EAS hierarchy
+    //     (walt > sugov_ext > sched_pixel > energy_step > schedhorizon > schedutil)
+    //     so CoreFlow actively self-corrects even if a cluster was previously left on generic
+    //     schedutil/powersave/conservative, while keeping CFJ4 baseline rollback 100% intact.
+    for (const auto& cluster : topo.cpu_clusters) {
+        if (cluster.governor_path.empty() || seen.contains(cluster.governor_path)) continue;
+        std::vector<std::string> eas_cands;
+        if (!cluster.available_governors.empty()) {
+            for (const char* pref : {"walt", "sugov_ext", "sched_pixel", "energy_step", "schedhorizon", "schedutil"}) {
+                if (std::find(cluster.available_governors.begin(),
+                              cluster.available_governors.end(), pref) != cluster.available_governors.end()) {
+                    eas_cands.emplace_back(pref);
+                }
+            }
+        }
+        std::string target_gov = !eas_cands.empty() ? eas_cands.front() : cluster.governor;
+        if (target_gov.empty()) continue;
+        if (eas_cands.empty()) eas_cands.push_back(target_gov);
+        const bool has_perf = std::find(cluster.available_governors.begin(),
+                                        cluster.available_governors.end(),
+                                        "performance") != cluster.available_governors.end();
+        DiscoveredKnob gk{};
+        gk.path = cluster.governor_path;
+        gk.leaf = "scaling_governor";
+        gk.family = KnobFamily::CpuGovernor;
+        gk.kind = KnobValueKind::StringToken;
+        gk.baseline_value = cluster.governor;
+        gk.target_string = target_gov;
+        gk.eas_candidates = std::move(eas_cands);
+        gk.is_performance_capable = has_perf;
+        gk.is_big_or_mid_cluster = (cluster.role == v5::ClusterRole::Big || cluster.role == v5::ClusterRole::Mid);
+        gk.apply_in_launch_burst = true;
+        gk.apply_in_gaming = true;
+        gk.apply_in_interactive = true;
+        gk.apply_in_efficiency = true;
+        gk.keep_during_thermal_guard = true;
+        gk.sovereign_guard = true;
+        seen[gk.path] = true;
+        knobs_.push_back(std::move(gk));
+    }
+
     for (const auto& bus : topo.memory_bus_nodes) {
         try_register_memory_bus_node(bus, seen);
     }
@@ -493,6 +672,8 @@ void SemanticKnobEngine::discover(
                 ++stats_.memory_knobs;
                 if (k.is_memory_bus_opp) ++stats_.memory_bus_knobs;
                 break;
+            case KnobFamily::NetworkStack: ++stats_.network_knobs; break;
+            case KnobFamily::CpuGovernor: ++stats_.governor_knobs; break;
         }
     }
 }
@@ -585,11 +766,18 @@ bool SemanticKnobEngine::write_knob(
         return false;
     }
 
-    // If the kernel already holds the target value and we never mutated this node,
-    // leave it completely untouched so stats stay honest and OEM changes never false-contend.
+    // If the kernel already holds the target value:
+    // - For regular boost knobs that we never mutated, leave untouched so stats stay honest.
+    // - For sovereign_guard knobs (e.g. scaling_governor, tcp_congestion_control), capture baseline
+    //   and lock 0444 so external tampering is immediately detected & reclaimed by ActiveTamperGuard.
     if (live == target) {
-        if (coordinator_ != nullptr && prev != last_written_.end()) {
-            (void)baseline_.lock_node_readonly(knob.path);
+        if (coordinator_ != nullptr) {
+            if (prev != last_written_.end()) {
+                (void)baseline_.lock_node_readonly(knob.path);
+            } else if (knob.sovereign_guard && baseline_.capture(knob.path)) {
+                (void)baseline_.lock_node_readonly(knob.path);
+                last_written_[knob.path] = live;
+            }
         }
         return true;
     }
@@ -668,23 +856,26 @@ void SemanticKnobEngine::apply(
     const SymbioticHints& hints) noexcept {
     const double scale = std::isfinite(capacity_scale) ? std::clamp(capacity_scale, 0.25, 1.0) : 1.0;
 
-    // Release-on-Calm & Thermal Safety & Passive Video Playback:
-    // Release ALL semantic boost/latency knobs cleanly to OEM baseline when calm, screen off,
-    // passive hands-off video playback, excluded, thermally guarded, or PID thermal pacing active.
-    const bool release_all =
+    // Hard release on disabled / Excluded / ScreenOff: 100% factory restore across ALL domains.
+    const bool hard_release =
         !enabled ||
-        thermal_guard ||
-        scale < 0.90 ||
-        passive_media_only ||
         mode == v5::ContextMode::Excluded ||
-        mode == v5::ContextMode::ScreenOff ||
-        mode == v5::ContextMode::Efficiency;
-    if (release_all) {
+        mode == v5::ContextMode::ScreenOff;
+    if (hard_release) {
         if (!last_written_.empty()) rollback_all();
         stats_.active_cpu_gpu_boost = 0U;
         stats_.active_memory_bus = 0U;
         return;
     }
+
+    // Boost/latency knobs release on Efficiency, passive video playback, ThermalGuard, or thermal pacing,
+    // while zero-power equilibrium knobs (TCP BBR, flash add_random, eMMC/UFS writeback, sovereign EAS governor)
+    // remain active & TamperGuard-protected while the device is awake.
+    const bool release_boost_knobs =
+        thermal_guard ||
+        scale < 0.90 ||
+        passive_media_only ||
+        mode == v5::ContextMode::Efficiency;
 
     const bool bypass_boost = causal_verifier_ != nullptr &&
         causal_verifier_->is_bypassed(CausalDomain::SemanticCpuGpuBoost, thermal_guard);
@@ -694,6 +885,7 @@ void SemanticKnobEngine::apply(
     const bool is_burst = (mode == v5::ContextMode::LaunchBurst);
     const bool is_gaming = (mode == v5::ContextMode::Gaming);
     const bool is_interactive = (mode == v5::ContextMode::Interactive);
+    const bool is_efficiency = (mode == v5::ContextMode::Efficiency);
     const bool battery_profile = (profile == v5::PerformanceProfile::Battery);
     const double bus_scale = std::isfinite(hints.memory_bus_scale)
         ? std::clamp(hints.memory_bus_scale, 1.0, 1.25)
@@ -704,10 +896,15 @@ void SemanticKnobEngine::apply(
     to_apply.reserve(knobs_.size());
     for (size_t idx = knobs_.size(); idx > 0U; --idx) {
         const auto& knob = knobs_[idx - 1U];
+        if (release_boost_knobs && !knob.keep_during_thermal_guard) {
+            rollback_knob(knob.path);
+            continue;
+        }
         bool should_apply =
             (is_burst && knob.apply_in_launch_burst) ||
             (is_gaming && knob.apply_in_gaming) ||
-            (is_interactive && knob.apply_in_interactive);
+            (is_interactive && knob.apply_in_interactive) ||
+            (is_efficiency && knob.apply_in_efficiency);
 
         // Coupled Compute <-> Memory Bus: only raise memory bus floor when orchestrator requests > 1.02x
         // and battery profile isn't restricting non-burst boost.
@@ -716,12 +913,12 @@ void SemanticKnobEngine::apply(
         }
 
         // Symbiotic GPU/Memory co-pacing: allow GPU latency & bus supply knobs during GPU-bound Interactive
-        if (!should_apply && is_interactive && hints.boost_gpu_memory_supply &&
+        if (!should_apply && !release_boost_knobs && is_interactive && hints.boost_gpu_memory_supply &&
             knob.family == KnobFamily::GpuLatency && knob.apply_in_gaming) {
             should_apply = true;
         }
         // Symbiotic Cluster Spread: allow WALT migration pair knobs to spread single-core saturation
-        if (!should_apply && is_interactive && hints.encourage_cluster_spread &&
+        if (!should_apply && !release_boost_knobs && is_interactive && hints.encourage_cluster_spread &&
             knob.kind == KnobValueKind::MigratePair && knob.apply_in_gaming) {
             should_apply = true;
         }
@@ -730,7 +927,7 @@ void SemanticKnobEngine::apply(
             (knob.family == KnobFamily::CpuBoost || knob.family == KnobFamily::GpuLatency)) {
             should_apply = false;
         }
-        if (knob.family == KnobFamily::MemoryCache && !knob.is_memory_bus_opp &&
+        if (knob.family == KnobFamily::MemoryCache && !knob.is_memory_bus_opp && !knob.keep_during_thermal_guard &&
             (avail_ram_ratio < 0.30 || mem_psi >= 8.0)) {
             should_apply = false;
         }
@@ -752,8 +949,40 @@ void SemanticKnobEngine::apply(
 
     // Phase 2: Apply active knobs in ascending order (downmigrate lowers before upmigrate).
     std::reverse(to_apply.begin(), to_apply.end());
+
+    // Pre-compute coupled dirty_ratio ceiling BEFORE iterating to_apply because
+    // "/proc/sys/vm/dirty_background_ratio" sorts alphabetically before "/proc/sys/vm/dirty_ratio".
+    const double io_norm_phase2 = std::isfinite(hints.io_psi) ? std::clamp(hints.io_psi / 25.0, 0.0, 1.0) : 0.0;
+    const double ram_tight_phase2 = std::clamp((0.40 - avail_ram_ratio) / 0.30, 0.0, 1.0);
+    const bool active_latency_phase2 = (is_burst || is_gaming || is_interactive) && !release_boost_knobs;
+    const bool reclaim_storm_phase2 = hints.direct_reclaim_storm || mem_psi >= 15.0 || avail_ram_ratio < 0.18;
+    const auto compute_dirty_ratio_target = [&](const DiscoveredKnob& k) noexcept -> int64_t {
+        const double base = static_cast<double>(std::max<int64_t>(k.baseline_int, 1));
+        const double media_factor = k.is_emmc_media ? 0.65 : 0.90;
+        const double storm_trim = reclaim_storm_phase2 ? 0.80 : 1.0;
+        const double factor = active_latency_phase2
+            ? std::clamp(media_factor + 0.10, 0.70, 0.95) * (1.0 - io_norm_phase2 * 0.25 - ram_tight_phase2 * 0.15) * storm_trim
+            : std::clamp(media_factor + 0.28 * (1.0 - io_norm_phase2), 0.85, 1.0) * storm_trim;
+        return std::clamp<int64_t>(std::llround(base * factor), 10, std::max<int64_t>(k.baseline_int, 15));
+    };
+    int64_t active_dirty_ratio_cap = 0;
     for (size_t idx : to_apply) {
-        const auto& knob = knobs_[idx];
+        if (knobs_[idx].kind == KnobValueKind::DynamicWriteback && knobs_[idx].leaf == "dirty_ratio") {
+            active_dirty_ratio_cap = compute_dirty_ratio_target(knobs_[idx]);
+            break;
+        }
+    }
+    if (active_dirty_ratio_cap == 0) {
+        for (const auto& k : knobs_) {
+            if (k.kind == KnobValueKind::DynamicWriteback && k.leaf == "dirty_ratio" && k.baseline_int > 0) {
+                active_dirty_ratio_cap = k.baseline_int;
+                break;
+            }
+        }
+    }
+
+    for (size_t idx : to_apply) {
+        auto& knob = knobs_[idx];
         std::string target;
         switch (knob.kind) {
             case KnobValueKind::BoolToggle: {
@@ -761,6 +990,7 @@ void SemanticKnobEngine::apply(
                     (knob.family == KnobFamily::GpuLatency || knob.family == KnobFamily::MemoryCache);
                 const int64_t v = is_burst ? knob.active_burst_value :
                                   (is_gaming || gpu_mem_boost) ? knob.active_gaming_value :
+                                  is_efficiency ? knob.active_efficiency_value :
                                               knob.active_interactive_value;
                 target = format_bool_token(v != 0, knob.uses_yn_bool, knob.baseline_value);
                 break;
@@ -771,8 +1001,112 @@ void SemanticKnobEngine::apply(
                     (knob.family == KnobFamily::GpuLatency || knob.family == KnobFamily::MemoryCache);
                 const int64_t v = is_burst ? knob.active_burst_value :
                                   (is_gaming || gpu_mem_boost) ? knob.active_gaming_value :
+                                  is_efficiency ? knob.active_efficiency_value :
                                               knob.active_interactive_value;
                 target = std::to_string(v);
+                break;
+            }
+            case KnobValueKind::StringToken: {
+                if (knob.family == KnobFamily::CpuGovernor) {
+                    // Evidence-driven EAS self-correction (15-min window, >=30 active samples, 6h anti-flapping cooldown)
+                    if ((is_interactive || is_gaming) && !thermal_guard &&
+                        knob.eas_candidates.size() >= 2U && now_ms >= knob.eas_locked_until_ms) {
+                        if (knob.eas_window_start_ms == 0U) knob.eas_window_start_ms = now_ms;
+                        ++knob.eas_eval_samples;
+                        const bool degraded =
+                            (hints.runqueue_delay_ms > 4.0) ||
+                            (hints.p99_deadline_util > 1.15);
+                        if (degraded) ++knob.eas_bad_samples;
+                        if (knob.eas_eval_samples >= 30U &&
+                            now_ms >= knob.eas_window_start_ms + 900'000ULL) {
+                            const double bad_ratio =
+                                static_cast<double>(knob.eas_bad_samples) /
+                                static_cast<double>(knob.eas_eval_samples);
+                            if (bad_ratio >= 0.40) {
+                                knob.active_eas_idx = (knob.active_eas_idx + 1U) % knob.eas_candidates.size();
+                                knob.target_string = knob.eas_candidates[knob.active_eas_idx];
+                                knob.eas_locked_until_ms = now_ms + 21'600'000ULL; // 6-hour anti-flapping cooldown
+                            }
+                            knob.eas_eval_samples = 0U;
+                            knob.eas_bad_samples = 0U;
+                            knob.eas_window_start_ms = now_ms;
+                        }
+                    }
+                    // Demand-gated performance governor: Big/Mid only when Gaming + cool (<38C) +
+                    // scale >= 0.95 + genuine frame/render demand (never wasted heat on light games).
+                    const bool cool_for_perf =
+                        (hints.battery_temp_c < 0.0 || hints.battery_temp_c < 38.0);
+                    const bool demand_for_perf =
+                        (hints.p99_deadline_util >= 0.85) ||
+                        (hints.render_pressure >= 0.70) ||
+                        hints.boost_gpu_memory_supply;
+                    if (knob.is_performance_capable && knob.is_big_or_mid_cluster &&
+                        is_gaming && !thermal_guard && scale >= 0.95 && !battery_profile &&
+                        !hints.cortex_performance_veto && cool_for_perf && demand_for_perf) {
+                        target = "performance";
+                    } else {
+                        target = knob.target_string;
+                    }
+                } else {
+                    target = knob.target_string;
+                }
+                break;
+            }
+            case KnobValueKind::DynamicWriteback: {
+                // Physics-derived, OEM-relative VM writeback, VFS cache conservation & timer jitter control:
+                // Scales continuously from each device's factory baseline, storage bandwidth (eMMC vs UFS),
+                // ZRAM compression algorithm, live io_psi / mem_psi / file refaults, and direct reclaim storms.
+                const double base = static_cast<double>(std::max<int64_t>(knob.baseline_int, 1));
+                const double io_norm = io_norm_phase2;
+                const double ram_tight = ram_tight_phase2;
+                const double media_factor = knob.is_emmc_media ? 0.65 : 0.90;
+                const bool active_latency = active_latency_phase2;
+                const bool reclaim_storm = reclaim_storm_phase2;
+                int64_t dyn_val = knob.baseline_int;
+                if (knob.leaf == "vfs_cache_pressure") {
+                    if (reclaim_storm) {
+                        // Direct-reclaim storm: release to OEM baseline so kernel immediately frees dentries/inodes.
+                        dyn_val = knob.baseline_int;
+                    } else if (hints.refault_file_per_sec >= 250.0) {
+                        // Coupled with StorageMemoryActuator raising swappiness during file-refault wave:
+                        // lower vfs_cache_pressure proportionally below active-latency floor to shield hot dentries/inodes.
+                        const double severity = std::clamp((hints.refault_file_per_sec - 250.0) / 1500.0, 0.0, 1.0);
+                        const double factor = 0.75 - 0.15 * severity; // 0.75 -> 0.60 of OEM baseline
+                        dyn_val = std::clamp<int64_t>(std::llround(base * factor), 40, std::max<int64_t>(knob.baseline_int, 40));
+                    } else if (active_latency) {
+                        dyn_val = std::clamp<int64_t>(std::llround(base * 0.80), 40, std::max<int64_t>(knob.baseline_int, 40));
+                    } else if (knob.is_zstd_zram && avail_ram_ratio >= 0.35 && !release_boost_knobs) {
+                        dyn_val = std::clamp<int64_t>(std::llround(base * 0.85), 40, std::max<int64_t>(knob.baseline_int, 40));
+                    } else {
+                        dyn_val = knob.baseline_int;
+                    }
+                } else if (knob.leaf == "dirty_ratio") {
+                    dyn_val = compute_dirty_ratio_target(knob);
+                    active_dirty_ratio_cap = dyn_val;
+                } else if (knob.leaf == "dirty_background_ratio") {
+                    const double storm_trim = reclaim_storm ? 0.75 : 1.0;
+                    const double factor = active_latency
+                        ? media_factor * (1.0 - io_norm * 0.30 - ram_tight * 0.20) * storm_trim
+                        : std::clamp(media_factor + 0.20 * (1.0 - io_norm), 0.75, 1.0) * storm_trim;
+                    // Strict Linux VM invariant: dirty_background_ratio <= dirty_ratio - 5
+                    const int64_t upper = active_dirty_ratio_cap > 8
+                        ? std::min<int64_t>(std::max<int64_t>(knob.baseline_int, 5), active_dirty_ratio_cap - 5)
+                        : std::max<int64_t>(knob.baseline_int, 5);
+                    dyn_val = std::clamp<int64_t>(std::llround(base * factor), 3, std::max<int64_t>(upper, 3));
+                } else if (knob.leaf == "dirty_writeback_centisecs") {
+                    const double storm_trim = reclaim_storm ? 0.70 : 1.0;
+                    const double factor = active_latency
+                        ? media_factor * (1.0 - io_norm * 0.25) * storm_trim
+                        : std::clamp(1.0 + (1.0 - io_norm) * (knob.is_emmc_media ? 0.25 : 0.60), 1.0, 2.0) * storm_trim;
+                    dyn_val = std::clamp<int64_t>(std::llround((base * factor) / 50.0) * 50LL, 150, 1500);
+                } else if (knob.leaf == "stat_interval") {
+                    if (is_efficiency && mem_psi < 2.0 && io_norm < 0.15 && !reclaim_storm) {
+                        dyn_val = std::clamp<int64_t>(std::max<int64_t>(knob.baseline_int * 5, 5), 5, 10);
+                    } else {
+                        dyn_val = knob.baseline_int;
+                    }
+                }
+                target = std::to_string(dyn_val);
                 break;
             }
             case KnobValueKind::MigratePair: {
@@ -835,7 +1169,11 @@ void SemanticKnobEngine::apply(
         }
 
         if (!target.empty()) {
-            (void)write_knob(knob, target, now_ms);
+            if (target == knob.baseline_value && (!knob.sovereign_guard || coordinator_ == nullptr)) {
+                rollback_knob(knob.path);
+            } else {
+                (void)write_knob(knob, target, now_ms);
+            }
         }
     }
 

@@ -183,6 +183,17 @@ double parse_fps_token(std::string_view text) noexcept {
     while (pos < text.size()) {
         const char ch = text[pos];
         if (ch >= '0' && ch <= '9') {
+            // Skip hexadecimal IDs (e.g. MediaTek FPSGO bufID "0x1234abcd") so "0" is never misread as 0 FPS.
+            if (ch == '0' && (pos + 1U) < text.size() && (text[pos + 1U] == 'x' || text[pos + 1U] == 'X')) {
+                pos += 2U;
+                while (pos < text.size() &&
+                       ((text[pos] >= '0' && text[pos] <= '9') ||
+                        (text[pos] >= 'a' && text[pos] <= 'f') ||
+                        (text[pos] >= 'A' && text[pos] <= 'F'))) {
+                    ++pos;
+                }
+                continue;
+            }
             size_t end = pos;
             bool seen_dot = false;
             while (end < text.size()) {
@@ -219,6 +230,68 @@ double parse_fps_token(std::string_view text) noexcept {
         }
     }
     return -1.0;
+}
+
+// Dedicated parser for MediaTek /sys/kernel/fpsgo/fstb/fpsgo_status tabular output:
+//   tid  bufID  name  currentFPS  targetFPS ...
+//   19204  0x7b12a0  RenderThread  60  60 ...
+// Finds the currentFPS column from the header row and returns the max active FPS across rows.
+double parse_mtk_fpsgo_status(std::string_view text) noexcept {
+    int fps_col = -1;
+    double best_fps = -1.0;
+    bool saw_data_row = false;
+
+    size_t line_start = 0U;
+    while (line_start < text.size()) {
+        size_t line_end = text.find('\n', line_start);
+        if (line_end == std::string_view::npos) line_end = text.size();
+        std::string_view line = text.substr(line_start, line_end - line_start);
+        line_start = (line_end < text.size()) ? (line_end + 1U) : text.size();
+
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1U);
+        if (line.empty()) continue;
+
+        // Split whitespace tokens without heap allocation (up to 16 columns).
+        std::string_view cols[16];
+        size_t ncols = 0U;
+        size_t p = 0U;
+        while (p < line.size() && ncols < 16U) {
+            while (p < line.size() && (line[p] == ' ' || line[p] == '\t')) ++p;
+            if (p >= line.size()) break;
+            size_t e = p;
+            while (e < line.size() && line[e] != ' ' && line[e] != '\t') ++e;
+            cols[ncols++] = line.substr(p, e - p);
+            p = e;
+        }
+        if (ncols == 0U) continue;
+
+        if (fps_col < 0) {
+            for (size_t c = 0U; c < ncols; ++c) {
+                const std::string low = to_lower_copy(cols[c]);
+                if (low == "currentfps" || low == "cur_fps" || low == "curfps" || low == "fps") {
+                    fps_col = static_cast<int>(c);
+                    break;
+                }
+            }
+            if (fps_col >= 0) continue;
+        }
+
+        if (fps_col >= 0 && static_cast<size_t>(fps_col) < ncols) {
+            const std::string_view tok = cols[fps_col];
+            if (tok.size() >= 2U && tok[0] == '0' && (tok[1] == 'x' || tok[1] == 'X')) continue;
+            double val = 0.0;
+            const auto r = std::from_chars(tok.data(), tok.data() + tok.size(), val);
+            if (r.ec == std::errc{} && r.ptr == tok.data() + tok.size() &&
+                std::isfinite(val) && val >= 0.0 && val <= 360.0) {
+                saw_data_row = true;
+                if (val > best_fps) best_fps = val;
+            }
+        }
+    }
+
+    if (saw_data_row) return best_fps;
+    if (fps_col >= 0) return 0.0; // Header present, no active FPSGO render rows yet.
+    return parse_fps_token(text);
 }
 
 bool is_readable_file(const fs::path& p) noexcept {
@@ -381,7 +454,7 @@ FramePacingSample FramePacingSensor::sample(
     last_sample_ms_ = now_ms;
 
     double measured = -1.0;
-    char text_buf[256];
+    char text_buf[2048];
 
     auto read_best_from = [&](const std::vector<std::string>& paths) -> double {
         double best_fps = -1.0;
@@ -389,7 +462,10 @@ FramePacingSample FramePacingSensor::sample(
         for (const auto& path : paths) {
             const size_t n = read_small_buf(path.c_str(), text_buf, sizeof(text_buf));
             if (n == 0U) continue;
-            const double parsed = parse_fps_token(std::string_view(text_buf, n));
+            const std::string_view payload(text_buf, n);
+            const double parsed = (path.find("fpsgo_status") != std::string::npos)
+                ? parse_mtk_fpsgo_status(payload)
+                : parse_fps_token(payload);
             if (parsed < 0.0) continue;
             if (parsed > best_fps) {
                 best_fps = parsed;

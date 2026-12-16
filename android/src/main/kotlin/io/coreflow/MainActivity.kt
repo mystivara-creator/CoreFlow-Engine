@@ -42,9 +42,14 @@ class MainActivity : ComponentActivity() {
     private val systemDarkMode = mutableStateOf(false)
     private val themeSnapshot = mutableStateOf<ImageBitmap?>(null)
     private val themeTransitionToken = mutableIntStateOf(0)
+    private val shizukuRefreshToken = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CoreFlowManager.init(applicationContext)
+        ShizukuBridge.registerListeners {
+            shizukuRefreshToken.intValue += 1
+        }
         enableEdgeToEdge()
         systemDarkMode.value = isNightMode(resources.configuration)
         consumeIntent(intent)
@@ -59,10 +64,11 @@ class MainActivity : ComponentActivity() {
                 ColorSchemeMode.Light, ColorSchemeMode.MonetLight -> false
                 else -> isSysDark
             }
+            // Nothing Phone Monochrome Industrial palette: high-contrast matte silver/obsidian keyColor
             val themeController = remember(selectedMode, isSysDark) {
                 ThemeController(
                     colorSchemeMode = selectedMode,
-                    keyColor = if (effectiveDark) Color(0xFF0A84FF) else Color(0xFF007AFF),
+                    keyColor = if (effectiveDark) Color(0xFFEBEBEB) else Color(0xFF141414),
                 )
             }
 
@@ -71,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark
                 window.decorView.setBackgroundColor(
-                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF2F2F7.toInt(),
+                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF4F4F4.toInt(),
                 )
             }
 
@@ -95,7 +101,7 @@ class MainActivity : ComponentActivity() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (effectiveDark) Color.Black else Color(0xFFF2F2F7)),
+                    .background(if (effectiveDark) Color.Black else Color(0xFFF4F4F4)),
             ) {
                 MiuixTheme(controller = themeController) {
                     CoreFlowApp(
@@ -113,6 +119,7 @@ class MainActivity : ComponentActivity() {
                             deepLinkTab.intValue = -1
                             deepLinkPrompt.value = null
                         },
+                        shizukuRefreshToken = shizukuRefreshToken.intValue,
                     )
                 }
 
@@ -128,6 +135,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        ShizukuBridge.unregisterListeners()
+        super.onDestroy()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

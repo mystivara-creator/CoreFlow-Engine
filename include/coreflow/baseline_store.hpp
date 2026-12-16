@@ -31,6 +31,7 @@ struct NodeSnapshot {
     uint64_t ino{0};
     uint32_t original_mode{0};
     bool permission_locked{false};
+    bool tamper_guarded{false};
 };
 
 struct RetainedPerformanceBaseline final {
@@ -51,8 +52,8 @@ public:
     /// Record a planned mutation; returns false if node wasn't snapshotted or write failed
     bool apply_mutation(const std::string& path, const std::string& new_value);
 
-    /// Sovereign Tamper Guard: temporarily lock an actively-leased sysfs node to 0444 (read-only)
-    /// after verified write, saving original POSIX mode for clean restoration on rollback/Release-on-Calm.
+    /// Sovereign Tamper Guard: mark node actively guarded and temporarily lock root-owned sysfs
+    /// nodes to 0444 (read-only), saving original POSIX mode for clean restoration on rollback.
     bool lock_node_readonly(const std::string& path) noexcept;
     /// Restore the saved POSIX write permission (e.g. 0644/0664) before CFAE writes or releases a node.
     bool unlock_node_permission(const std::string& path) noexcept;
@@ -61,6 +62,10 @@ public:
     bool reclaim_mutation(const std::string& path, const std::string& expected_value);
     /// Count of nodes currently locked read-only (0444) under active CFAE sovereign lease.
     [[nodiscard]] size_t locked_node_count() const noexcept;
+    /// Count of nodes actively protected by Sovereign ActiveTamperGuard (including procfs & system-owned nodes).
+    [[nodiscard]] size_t guarded_node_count() const noexcept;
+    /// Sorted list of paths actively protected by Sovereign ActiveTamperGuard.
+    [[nodiscard]] std::vector<std::string> guarded_node_paths() const;
 
     /// Persist a verified performance operating point independently of OEM recovery data.
     /// Idempotent for an identical transaction ID and payload.
@@ -75,6 +80,9 @@ public:
 
     /// Roll back a specific node to factory value
     bool rollback(const std::string& path);
+    /// Cleanly retire a tracked sysfs node whose underlying file vanished with ENOENT
+    /// (e.g. old governor sysfs directory destroyed by kernel on scaling_governor transition).
+    bool retire_vanished_node(const std::string& path);
 
     /// Recover unfinished mutations from the previous daemon process (same boot).
     [[nodiscard]] bool recover_pending();

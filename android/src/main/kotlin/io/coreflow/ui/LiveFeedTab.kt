@@ -223,8 +223,7 @@ fun LiveFeedTab(
             item { IosSectionHeader(title = strings.sectionDialogueConsole) }
 
             item {
-                val consoleBg = Color(0xFF0D1017)
-                val consoleBorder = if (dark) Color(0xFF282E3A) else Color(0xFF232938)
+                val consoleBg = Color(0xFF141414)
                 val consoleBlue = IosPalette.blue(true)
                 val consoleGreen = IosPalette.green(true)
                 val consoleIndigo = IosPalette.indigo(true)
@@ -234,16 +233,17 @@ fun LiveFeedTab(
                 val quickPrompts = remember(strings.isIndonesian) {
                     CoreFlowDialogueEngine.quickPrompts(strings.isIndonesian)
                 }
-                val lockedNodes = status?.tamperGuard?.lockedNodes ?: 0
+                val guardedNodes = maxOf(
+                    status?.tamperGuard?.guardedNodes ?: 0,
+                    status?.tamperGuard?.lockedNodes ?: 0,
+                )
                 val tamperEvents = status?.tamperGuard?.totalEvents ?: 0L
                 val busScale = status?.coupledOrchestration?.memoryBusScale ?: 1.0f
 
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(BorderStroke(1.dp, consoleBorder), RoundedCornerShape(26.dp)),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.defaultColors(color = consoleBg),
-                    cornerRadius = 26.dp,
+                    cornerRadius = 20.dp,
                     insideMargin = PaddingValues(16.dp),
                 ) {
                     // Active live telemetry indicator bar
@@ -277,7 +277,7 @@ fun LiveFeedTab(
                             if (onnxNluReady) {
                                 BadgeTag("ONNX NLU", consolePurple)
                             }
-                            BadgeTag("0444: $lockedNodes", consoleBlue)
+                            BadgeTag("Guard: $guardedNodes", consoleBlue)
                             BadgeTag(
                                 String.format(Locale.US, "BUS %.2fx", busScale),
                                 if (busScale > 1.02f) consoleGreen else consoleTeal,
@@ -353,14 +353,14 @@ fun LiveFeedTab(
                                             .fillMaxWidth(if (m.fromUser) 0.85f else 1f)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(
-                                                if (m.fromUser) blueInk
-                                                else Color(0xFF171B26),
+                                                if (m.fromUser) Color(0xFFEBEBEB)
+                                                else Color(0xFF141414),
                                             )
                                             .border(
                                                 BorderStroke(
-                                                    0.75.dp,
-                                                    if (m.fromUser) blueInk.copy(alpha = 0.85f)
-                                                    else Color(0xFF2A3142),
+                                                    0.85.dp,
+                                                    if (m.fromUser) Color(0xFFEBEBEB)
+                                                    else Color(0xFF282828),
                                                 ),
                                                 RoundedCornerShape(14.dp),
                                             )
@@ -370,7 +370,7 @@ fun LiveFeedTab(
                                             text = m.text,
                                             fontSize = 12.sp,
                                             lineHeight = 17.sp,
-                                            color = if (m.fromUser) Color.White else Color(0xFFE5EAF5),
+                                            color = if (m.fromUser) Color(0xFF0A0A0A) else Color(0xFFEAEAEA),
                                         )
                                         if (m.tags.isNotEmpty()) {
                                             Spacer(Modifier.height(6.dp))
@@ -388,7 +388,7 @@ fun LiveFeedTab(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // iOS Messages style CFAE input row
+                    // Nothing Monochrome CFAE input row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -398,11 +398,11 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF171B26))
+                                .background(Color(0xFF141414))
                                 .border(
                                     BorderStroke(
-                                        0.75.dp,
-                                        if (inputQuery.isNotBlank()) consoleBlue.copy(alpha = 0.55f) else Color(0xFF2E3546),
+                                        0.85.dp,
+                                        if (inputQuery.isNotBlank()) Color(0xFFD71921).copy(alpha = 0.70f) else Color(0xFF282828),
                                     ),
                                     RoundedCornerShape(14.dp),
                                 )
@@ -412,7 +412,7 @@ fun LiveFeedTab(
                                 Text(
                                     text = strings.dialogueInputHint,
                                     fontSize = 12.sp,
-                                    color = Color(0xFF8E95A5),
+                                    color = Color(0xFF8A8A8A),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -422,10 +422,10 @@ fun LiveFeedTab(
                                 onValueChange = { inputQuery = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
-                                    color = Color(0xFFF5F5F7),
+                                    color = Color(0xFFF5F5F5),
                                     fontSize = 12.sp,
                                 ),
-                                cursorBrush = SolidColor(consoleBlue),
+                                cursorBrush = SolidColor(IosPalette.nothingRed),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -433,7 +433,7 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    if (inputQuery.isNotBlank()) blueInk else Color(0xFF252A36),
+                                    if (inputQuery.isNotBlank()) IosPalette.nothingRed else Color(0xFF222222),
                                 )
                                 .clickable(enabled = inputQuery.isNotBlank()) { submitQuery(inputQuery) }
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -443,7 +443,7 @@ fun LiveFeedTab(
                                 text = strings.dialogueSend,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (inputQuery.isNotBlank()) Color.White else Color(0xFF8E95A5),
+                                color = if (inputQuery.isNotBlank()) Color.White else Color(0xFF7A7A7A),
                                 maxLines = 1,
                             )
                         }
@@ -610,7 +610,6 @@ fun LiveFeedTab(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(anomColor.copy(alpha = 0.10f))
-                                .border(BorderStroke(0.75.dp, anomColor.copy(alpha = 0.35f)), RoundedCornerShape(14.dp))
                                 .padding(12.dp),
                         ) {
                             Row(
@@ -755,9 +754,9 @@ fun LiveFeedTab(
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = if (strings.isIndonesian) {
-                                    "Verifikasi Kausal CFEM2 (${cv.effectiveCount} efektif · ${cv.bypassedCount} auto-bypass)"
+                                    "Verifikasi Kausal CFEM3 (${cv.effectiveCount} efektif · ${cv.bypassedCount} auto-bypass)"
                                 } else {
-                                    "CFEM2 Causal Verification (${cv.effectiveCount} effective · ${cv.bypassedCount} auto-bypassed)"
+                                    "CFEM3 Causal Verification (${cv.effectiveCount} effective · ${cv.bypassedCount} auto-bypassed)"
                                 },
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -814,6 +813,125 @@ fun LiveFeedTab(
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // 9-Brain Synaptic Cortex Live Consensus & Specialist Ganglia Card
+                if (status.synapticCortex.tickCount > 0L || status.synapticCortex.ganglia.isNotEmpty()) {
+                    item {
+                        IosSectionHeader(title = "9-Brain Synaptic Cortex")
+                    }
+                    item {
+                        val sc = status.synapticCortex
+                        val cc = sc.consensus
+                        val cb = sc.contextBelief
+                        var selectedGanglionId by remember { mutableStateOf<String?>(null) }
+                        val intentLabel = sc.dominantIntent.replace('_', ' ').uppercase(Locale.US)
+                        val coherencePct = (cc.coherenceScore * 100f).toInt().coerceIn(0, 100)
+                        val gamingProbPct = (cb.gamingProb * 100f).toInt().coerceIn(0, 100)
+                        val excPct = (cc.netExcitation * 100f).toInt().coerceIn(0, 100)
+                        val inhPct = (cc.netInhibition * 100f).toInt().coerceIn(0, 100)
+
+                        IosGroupedCard(
+                            insideMargin = PaddingValues(16.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                BadgeTag(intentLabel, if (cb.gamingLatched) purpleInk else blueInk)
+                                BadgeTag("$coherencePct% Coherent", if (coherencePct >= 80) greenInk else orangeInk)
+                                if (sc.bottleneck != "none") {
+                                    BadgeTag(sc.bottleneck.replace('_', ' '), orangeInk)
+                                }
+                                for (veto in sc.activeVetoes) {
+                                    BadgeTag("VETO: ${veto.replace('_', ' ')}", redInk)
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                MetricPill(
+                                    label = if (strings.isIndonesian) "Keyakinan Game" else "Gaming Belief",
+                                    value = if (cb.gamingLatched) "$gamingProbPct% · Latch" else "$gamingProbPct%",
+                                    accent = if (cb.gamingLatched) purpleInk else secondaryInk,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                                MetricPill(
+                                    label = "Exc · Brake",
+                                    value = "E$excPct% · I$inhPct%",
+                                    accent = blueInk,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                                MetricPill(
+                                    label = if (strings.isIndonesian) "Batas Cortex" else "Cortex Cap",
+                                    value = "${(cc.recommendedHeadroom * 100f).toInt()}%",
+                                    accent = tealInk,
+                                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                                )
+                            }
+
+                            if (sc.ganglia.isNotEmpty()) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = if (strings.isIndonesian) {
+                                        "8 Ganglion Spesialis (ketuk untuk detail)"
+                                    } else {
+                                        "8 Specialist Ganglia (tap to inspect)"
+                                    },
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    for (g in sc.ganglia) {
+                                        val gColor = when {
+                                            g.vetoMask != 0 -> redInk
+                                            g.inhibitory >= 0.50f -> orangeInk
+                                            g.excitatory >= 0.50f -> greenInk
+                                            else -> secondaryInk
+                                        }
+                                        val label = g.id.replaceFirstChar { it.uppercaseChar() }
+                                        Box(
+                                            modifier = Modifier.clickable {
+                                                selectedGanglionId = if (selectedGanglionId == g.id) null else g.id
+                                            },
+                                        ) {
+                                            BadgeTag(label, gColor)
+                                        }
+                                    }
+                                }
+                                val pickedGanglion = sc.ganglia.firstOrNull { it.id == selectedGanglionId }
+                                if (pickedGanglion != null) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = String.format(
+                                            Locale.US,
+                                            "%s · exc %d%% · inh %d%% · conf %d%%%s",
+                                            pickedGanglion.id.replaceFirstChar { it.uppercaseChar() },
+                                            (pickedGanglion.excitatory * 100f).toInt(),
+                                            (pickedGanglion.inhibitory * 100f).toInt(),
+                                            (pickedGanglion.confidence * 100f).toInt(),
+                                            if (pickedGanglion.vetoMask != 0) " · VETO" else "",
+                                        ),
+                                        style = MiuixTheme.textStyles.footnote1,
+                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    )
+                                }
                             }
                         }
                     }
@@ -927,7 +1045,7 @@ fun LiveFeedTab(
 }
 
 @Composable
-private fun BadgeTag(label: String, color: Color) {
+internal fun BadgeTag(label: String, color: Color) {
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))

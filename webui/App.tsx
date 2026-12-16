@@ -599,7 +599,7 @@ export const App: React.FC = () => {
       } else {
         setStatus((prev) => ({ ...prev, running: true, pid: 1428, inspectionMode: false }));
       }
-      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.3 Unified Autonomous daemon started.');
+      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.4 Unified Autonomous daemon started.');
       setFeedback(isId ? 'Daemon CoreFlow aktif.' : 'CoreFlow daemon started.');
     } catch (err) {
       setErrorMsg(`Unable to start daemon: ${String(err)}`);
@@ -1449,6 +1449,44 @@ export const App: React.FC = () => {
                   </div>
                 </div>
               </section>
+
+              {status.synapticCortex && (
+                <section className="cf-panel p-4 space-y-3" aria-label="9-Brain Synaptic Cortex">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {isId ? '9-Brain Synaptic Cortex' : '9-Brain Synaptic Cortex'}
+                      </div>
+                      <div className="text-sm font-bold tracking-tight mt-0.5">
+                        {status.synapticCortex.dominantIntent.replace(/_/g, ' ')}
+                        {status.synapticCortex.bottleneck !== 'none'
+                          ? ` · ${status.synapticCortex.bottleneck.replace(/_/g, ' ')}`
+                          : ''}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="md3-badge md3-badge-success">
+                        {`${Math.round(status.synapticCortex.consensus.coherenceScore * 100)}% ${isId ? 'koheren' : 'coherent'}`}
+                      </span>
+                      {status.synapticCortex.activeVetoes.map((veto) => (
+                        <span key={veto} className="md3-badge md3-badge-warning">
+                          {`VETO: ${veto.replace(/_/g, ' ')}`}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {status.synapticCortex.ganglia.map((g) => (
+                      <div key={g.id} className="cf-metric-tile !p-2">
+                        <div className="cf-metric-label capitalize truncate">{g.id}</div>
+                        <div className="cf-metric-value !text-[11px] font-mono tabular-nums">
+                          {`E${Math.round(g.excitatory * 100)} · I${Math.round(g.inhibitory * 100)}`}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* Session Impact 2x3 Uniform Grid */}
@@ -1724,6 +1762,48 @@ export const App: React.FC = () => {
                           : '--'}
                       </div>
                     </div>
+                  </div>
+                )}
+
+                {status.batteryPower.available && (
+                  <div
+                    className="rounded-2xl p-3 space-y-1.5"
+                    style={{
+                      background: status.batteryPower.degradedCellShield
+                        ? 'color-mix(in srgb, #ef4444 12%, var(--md-sys-color-surface-container))'
+                        : 'var(--md-sys-color-surface-container)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold">
+                        {isId ? 'Kesehatan Sel Baterai (Brain 7)' : 'Battery Cell Health (Brain 7)'}
+                      </span>
+                      <span
+                        className={
+                          status.batteryPower.degradedCellShield
+                            ? 'md3-badge md3-badge-warning'
+                            : 'md3-badge md3-badge-success'
+                        }
+                      >
+                        {(status.batteryPower.cellHealthGrade || 'healthy').toUpperCase()}
+                        {status.batteryPower.degradedCellShield ? ' · SHIELD' : ''}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px]" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                      {status.batteryPower.voltageMv > 0 ? `${Math.round(status.batteryPower.voltageMv)} mV` : '-- mV'}
+                      {status.batteryPower.sohPct != null ? ` · SoH ${Math.round(status.batteryPower.sohPct)}%` : ''}
+                      {status.batteryPower.internalResistanceMohm != null
+                        ? ` · R_int ${Math.round(status.batteryPower.internalResistanceMohm)} mΩ`
+                        : ''}
+                      {status.batteryPower.cycleCount != null ? ` · ${status.batteryPower.cycleCount} cyc` : ''}
+                    </div>
+                    {status.batteryPower.degradedCellShield && (
+                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {isId
+                          ? 'Degraded-Cell Shield aktif: lonjakan arus & pengisian cepat ditahan untuk mencegah mati mendadak dan panas. Software tidak bisa memperbaiki baterai kembung — segera ganti sel baterai.'
+                          : 'Degraded-Cell Shield active: peak current spikes and fast-charging are limited to prevent sudden shutdowns and excess heat. Software cannot repair a physically swollen cell — please replace the battery.'}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -2885,8 +2965,8 @@ export const App: React.FC = () => {
                     ? 'Setiap nilai asli dicatat di jurnal CFJ4 sebelum diubah. Jika sistem OEM mengambil alih node, CoreFlow langsung mengalah dengan sopan.'
                     : 'Every factory value is journaled in CFJ4 first. If your ROM claims a node, CoreFlow yields gracefully.',
                   live: isId
-                    ? `${status.baselineNodesSnapshotted} node baseline dijaga · ${status.actuators.oemYieldedNodes} yield OEM`
-                    : `${status.baselineNodesSnapshotted} baseline nodes guarded · ${status.actuators.oemYieldedNodes} OEM-yielded`,
+                    ? `${Math.max(status.tamperGuard.guardedNodes, status.tamperGuard.lockedNodes)} node dijaga Sovereign · ${status.baselineNodesSnapshotted} baseline · ${status.actuators.oemYieldedNodes} yield OEM`
+                    : `${Math.max(status.tamperGuard.guardedNodes, status.tamperGuard.lockedNodes)} Sovereign-guarded · ${status.baselineNodesSnapshotted} baseline · ${status.actuators.oemYieldedNodes} OEM-yielded`,
                 },
               ].map((topic) => {
                 const open = studioExpandedId === topic.id;

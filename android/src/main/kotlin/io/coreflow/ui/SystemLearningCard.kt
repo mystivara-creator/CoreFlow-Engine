@@ -447,14 +447,8 @@ private fun LearningStepRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isCurrent) blueInk.copy(alpha = 0.08f)
+                if (isCurrent) blueInk.copy(alpha = 0.10f)
                 else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.04f),
-            )
-            .border(
-                width = 1.dp,
-                color = if (isCurrent) blueInk.copy(alpha = 0.35f)
-                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                shape = RoundedCornerShape(14.dp),
             )
             .padding(11.dp),
     ) {

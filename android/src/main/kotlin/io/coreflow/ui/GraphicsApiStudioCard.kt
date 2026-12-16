@@ -181,8 +181,8 @@ fun GraphicsApiStudioCard(
     val indigoInk = IosPalette.indigo(isDark)
     val tealInk = IosPalette.teal(isDark)
     val purpleInk = IosPalette.purple(isDark)
-    val glowPrimary = if (isDark) Color(0xFF0A84FF) else Color(0xFF5AC8FA)
-    val glowSecondary = if (isDark) Color(0xFF5E5CE6) else Color(0xFF9C98F5)
+    val glowPrimary = if (isDark) Color(0xFF9E9E9E) else Color(0xFFBDBDBD)
+    val glowSecondary = if (isDark) Color(0xFF525252) else Color(0xFFD6D6D6)
 
     val gpuModel = stackState?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }
         ?: daemonGraphics?.gpuModel?.takeIf { it.isNotBlank() && it != "Unknown" }

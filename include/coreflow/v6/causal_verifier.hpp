@@ -48,15 +48,19 @@ struct CausalDomainSnapshot {
     uint32_t samples{0U};
     double score{0.0};
     uint32_t confidence{0U};
+    uint8_t bypass_epochs{0U};
 };
 
 struct CausalObservation {
     uint64_t now_ms{0U};
+    uint64_t wall_epoch_ms{0U};        // Optional wall-clock epoch ms (falls back to now_ms if 0)
     double dt_sec{1.0};
     bool screen_off{false};
     bool boot_settle{false};
+    bool observing{false};             // Multi-day SystemObservationLearner sanctuary
     bool thermal_guard{false};
     bool inspection_mode{false};
+    bool launch_burst_active{false};   // Confounder guard for transient cold app-open I/O bursts
 
     // Actuator domain engagement states for the current tick
     bool uclamp_cap_active{false};
@@ -87,6 +91,7 @@ struct CausalObservation {
 struct CausalObserveResult {
     uint32_t newly_bypassed_mask{0U};
     uint32_t newly_verified_mask{0U};
+    uint32_t newly_reprobed_mask{0U};
     uint32_t completed_trials_mask{0U};
 };
 
@@ -95,23 +100,31 @@ public:
     static constexpr size_t kDomainCount = static_cast<size_t>(CausalDomain::Count);
     static constexpr uint32_t kMinSamplesForVerify = 3U;
     static constexpr uint32_t kMinSamplesForBypass = 5U;
+    static constexpr uint32_t kMinSamplesForMixedBypass = 10U;
     static constexpr double kVerifyScoreThreshold = 0.08;
-    static constexpr double kBypassScoreThreshold = 0.02;
+    static constexpr double kBypassScoreThreshold = 0.005;
+    static constexpr double kPositiveTrialEffectFloor = 0.03;
     static constexpr double kSignificantDriftDelta = 0.10;
     static constexpr uint32_t kMinPreSamples = 3U;
     static constexpr double kSettleDurationSec = 2.0;
     static constexpr double kPostWindowTargetSec = 10.0;
     static constexpr uint32_t kMinPostSamplesShort = 4U;
     static constexpr double kMaxMatchedLoadDeltaPct = 24.0;
+    static constexpr double kMaxPowerMatchedLoadDeltaPct = 10.0;
     static constexpr double kMaxGapResetSec = 15.0;
     static constexpr double kMinUclampTrialPowerMw = 2400.0;
     static constexpr double kMinUclampTrialCpuUtilPct = 50.0;
     static constexpr uint32_t kMaxUclampTrialCapPct = 85U;
+    static constexpr double kMinGpuTrialPowerMw = 2200.0;
+    static constexpr double kMinGpuTrialBusyPct = 45.0;
+    static constexpr double kMinPowerOnlyTradeoffMw = 1800.0;
+    static constexpr uint64_t kBypassReprobeCooldownMs = 86'400'000ULL; // 24 hours
+    static constexpr uint8_t kMaxAutoBypassEpochs = 2U;
 
     CausalVerifier() noexcept = default;
 
-    // Loads persisted CFEM1 records if kernel_release + rom_fingerprint match;
-    // automatically unlinks and resets all domains on kernel/ROM update.
+    // Loads persisted CFEM3 records if kernel_release + rom_fingerprint match;
+    // automatically unlinks and resets all domains on schema bump or kernel/ROM update.
     void initialize(const std::string& state_dir,
                     const std::string& kernel_release,
                     const std::string& rom_fingerprint) noexcept;
@@ -139,7 +152,7 @@ public:
     bool flush_if_significant() noexcept;
     bool flush_if_dirty() noexcept;
 
-    // Clears in-memory state and removes persisted CFEM1 file (for tests/reset).
+    // Clears in-memory state and removes persisted CFEM3 file (for tests/reset).
     void clear_all() noexcept;
 
     [[nodiscard]] static const char* domain_key(CausalDomain domain) noexcept;
@@ -173,8 +186,11 @@ private:
     struct DomainTracker {
         CausalState state{CausalState::Probing};
         uint32_t samples{0U};
+        uint32_t positive_trials{0U};
         double score{0.0};
         uint32_t confidence{0U};
+        uint8_t bypass_epochs{0U};
+        uint64_t bypassed_at_ms{0U};
 
         // Last flushed snapshot for Zero-Wear drift gating
         CausalState persisted_state{CausalState::Probing};
@@ -222,6 +238,7 @@ private:
                                        double& out_effect) noexcept;
     void finalize_trial(CausalDomain domain,
                         DomainTracker& tr,
+                        uint64_t clock_ms,
                         CausalObserveResult& result) noexcept;
     void load_locked() noexcept;
     bool persist_locked() noexcept;

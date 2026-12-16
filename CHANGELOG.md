@@ -2,6 +2,19 @@
 
 # CFAE System Framework Release History
 
+## v6.2.4 — Non-Root Shizuku / AxManager Support, Nothing Phone Monochrome UI, App DNA v3, Smart Charging 2.0 & Stage 5 Orchestrator
+- **Unified Non-Root Mode via Shizuku & AxManager 3.0+ (`UID 2000`):**
+  - Added `ShizukuBridge` (`dev.rikka.shizuku:api:13.1.5` + `provider:13.1.5`, AIDL `ICoreFlowShellService` + `CoreFlowShellUserService`) which connects seamlessly to **both Shizuku and AxManager 3.0+** without root.
+  - Added `NonRootAutonomousEngine`: 100% honest `UID 2000` live telemetry (`dumpsys thermalservice`, `dumpsys battery`, `dumpsys gfxinfo`, `dumpsys activity`, `/proc/meminfo`, `/proc/stat`, readable CPUfreq) and genuinely reversible optimizations (thermal-aware Android 13+ `cmd game mode`, per-app ART `speed-profile` compilation, standby bucket hygiene, and 1-tap OEM default rollback), plus automatic AxManager `UID 2000` fallback in WebUI (`coreflow-api.js`).
+  - Kernel-only controls (`uclamp`, sysfs governors, MGLRU, Bypass Charging) are honestly labeled as Root Only and never faked.
+- **Nothing Phone Monochrome Industrial Design (Android Companion App + WebUI):**
+  - Redesigned both the Android Companion App (`LiquidGlassKit.kt`, `MainActivity.kt`, `HomeTab.kt`, `AppsTab.kt`, `LiveFeedTab.kt`, `BenchmarkCard.kt`, `SystemTab.kt`) and WebUI (`webui/index.css`) to a calm matte monochrome industrial theme: pitch-black OLED `#000000` / `#111111` (dark) & crisp paper `#F4F4F4` / `#FFFFFF` (light), `1dp` hairline borders (`#262626` / `#DFDFDF`), monochrome bordered hardware glyph icons, and signature **Nothing Red `#D71921`** reserved strictly for active switches, live pulse dots, and thermal alerts.
+- **Daemon Intelligence — App DNA v3 (`CFDNA3`) & Smart Charging 2.0:**
+  - **App DNA v3 (`CFDNA3`):** Learns each app's natural FPS ceiling (`naturalFpsCap`) and positive thermal heating sensitivity (`thermalSensitivityCpm`, `°C/min`) with seamless backward-compatible migration from `CFDNA2`/`CFDNA1`, preventing wasted power chasing 120 Hz on naturally 60 FPS apps/videos and displaying learned FPS/heat badges in the Companion App.
+  - **Smart Charging 2.0 (`HardwareLongevityManager`):** Tracks real-time battery heating rate while charging (`chargingHeatRateCpm`), applies adaptive thermal current taper before hitting peak threshold, adds optional `night_trickle_charge` gentle overnight charging window (`23:00–06:00`), and exposes `smartChargingState` (`normal`, `thermal_taper`, `night_trickle`, `bypass_active`).
+- **Stage 5 Daemon Modularization (`ControlLoopOrchestrator`):**
+  - Extracted the unified autonomous control loop and CF-Sim driver from `src/daemon/main.cpp` (2,320 → ~100 lines) into `include/coreflow/control_loop.hpp` & `src/daemon/control_loop.cpp` (`versionCode = 65000`).
+
 ## v6.2.3 — Multi-SoC Fairness (Exynos / Tensor / MediaTek / Mali), Closed-Loop Self-Evaluation & Daemon Modularization
 - **Multi-SoC Fairness Across Chipset Vendors:**
   - **Unified CPU `rate_limit_us` (`schedutil` / `sched_pixel`):** `HardwareProbe` and `ThermalEnvelopeActuator` now probe and adaptively tune unified `rate_limit_us` on Google Tensor (`sched_pixel`), Samsung Exynos, and generic GKI `schedutil` governors when split `up_rate_limit_us` is absent.

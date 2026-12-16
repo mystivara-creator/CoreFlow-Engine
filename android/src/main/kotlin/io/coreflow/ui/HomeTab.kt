@@ -100,6 +100,11 @@ fun HomeTab(
     onToggleProMode: (Boolean) -> Unit = {},
     onSkipLearning: () -> Unit = {},
     onRestartLearning: () -> Unit = {},
+    privilegeMode: CoreFlowManager.PrivilegeMode = CoreFlowManager.PrivilegeMode.ROOT_DAEMON,
+    shizukuProviderLabel: String = "Shizuku / AxManager",
+    shizukuBinderAlive: Boolean = false,
+    onConnectShizuku: () -> Unit = {},
+    onDisableConflict: (String) -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val blueInk = IosPalette.blue(dark)
@@ -109,6 +114,7 @@ fun HomeTab(
     val redInk = IosPalette.red(dark)
     val tealInk = IosPalette.teal(dark)
     val purpleInk = IosPalette.purple(dark)
+    var pendingDisableConflict by remember { mutableStateOf<String?>(null) }
     val pullState = rememberPullToRefreshState()
 
     PullToRefresh(
@@ -134,20 +140,165 @@ fun HomeTab(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (hasRoot == false || lastError != null) {
+            if (privilegeMode == CoreFlowManager.PrivilegeMode.LOCAL_READONLY) {
+                item {
+                    val primaryBtnBg = if (dark) Color(0xFFF2F2F2) else Color(0xFF141414)
+                    val primaryBtnFg = if (dark) Color(0xFF0A0A0A) else Color(0xFFFFFFFF)
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(18.dp),
+                        borderColor = if (shizukuBinderAlive) MiuixTheme.colorScheme.onSurface.copy(alpha = 0.28f) else redInk.copy(alpha = 0.45f),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(if (shizukuBinderAlive) MiuixTheme.colorScheme.onSurface else redInk),
+                            )
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "MODE NON-ROOT · SHIZUKU / AXMANAGER"
+                                } else {
+                                    "NON-ROOT MODE · SHIZUKU / AXMANAGER"
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                                color = if (shizukuBinderAlive) MiuixTheme.colorScheme.onSurface else redInk,
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Hubungkan $shizukuProviderLabel (Tanpa Root)"
+                            } else {
+                                "Connect $shizukuProviderLabel (No Root Needed)"
+                            },
+                            style = MiuixTheme.textStyles.headline1,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (shizukuBinderAlive) {
+                                if (strings.isIndonesian) {
+                                    "Layanan $shizukuProviderLabel aktif! Ketuk tombol di bawah untuk mengizinkan akses UID 2000 (telemetri termal & FPS nyata, Game Mode adaptif, optimasi ART speed-profile)."
+                                } else {
+                                    "$shizukuProviderLabel service is running! Tap below to grant UID 2000 access for live thermal/FPS telemetry, adaptive Game Mode, and ART speed-profile optimization."
+                                }
+                            } else {
+                                if (strings.isIndonesian) {
+                                    "Tidak ada Root terdeteksi. Aktifkan Shizuku atau AxManager 3.0+ melalui Wireless Debugging, atau berikan izin Root (Magisk/KernelSU/APatch) untuk kendali kernel penuh."
+                                } else {
+                                    "No Root detected. Start Shizuku or AxManager 3.0+ via Wireless Debugging, or grant Root (Magisk/KernelSU/APatch) for full kernel control."
+                                }
+                            },
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(primaryBtnBg)
+                                    .clickable { onConnectShizuku() }
+                                    .padding(vertical = 11.dp, horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (shizukuBinderAlive) {
+                                        if (strings.isIndonesian) "Izinkan $shizukuProviderLabel" else "Authorize $shizukuProviderLabel"
+                                    } else {
+                                        if (strings.isIndonesian) "Hubungkan Shizuku / AxManager" else "Connect Shizuku / AxManager"
+                                    },
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryBtnFg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .border(
+                                        1.dp,
+                                        MiuixTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                        RoundedCornerShape(14.dp),
+                                    )
+                                    .clickable { onRefresh() }
+                                    .padding(vertical = 11.dp, horizontal = 14.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = if (strings.isIndonesian) "Cek Ulang" else "Retry",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (privilegeMode == CoreFlowManager.PrivilegeMode.SHIZUKU_AXMANAGER) {
+                item {
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(redInk),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${status?.privilegeProviderLabel ?: shizukuProviderLabel} · UID 2000 ACTIVE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.7.sp,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = if (strings.isIndonesian) {
+                                        "Mode Non-Root Jujur · Game Mode adaptif, ART speed-profile & telemetri nyata aktif (kontrol kernel memerlukan Root)"
+                                    } else {
+                                        "Honest Non-Root Mode · Adaptive Game Mode, ART speed-profile & live telemetry active (kernel controls require Root)"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (lastError != null) {
                 item {
                     IosGroupedCard(
                         insideMargin = PaddingValues(18.dp),
                         onClick = onRefresh,
                     ) {
                         Text(
-                            text = if (hasRoot == false) "Root Permission Needed" else "Daemon Connection Notice",
+                            text = "Daemon Connection Notice",
                             style = MiuixTheme.textStyles.headline1,
                             color = redInk,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = lastError ?: "Grant root access to CoreFlow Companion in Magisk, KernelSU, or APatch.",
+                            text = lastError,
                             style = MiuixTheme.textStyles.body2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -329,14 +480,13 @@ fun HomeTab(
                             1f to Color.White.copy(alpha = 0.80f),
                         )
                     }
-                    val cardBase = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+                    val cardBase = if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(cardShape)
-                            .border(0.8.dp, glassRim, cardShape),
-                        cornerRadius = 26.dp,
+                            .clip(cardShape),
+                        cornerRadius = 20.dp,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -420,11 +570,6 @@ fun HomeTab(
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(
                                         if (dark) Color.Black.copy(alpha = 0.30f) else Color(0xFFF2F2F7),
-                                    )
-                                    .border(
-                                        0.6.dp,
-                                        if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f),
-                                        RoundedCornerShape(18.dp),
                                     )
                                     .padding(horizontal = 12.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -619,7 +764,7 @@ fun HomeTab(
                     isThermalGuard -> orangeInk
                     else -> greenInk
                 }
-                val heroBgColor = if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+                val heroBgColor = if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
                 val headline = when {
                     status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
                     !isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
@@ -636,18 +781,13 @@ fun HomeTab(
                     else -> status.autonomousRegimeLabel(strings.isIndonesian)
                 }
 
-                val proHeroShape = RoundedCornerShape(26.dp)
+                val proHeroShape = RoundedCornerShape(20.dp)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(proHeroShape)
-                        .border(
-                            0.75.dp,
-                            if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
-                            proHeroShape,
-                        ),
-                    colors = CardDefaults.defaultColors(color = heroBgColor),
-                    cornerRadius = 26.dp,
+                        .clip(proHeroShape),
+                    colors = CardDefaults.defaultColors(color = if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)),
+                    cornerRadius = 20.dp,
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -866,9 +1006,89 @@ fun HomeTab(
                 }
             }
 
+            val conflicts = if (status?.isNonRootShizuku == true) emptyList() else status?.conflictingModules.orEmpty()
+            if (conflicts.isNotEmpty()) {
+                item {
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "Modul Bentrok Terdeteksi (${conflicts.size})"
+                                } else {
+                                    "Conflicting Modules Detected (${conflicts.size})"
+                                },
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            HeroStatusBadge(
+                                text = if (strings.isIndonesian) "BENTROK" else "CONFLICT",
+                                accent = redInk,
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (strings.isIndonesian) {
+                                "Modul berikut dapat berebut kendali kernel dengan CoreFlow. Nonaktifkan 1-tap (berlaku setelah reboot)."
+                            } else {
+                                "These modules may fight CoreFlow over kernel knobs. Disable 1-tap (takes effect after reboot)."
+                            },
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        conflicts.forEachIndexed { idx, modId ->
+                            if (idx > 0) Spacer(Modifier.height(8.dp))
+                            val confirming = pendingDisableConflict == modId
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = modId,
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.size(10.dp))
+                                if (!confirming) {
+                                    IosSecondaryButton(
+                                        text = if (strings.isIndonesian) "Nonaktifkan" else "Disable",
+                                        onClick = { pendingDisableConflict = modId },
+                                        enabled = !busy,
+                                        height = 36.dp,
+                                    )
+                                } else {
+                                    IosPrimaryButton(
+                                        text = if (strings.isIndonesian) "Konfirmasi" else "Confirm",
+                                        onClick = {
+                                            pendingDisableConflict = null
+                                            onDisableConflict(modId)
+                                        },
+                                        enabled = !busy,
+                                        height = 36.dp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Pillar 1 & 4: Compact Sovereign Guard + 1-Tap Dialogue Console Quick-Access Card
             item {
-                val locked = status?.tamperGuard?.lockedNodes ?: 0
+                val guarded = maxOf(
+                    status?.tamperGuard?.guardedNodes ?: 0,
+                    status?.tamperGuard?.lockedNodes ?: 0,
+                )
                 val tamperCount = status?.tamperGuard?.totalEvents ?: 0L
                 val conflictCount = status?.conflictingModules?.size ?: 0
                 val guardColor = when {
@@ -904,7 +1124,7 @@ fun HomeTab(
                         }
                         Spacer(Modifier.size(10.dp))
                         HeroStatusBadge(
-                            text = if (tamperCount > 0L) "Guard !$tamperCount" else "0444 · $locked",
+                            text = if (tamperCount > 0L) "Guard !$tamperCount" else "Guard · $guarded",
                             accent = guardColor,
                         )
                     }

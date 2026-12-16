@@ -25,14 +25,18 @@ enum class KnobFamily : uint8_t {
     GpuLatency = 1,
     StorageLatency = 2,
     MemoryCache = 3,
+    NetworkStack = 4,
+    CpuGovernor = 5,
 };
 
 enum class KnobValueKind : uint8_t {
-    BoolToggle = 0,     // 0/1 or Y/N toggle
-    IntLevel = 1,       // Small discrete level (e.g. adrenoboost 0..3, rq_affinity 1..2)
-    RelativeInt = 2,    // Integer adjusted proportionally relative to OEM baseline
-    MigratePair = 3,    // WALT/EAS multi-cluster threshold pair ("85 95")
-    OppFreq = 4,        // Frequency chosen strictly from discovered cluster/bus OPP table
+    BoolToggle = 0,       // 0/1 or Y/N toggle
+    IntLevel = 1,         // Small discrete level (e.g. adrenoboost 0..3, rq_affinity 1..2)
+    RelativeInt = 2,      // Integer adjusted proportionally relative to OEM baseline
+    MigratePair = 3,      // WALT/EAS multi-cluster threshold pair ("85 95")
+    OppFreq = 4,          // Frequency chosen strictly from discovered cluster/bus OPP table
+    StringToken = 5,      // Validated kernel string token (e.g. "bbr", "fq", "sugov_ext", "walt")
+    DynamicWriteback = 6, // OEM-relative VM writeback/jitter computed live from media, io_psi, RAM & thermal scale
 };
 
 struct DiscoveredKnob {
@@ -41,15 +45,30 @@ struct DiscoveredKnob {
     KnobFamily family{KnobFamily::CpuBoost};
     KnobValueKind kind{KnobValueKind::BoolToggle};
     std::string baseline_value;
+    std::string target_string;
     int64_t baseline_int{0};
     int64_t active_burst_value{0};
     int64_t active_gaming_value{0};
     int64_t active_interactive_value{0};
+    int64_t active_efficiency_value{0};
     bool apply_in_launch_burst{false};
     bool apply_in_gaming{false};
     bool apply_in_interactive{false};
+    bool apply_in_efficiency{false};
+    bool keep_during_thermal_guard{false};
+    bool sovereign_guard{false}; // Capture, 0444-lock, and reclaim even when live already equals target
     bool uses_yn_bool{false};
     bool is_memory_bus_opp{false};
+    bool is_emmc_media{false};
+    bool is_zstd_zram{false};
+    bool is_performance_capable{false};
+    bool is_big_or_mid_cluster{false};
+    std::vector<std::string> eas_candidates;
+    size_t active_eas_idx{0};
+    uint64_t eas_eval_samples{0};
+    uint64_t eas_bad_samples{0};
+    uint64_t eas_window_start_ms{0};
+    uint64_t eas_locked_until_ms{0};
     std::vector<uint64_t> opp_table_khz;
 };
 
@@ -61,6 +80,8 @@ struct SemanticKnobStats {
     uint32_t storage_knobs{0};
     uint32_t memory_knobs{0};
     uint32_t memory_bus_knobs{0};
+    uint32_t network_knobs{0};
+    uint32_t governor_knobs{0};
     uint32_t active_cpu_gpu_boost{0};
     uint32_t active_memory_bus{0};
 };
@@ -71,6 +92,14 @@ struct SymbioticHints {
     double memory_bus_scale{1.0};               // 1.00..1.25 coupled memory bus floor scale
     double scheduler_responsiveness_scale{1.0}; // 0.70..1.00 coupled scheduler responsiveness
     double thermal_stepdown_lead{0.0};          // 0.00..0.15 coupled thermal headroom lead
+    double io_psi{0.0};                         // Live I/O PSI avg10 for physics-coupled writeback
+    double battery_temp_c{-1.0};                // Live battery/chassis temp for demand-gated gaming governor
+    double p99_deadline_util{-1.0};             // Live p99 frame-budget utilization (e.g. 0.85 = 85% of budget)
+    double render_pressure{0.0};                // Live render pressure (0..1)
+    double runqueue_delay_ms{0.0};              // Live schedstat runqueue delay for EAS self-correction
+    double refault_file_per_sec{0.0};           // Live /proc/vmstat file refaults/s for coupled vfs_cache_pressure
+    bool direct_reclaim_storm{false};           // Live reclaim storm flag (releases vfs_cache_pressure & tightens dirty)
+    bool cortex_performance_veto{false};        // Brain 0 CentralCortex thermal/ambient/SOC veto on performance gov
 };
 
 class SemanticKnobEngine {

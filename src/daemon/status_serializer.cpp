@@ -51,7 +51,9 @@ std::string hex_decode_journal_field(std::string_view hex) {
 } // namespace
 
 bool compute_low_battery_eco(const BatteryPowerTelemetry& b) noexcept {
-    return !b.charging && b.battery_capacity_pct > 0 && b.battery_capacity_pct <= 20;
+    if (b.voltage_sag_active) return true;
+    const int eco_cutoff = b.degraded_cell_shield ? 30 : 20;
+    return !b.charging && b.battery_capacity_pct > 0 && b.battery_capacity_pct <= eco_cutoff;
 }
 
 std::string compute_autonomous_regime(const RuntimeStatusData& s) {
@@ -98,6 +100,8 @@ std::string serialize_app_dna_entries(const std::vector<v6::AppDnaEntry>& entrie
         out << "{\"pkg\":" << json_str(e.package_name)
             << ",\"uclampBias\":" << safe_num(e.uclamp_bias, 1.0)
             << ",\"efficiencyWeight\":" << safe_num(e.efficiency_weight, 1.0)
+            << ",\"naturalFpsCap\":" << static_cast<int>(std::lround(std::clamp(e.natural_fps_cap, 0.0, 240.0)))
+            << ",\"thermalSensitivityCpm\":" << safe_num(e.thermal_sensitivity_cpm, 0.0)
             << ",\"samples\":" << e.sample_count
             << ",\"launches\":" << e.launch_count << '}';
     }
@@ -322,7 +326,9 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"powerConfig\":{"
         << "\"bypassCharging\":" << (s.config.bypass_charging ? "true" : "false")
         << ",\"bypassOnGaming\":" << (s.config.bypass_on_gaming ? "true" : "false")
+        << ",\"autoGamingThermalBypass\":" << (s.config.auto_gaming_thermal_bypass ? "true" : "false")
         << ",\"chargeLimitPct\":" << s.config.charge_limit_pct
+        << ",\"nightTrickleCharge\":" << (s.config.night_trickle_charge ? "true" : "false")
         << "}"
         << ",\"apps\":{"
         << "\"gaming\":" << serialize_string_array(gaming_list)
@@ -356,6 +362,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"tamperGuard\":{"
         << "\"enabled\":true"
         << ",\"lockedNodes\":" << s.locked_nodes
+        << ",\"guardedNodes\":" << s.guarded_nodes
+        << ",\"guardedPaths\":" << serialize_string_array(s.guarded_paths)
         << ",\"quarantinedNodes\":" << s.quarantined_nodes
         << ",\"totalEvents\":" << s.total_tamper_events
         << "}"
@@ -396,6 +404,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"flushCount\":" << s.silicon_edp.flush_count
         << "}"
         << ",\"conflictingModules\":" << (s.conflicting_modules_json.empty() ? "[]" : s.conflicting_modules_json)
+        << ",\"autoDisableConflicts\":" << (s.config.auto_disable_conflicts ? "true" : "false")
         << ",\"hardware\":{"
         << "\"socModel\":" << json_str(s.topo.soc_model)
         << ",\"kernelVersion\":" << json_str(s.topo.kernel_version)
@@ -431,6 +440,70 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"preloaderDwellFiltered\":" << s.preloader_dwell_filtered
         << ",\"sensorHealth\":" << json_str(s.sensor_health)
         << "}"
+        << ",\"synapticCortex\":" << [&]() -> std::string {
+            const auto& sc = s.synaptic_cortex;
+            const auto& cb = sc.context_belief;
+            const auto& cn = cb.neurons;
+            const auto& cc = sc.consensus;
+            std::vector<std::string> vetoes;
+            if ((cc.veto_mask & v6::CortexVeto::kScreenOff) != 0U) vetoes.emplace_back("screen_off");
+            if ((cc.veto_mask & v6::CortexVeto::kAppExcluded) != 0U) vetoes.emplace_back("app_excluded");
+            if ((cc.veto_mask & v6::CortexVeto::kThermalHard) != 0U) vetoes.emplace_back("thermal_hard");
+            if ((cc.veto_mask & v6::CortexVeto::kThermalWarm) != 0U) vetoes.emplace_back("thermal_warm");
+            if ((cc.veto_mask & v6::CortexVeto::kUnplugged) != 0U) vetoes.emplace_back("unplugged");
+            if ((cc.veto_mask & v6::CortexVeto::kLowSocFloor) != 0U) vetoes.emplace_back("low_soc_floor");
+            if ((cc.veto_mask & v6::CortexVeto::kNonGameWorkload) != 0U) vetoes.emplace_back("non_game_workload");
+            if ((cc.veto_mask & v6::CortexVeto::kMemoryStorm) != 0U) vetoes.emplace_back("memory_storm");
+            if ((cc.veto_mask & v6::CortexVeto::kObserving) != 0U) vetoes.emplace_back("observing");
+            if ((cc.veto_mask & v6::CortexVeto::kCellDegraded) != 0U) vetoes.emplace_back("cell_degraded");
+
+            std::ostringstream o;
+            o << "{\"tickCount\":" << sc.tick_count
+              << ",\"dominantIntent\":" << json_str(v6::SynapticCortex::intent_name(cc.dominant_intent))
+              << ",\"bottleneck\":" << json_str(v6::SynapticCortex::bottleneck_name(cc.bottleneck))
+              << ",\"vetoMask\":" << cc.veto_mask
+              << ",\"activeVetoes\":" << serialize_string_array(vetoes)
+              << ",\"consensus\":{"
+              << "\"netExcitation\":" << safe_num(cc.net_excitation)
+              << ",\"netInhibition\":" << safe_num(cc.net_inhibition)
+              << ",\"coherenceScore\":" << safe_num(cc.coherence_score, 1.0)
+              << ",\"recommendedHeadroom\":" << safe_num(cc.recommended_headroom, 1.0)
+              << ",\"allowGaming\":" << (cc.allow_gaming_mode ? "true" : "false")
+              << ",\"allowPerformanceGov\":" << (cc.allow_performance_governor ? "true" : "false")
+              << ",\"allowAutoBypass\":" << (cc.allow_auto_bypass_charging ? "true" : "false")
+              << ",\"allowSpeculativeBoost\":" << (cc.allow_speculative_boost ? "true" : "false")
+              << ",\"allowMemoryPrefetch\":" << (cc.allow_memory_prefetch ? "true" : "false")
+              << "},\"contextBelief\":{"
+              << "\"gamingProb\":" << safe_num(cb.gaming_prob)
+              << ",\"interactiveProb\":" << safe_num(cb.interactive_prob)
+              << ",\"mediaProb\":" << safe_num(cb.media_prob)
+              << ",\"cameraProb\":" << safe_num(cb.camera_prob)
+              << ",\"idleProb\":" << safe_num(cb.idle_prob, 1.0)
+              << ",\"gamingLatched\":" << (cb.gaming_latched ? "true" : "false")
+              << ",\"neurons\":{"
+              << "\"engine3d\":" << safe_num(cn.engine_3d)
+              << ",\"graphicsApi\":" << safe_num(cn.graphics_api)
+              << ",\"loadCoherence\":" << safe_num(cn.load_coherence)
+              << ",\"framePacing\":" << safe_num(cn.frame_pacing)
+              << ",\"touchRhythm\":" << safe_num(cn.touch_rhythm)
+              << ",\"semanticInhibit\":" << safe_num(cn.semantic_inhibit)
+              << ",\"appDnaPrior\":" << safe_num(cn.app_dna_prior)
+              << ",\"totalLogOdds\":" << safe_num(cn.total_log_odds)
+              << ",\"instantProb\":" << safe_num(cn.instant_prob)
+              << "}},\"ganglia\":{";
+            for (size_t gi = 0U; gi < v6::SynapticBusSnapshot::kGanglionCount; ++gi) {
+                if (gi != 0U) o << ',';
+                const auto& g = sc.ganglia[gi];
+                o << json_str(v6::SynapticCortex::ganglion_name(static_cast<v6::GanglionId>(gi))) << ":{"
+                  << "\"excitatory\":" << safe_num(g.excitatory)
+                  << ",\"inhibitory\":" << safe_num(g.inhibitory)
+                  << ",\"confidence\":" << safe_num(g.confidence)
+                  << ",\"vetoMask\":" << g.veto_mask
+                  << '}';
+            }
+            o << "}}";
+            return o.str();
+        }()
         << ",\"systemLearning\":" << serialize_system_learning(s.system_learning)
         << ",\"memory\":{"
         << "\"totalBytes\":" << s.memory.total_bytes
@@ -481,6 +554,17 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"bypassReason\":" << json_str(s.battery.bypass_reason)
         << ",\"chargeLimitPct\":" << s.battery.charge_limit_pct
         << ",\"status\":" << json_str(s.battery.status)
+        << ",\"chargingHeatRateCpm\":" << safe_num(s.battery.charging_heat_rate_cpm, 0.0)
+        << ",\"smartChargingState\":" << json_str(s.battery.smart_charging_state)
+        << ",\"sohPct\":" << (s.battery.soh_pct >= 0.0 ? std::to_string(safe_num(s.battery.soh_pct)) : "null")
+        << ",\"cycleCount\":" << (s.battery.cycle_count >= 0 ? std::to_string(s.battery.cycle_count) : "null")
+        << ",\"kernelHealth\":" << json_str(s.battery.kernel_health)
+        << ",\"internalResistanceMohm\":" << (s.battery.internal_resistance_mohm >= 0.0 ? std::to_string(safe_num(s.battery.internal_resistance_mohm)) : "null")
+        << ",\"voltageSagActive\":" << (s.battery.voltage_sag_active ? "true" : "false")
+        << ",\"socCliffDetected\":" << (s.battery.soc_cliff_detected ? "true" : "false")
+        << ",\"degradedCellShield\":" << (s.battery.degraded_cell_shield ? "true" : "false")
+        << ",\"cellHealthGrade\":" << json_str(s.battery.cell_health_grade)
+        << ",\"cellHealthReason\":" << json_str(s.battery.cell_health_reason)
         << "}"
         << ",\"session\":{"
         << "\"uptimeSec\":" << s.session.uptime_sec
@@ -567,10 +651,21 @@ std::string build_atlas_json() {
         << ",\"refreshHz\":" << topo.refresh_hz
         << ",\"ramBytes\":" << topo.total_ram_bytes
         << ",\"zramBytes\":" << topo.zram_bytes
+        << ",\"zramCompAlgorithm\":" << json_str(topo.vm.zram_comp_algorithm)
         << ",\"perThreadUclampSupported\":" << (per_thread_uclamp ? "true" : "false")
         << ",\"cgroupV2Available\":" << (!topo.cgroups.top_app_procs_path.empty() ? "true" : "false")
         << ",\"mglruAvailable\":" << (!topo.vm.mglru_min_ttl_path.empty() ? "true" : "false")
         << ",\"oledDisplayPowerNodes\":" << (topo.drm_dpms_paths.size() + topo.fb_blank_paths.size())
+        << ",\"network\":{\"tcpCongestion\":" << json_str(topo.network.baseline_tcp_congestion)
+        << ",\"availableTcp\":" << serialize_string_array(topo.network.available_tcp_congestion)
+        << ",\"bbrAvailable\":" << (!topo.network.preferred_bbr_algo.empty() ? "true" : "false")
+        << ",\"preferredBbr\":" << json_str(topo.network.preferred_bbr_algo)
+        << ",\"defaultQdisc\":" << json_str(topo.network.baseline_qdisc)
+        << "}"
+        << ",\"cpuidle\":{\"driver\":" << json_str(topo.cpuidle.driver)
+        << ",\"governor\":" << json_str(topo.cpuidle.governor)
+        << ",\"stateCount\":" << topo.cpuidle.state_count
+        << "}"
         << ",\"gpu\":{\"available\":" << (topo.gpu.available ? "true" : "false")
         << ",\"model\":" << json_str(topo.gpu.model)
         << ",\"isKgsl\":" << (topo.gpu.is_kgsl ? "true" : "false")

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(CoreFlowEngine VERSION 6.2.3 LANGUAGES CXX)
+project(CoreFlowEngine VERSION 6.2.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,6 +55,7 @@ set(COREFLOW_V5_SOURCES
     src/v6/causal_verifier.cpp
     src/v6/edp_knee_calibrator.cpp
     src/v6/semantic_knob_engine.cpp
+    src/v6/synaptic_cortex.cpp
     src/v6/boot_calm_sanctuary.cpp
     src/v6/frame_pacing_sensor.cpp
     src/v6/graphics_api_probe.cpp
@@ -79,6 +80,7 @@ add_executable(coreflowd
     src/daemon/daemon_process.cpp
     src/daemon/status_serializer.cpp
     src/daemon/cli_commands.cpp
+    src/daemon/control_loop.cpp
     ${COREFLOW_V5_SOURCES}
 )
 target_link_libraries(coreflowd PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m)
@@ -122,6 +124,7 @@ if(CORE_FLOW_BUILD_TESTS)
         src/v6/oem_collaboration_map.cpp
         src/v6/causal_verifier.cpp
         src/kernel/baseline_store.cpp
+        src/kernel/mutation_coordinator.cpp
     )
     target_compile_definitions(test_v5_storage_memory_actuator PRIVATE COREFLOW_ENABLE_TEST_HOOKS=1)
     if(NOT ANDROID)
@@ -224,6 +227,13 @@ if(CORE_FLOW_BUILD_TESTS)
     endif()
     add_test(NAME V6P99AndEdpKneeTest COMMAND test_v6_p99_and_edp_knee)
 
+    add_executable(test_v6_synaptic_cortex
+        tests/test_v6_synaptic_cortex.cpp
+        src/v6/synaptic_cortex.cpp
+        src/v5/context_engine.cpp
+    )
+    add_test(NAME V6SynapticCortexTest COMMAND test_v6_synaptic_cortex)
+
     add_executable(test_v6_system_observation_learner
         tests/test_v6_system_observation_learner.cpp
         src/v6/system_observation_learner.cpp
@@ -322,6 +332,7 @@ if(CORE_FLOW_BUILD_TESTS)
             src/daemon/daemon_process.cpp
             src/daemon/status_serializer.cpp
             src/daemon/cli_commands.cpp
+            src/daemon/control_loop.cpp
             ${COREFLOW_V5_SOURCES}
         )
         target_link_libraries(coreflowd_sim PRIVATE coreflow_rust ${CMAKE_DL_LIBS} m pthread)
