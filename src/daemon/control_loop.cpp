@@ -333,6 +333,7 @@ int ControlLoopOrchestrator::run() {
     live_status.boot_ramp_progress = boot_dec.ramp_alpha;
     live_status.autonomous_regime = compute_autonomous_regime(live_status);
     bool prev_bypass_active = false;
+    bool prev_cell_shield_active = false;
     size_t prev_contended_count = 0U;
     ForegroundAppInfo last_fg{};
     MemorySnapshot last_mem_snap = probe.read_memory_snapshot();
@@ -1050,6 +1051,19 @@ int ControlLoopOrchestrator::run() {
 
         live_status.soc_temp = soc_temp;
         live_status.battery_temp = batt_temp;
+        live_status.battery = longevity.sample_and_update_cell_health(now_ms);
+        live_status.low_battery_eco = compute_low_battery_eco(live_status.battery);
+        if (live_status.battery.degraded_cell_shield != prev_cell_shield_active) {
+            prev_cell_shield_active = live_status.battery.degraded_cell_shield;
+            decision_journal.record(
+                clock_epoch_ms(), "power",
+                prev_cell_shield_active ? "DegradedCellShieldEngaged" : "DegradedCellShieldReleased",
+                prev_cell_shield_active
+                    ? ("Protected worn cell (" + live_status.battery.cell_health_reason +
+                       ", grade=" + live_status.battery.cell_health_grade + ")")
+                    : "Battery cell telemetry returned to normal operating range",
+                "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+        }
         live_status.thermal_pressure = thermal.pressure;
         live_status.thermal_source = thermal.source;
         live_status.thermal_zones = collect_thermal_zones(tb);
@@ -1519,6 +1533,12 @@ int ControlLoopOrchestrator::run() {
                     next_scale = std::min(next_scale, drift_cap);
                 }
             }
+            // Brain 7 Anti-UVLO Peak-Current Spike Limiter for worn / swollen / high-R_int cells
+            if (live_status.battery.voltage_sag_active) {
+                next_scale = std::min(next_scale, 0.70);
+            } else if (live_status.battery.degraded_cell_shield && !live_status.battery.charging) {
+                next_scale = std::min(next_scale, 0.78);
+            }
             live_status.capacity_scale = next_scale;
             if (applied_delta > 0.002) {
                 last_scale_dir = 1;
@@ -1746,6 +1766,8 @@ int ControlLoopOrchestrator::run() {
             ? live_status.battery.battery_capacity_pct
             : 100;
         cortex_frame.low_battery_eco = live_status.low_battery_eco;
+        cortex_frame.cell_degraded_shield = live_status.battery.degraded_cell_shield;
+        cortex_frame.voltage_sag_active = live_status.battery.voltage_sag_active;
         cortex_frame.total_tamper_events = coordinator.total_tamper_events();
         cortex_frame.guarded_nodes = static_cast<uint32_t>(baseline.guarded_node_count());
         cortex_frame.contended_nodes = static_cast<uint32_t>(live_status.contended_paths.size());

@@ -64,8 +64,21 @@ object NonRootAutonomousEngine {
     private var peakSocC = -1f
     private var thermalGuardEvents = 0L
     private var prevThermalGuard = false
+    private var prevCellShieldActive = false
     private var lastDnaForegroundPackage = ""
     private var lastGameModeForegroundPackage = ""
+
+    // Brain 7 Non-Root Degraded-Cell Guardian state (real telemetry only)
+    private var cellPrevSocPct: Int? = null
+    private var cellPrevSocMs = 0L
+    private var cellPrevCharging: Boolean? = null
+    private var cellVoltageSagActive = false
+    private var cellSocCliffLatchUntilMs = 0L
+    private var cellVoltageSagLatchUntilMs = 0L
+    private var cellPrevVoltageMv = 0f
+    private var cellPrevCurrentMa = 0f
+    private var cellRintMohmEma = 0f
+    private var cellRintSamples = 0
 
     private data class MutableAppDna(
         var samples: Int = 0,
@@ -376,7 +389,8 @@ object NonRootAutonomousEngine {
             }
 
             val sections = splitSections(res.output)
-            val battery = parseBattery(context, sections["BATT"].orEmpty())
+            val nowMs = System.currentTimeMillis()
+            val battery = parseBattery(context, sections["BATT"].orEmpty(), nowMs)
             val (thermalStatus, zones, socTempC) = parseThermal(sections["THERM"].orEmpty(), battery.temperatureCelsius)
             val memory = parseMemInfo(sections["MEM"].orEmpty())
             val cpuUtil = parseCpuUtil(sections["STAT"].orEmpty())
@@ -390,7 +404,6 @@ object NonRootAutonomousEngine {
             val clusters = parseCpuClusters(sections["CPU"].orEmpty())
 
             // Compute chassis temperature velocity (°C/min)
-            val nowMs = System.currentTimeMillis()
             val refBattC = battery.temperatureCelsius
             var instantThermalVelocityCpm = 0f
             if (refBattC != null && refBattC > 0f) {
@@ -412,7 +425,9 @@ object NonRootAutonomousEngine {
                 if (effectiveSocC > peakSocC) peakSocC = effectiveSocC
             }
 
-            val lowBatteryEco = !battery.charging && (battery.capacityPct ?: 100) in 1..20
+            val lowBatteryEco = battery.voltageSagActive ||
+                (!battery.charging && (battery.capacityPct ?: 100) in 1..20) ||
+                (battery.degradedCellShield && !battery.charging && (battery.capacityPct ?: 100) in 1..30)
             val thermalGuard = thermalStatus >= 3 || (refBattC != null && refBattC >= 42.0f)
             val thermalEmergency = thermalStatus >= 4 || (refBattC != null && refBattC >= 52.0f)
             if (thermalGuard && !prevThermalGuard) {
@@ -428,6 +443,23 @@ object NonRootAutonomousEngine {
                 )
             }
             prevThermalGuard = thermalGuard
+
+            if (battery.degradedCellShield != prevCellShieldActive) {
+                recordEpisode(
+                    domain = "power",
+                    trigger = if (battery.degradedCellShield) "DegradedCellShieldEngaged" else "DegradedCellShieldReleased",
+                    action = if (battery.degradedCellShield) {
+                        "Brain 7 non-root shield active (${battery.cellHealthGrade}: ${battery.cellHealthReason}); locking Game Mode to battery & capping boost"
+                    } else {
+                        "Brain 7 non-root shield cleared (${battery.cellHealthGrade})"
+                    },
+                    outcome = "verified",
+                    socTempC = effectiveSocC.takeIf { it > 0f },
+                    renderPressure = (cpuUtil / 100f).coerceIn(0f, 1f),
+                    capacityScale = if (battery.voltageSagActive) 0.70f else 0.78f,
+                )
+                prevCellShieldActive = battery.degradedCellShield
+            }
 
             // Frame pacing sample via dumpsys gfxinfo for active user app (optional, best-effort)
             var measuredFps = 0f
@@ -456,7 +488,8 @@ object NonRootAutonomousEngine {
 
             val capacityScale = when {
                 thermalEmergency -> 0.40f
-                thermalGuard -> 0.70f
+                thermalGuard || battery.voltageSagActive -> 0.70f
+                battery.degradedCellShield && !battery.charging -> 0.78f
                 lowBatteryEco -> 0.80f
                 refBattC != null && refBattC >= 40.5f -> 0.84f
                 refBattC != null && refBattC >= 38.5f -> 0.91f
@@ -475,8 +508,8 @@ object NonRootAutonomousEngine {
                 thermalEmergency -> "thermal_emergency"
                 thermalGuard -> "thermal_guard"
                 isExcluded -> "excluded_oem"
+                battery.voltageSagActive || lowBatteryEco -> "low_battery_eco"
                 isGame -> "gaming_3d"
-                lowBatteryEco -> "low_battery_eco"
                 capacityScale < 0.88f -> "thermal_pacing"
                 mode == "INTERACTIVE" -> "interactive_scroll"
                 else -> "idle_cool"
@@ -493,7 +526,8 @@ object NonRootAutonomousEngine {
             if (!paused && isGame && Build.VERSION.SDK_INT >= 33) {
                 val baselineMode = captureGameModeBaseline(context, fgPkg)
                 val desiredGameMode = when {
-                    thermalGuard || thermalEmergency || lowBatteryEco || (refBattC != null && refBattC >= 40.5f) -> "battery"
+                    thermalGuard || thermalEmergency || lowBatteryEco || battery.degradedCellShield ||
+                        (refBattC != null && refBattC >= 40.5f) -> "battery"
                     refBattC == null || refBattC < 38.5f -> "performance"
                     else -> "standard"
                 }
@@ -755,12 +789,13 @@ object NonRootAutonomousEngine {
         return map.mapValues { it.value.toString() }
     }
 
-    private fun parseBattery(context: Context, raw: String): CoreFlowManager.BatteryPower {
+    private fun parseBattery(context: Context, raw: String, nowMs: Long): CoreFlowManager.BatteryPower {
         var level: Int? = null
         var tempDeciC: Int? = null
         var voltageMv = 0f
         var currentUa = 0f
         var statusCode = 1
+        var healthCode = 1
         var plugged = 0
         var sysCurrentRaw: Float? = null
         var sysVoltageRaw: Float? = null
@@ -774,6 +809,7 @@ object NonRootAutonomousEngine {
                 t.startsWith("sys_current_now:") -> sysCurrentRaw = t.substringAfter(':').trim().toFloatOrNull()
                 t.startsWith("sys_voltage_now:") -> sysVoltageRaw = t.substringAfter(':').trim().toFloatOrNull()
                 t.startsWith("status:") -> statusCode = t.substringAfter(':').trim().toIntOrNull() ?: 1
+                t.startsWith("health:") -> healthCode = t.substringAfter(':').trim().toIntOrNull() ?: 1
                 t.startsWith("AC powered: true") || t.startsWith("USB powered: true") || t.startsWith("Wireless powered: true") ->
                     plugged = 1
             }
@@ -783,13 +819,18 @@ object NonRootAutonomousEngine {
         if (voltageMv <= 0f && sysVoltageRaw != null && sysVoltageRaw > 0f) {
             voltageMv = if (fuelGaugeUsesMicroUnits) sysVoltageRaw / 1000f else sysVoltageRaw
         }
-        if (voltageMv <= 0f) {
-            val stickyVoltage = runCatching {
+        if (voltageMv <= 0f || healthCode == 1) {
+            val stickyIntent = runCatching {
                 context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                    ?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
-            }.getOrDefault(0)
-            if (stickyVoltage > 0) {
-                voltageMv = if (stickyVoltage > 20_000) stickyVoltage / 1000f else stickyVoltage.toFloat()
+            }.getOrNull()
+            if (voltageMv <= 0f && stickyIntent != null) {
+                val stickyVoltage = stickyIntent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+                if (stickyVoltage > 0) {
+                    voltageMv = if (stickyVoltage > 20_000) stickyVoltage / 1000f else stickyVoltage.toFloat()
+                }
+            }
+            if (healthCode == 1 && stickyIntent != null) {
+                healthCode = stickyIntent.getIntExtra(BatteryManager.EXTRA_HEALTH, 1)
             }
         }
         var currentMa = when {
@@ -834,6 +875,111 @@ object NonRootAutonomousEngine {
             5 -> "Full"
             else -> if (charging) "Charging" else "Discharging"
         }
+        val kernelHealth = when (healthCode) {
+            BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheat"
+            BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
+            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Unspec failure"
+            BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
+            else -> "Unknown"
+        }
+
+        // Brain 7 Non-Root Degraded-Cell Guardian physics (mirrors native C++ evaluate_cell_health_step)
+        var voltageSagActive: Boolean
+        var socCliffDetected: Boolean
+        var rintValidMohm: Float? = null
+        synchronized(lock) {
+            // 1. Dynamic online internal resistance: R_int = |dV| / |dI|
+            val signedCurrentMa = if (currentMa > 0f) (if (charging) currentMa else -currentMa) else 0f
+            if (voltageMv in 2500f..5000f && abs(signedCurrentMa) > 10f) {
+                if (cellPrevVoltageMv in 2500f..5000f && abs(cellPrevCurrentMa) > 10f) {
+                    val dV = abs(voltageMv - cellPrevVoltageMv)
+                    val dI = abs(signedCurrentMa - cellPrevCurrentMa)
+                    if (dI >= 250f && dV >= 15f) {
+                        val rSample = (dV / dI) * 1000f
+                        if (rSample in 20f..1500f) {
+                            cellRintMohmEma = if (cellRintSamples == 0) rSample else (cellRintMohmEma * 0.75f + rSample * 0.25f)
+                            cellRintSamples++
+                        }
+                    }
+                }
+                cellPrevVoltageMv = voltageMv
+                cellPrevCurrentMa = signedCurrentMa
+            }
+            if (cellRintSamples >= 3 && cellRintMohmEma > 0f) {
+                rintValidMohm = cellRintMohmEma
+            }
+
+            // 2. Real-time UVLO voltage sag (< 3550 mV at >= 20% SOC discharging; release >= 3720 mV or charging)
+            val soc = level
+            if (!charging && soc != null && soc >= 20 && voltageMv in 2500f..3549.9f) {
+                cellVoltageSagActive = true
+                cellVoltageSagLatchUntilMs = maxOf(cellVoltageSagLatchUntilMs, nowMs + 1_800_000L)
+            } else if (charging || voltageMv >= 3720f || (soc != null && soc < 15)) {
+                cellVoltageSagActive = false
+            }
+
+            // 3. SOC cliff (rapid discharging drop) or vertical plug-in rebound (>= +15% in <= 2 min)
+            if (soc != null && soc in 0..100) {
+                val prevSoc = cellPrevSocPct
+                val prevChg = cellPrevCharging
+                var cliffTriggered = false
+                if (prevSoc != null && cellPrevSocMs > 0L && nowMs > cellPrevSocMs) {
+                    val dtMs = nowMs - cellPrevSocMs
+                    val dropPct = prevSoc - soc
+                    val jumpPct = soc - prevSoc
+                    val dischargingDrop = (prevChg == false && !charging) && (
+                        (dropPct >= 10 && dtMs <= 300_000L) ||
+                            (dropPct >= 6 && dtMs <= 60_000L)
+                        )
+                    val plugInRebound = charging && jumpPct >= 15 && dtMs <= 120_000L
+                    if (dischargingDrop || plugInRebound) {
+                        cellSocCliffLatchUntilMs = maxOf(cellSocCliffLatchUntilMs, nowMs + 1_800_000L)
+                        cliffTriggered = true
+                    }
+                }
+                // Keep a rolling 5-minute window anchor during continuous discharge so gradual
+                // rapid drops (e.g. 1% every 15s) accumulate and trigger; reset on charging state
+                // change, upward rebound while discharging, window expiry, or after trigger.
+                val resetAnchor = prevSoc == null ||
+                    cliffTriggered ||
+                    prevChg != charging ||
+                    (nowMs - cellPrevSocMs) >= 300_000L ||
+                    (!charging && soc > prevSoc)
+                if (resetAnchor) {
+                    cellPrevSocPct = soc
+                    cellPrevSocMs = nowMs
+                    cellPrevCharging = charging
+                }
+            }
+
+            voltageSagActive = cellVoltageSagActive
+            socCliffDetected = nowMs < cellSocCliffLatchUntilMs
+        }
+
+        val recentSag = nowMs < cellVoltageSagLatchUntilMs
+        val kernelBad = healthCode == BatteryManager.BATTERY_HEALTH_DEAD ||
+            healthCode == BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE ||
+            healthCode == BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE
+        val rintCritical = (rintValidMohm ?: 0f) >= 350f
+        val rintDegraded = (rintValidMohm ?: 0f) >= 250f
+        val rintAging = (rintValidMohm ?: 0f) >= 180f
+
+        val reasons = ArrayList<String>(4)
+        if (voltageSagActive || recentSag) reasons.add("voltage_sag")
+        if (socCliffDetected) reasons.add("soc_cliff")
+        if (rintDegraded) reasons.add("high_rint") else if (rintAging) reasons.add("elevated_rint")
+        if (kernelBad) reasons.add("kernel_${kernelHealth.lowercase().replace(' ', '_')}")
+
+        val grade = when {
+            kernelBad || voltageSagActive || (socCliffDetected && (recentSag || rintCritical)) || rintCritical -> "critical"
+            recentSag || socCliffDetected || rintDegraded -> "degraded"
+            rintAging -> "aging"
+            else -> "healthy"
+        }
+        val degradedShield = grade == "degraded" || grade == "critical"
+
         return CoreFlowManager.BatteryPower(
             available = level != null || tempDeciC != null,
             charging = charging,
@@ -846,6 +992,13 @@ object NonRootAutonomousEngine {
             bypassSupported = false,
             bypassReason = "root_required",
             status = statusLabel,
+            kernelHealth = kernelHealth,
+            internalResistanceMohm = rintValidMohm,
+            voltageSagActive = voltageSagActive,
+            socCliffDetected = socCliffDetected,
+            degradedCellShield = degradedShield,
+            cellHealthGrade = grade,
+            cellHealthReason = if (reasons.isEmpty()) "none" else reasons.joinToString("+"),
         )
     }
 

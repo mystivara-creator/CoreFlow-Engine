@@ -1765,6 +1765,48 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
+                {status.batteryPower.available && (
+                  <div
+                    className="rounded-2xl p-3 space-y-1.5"
+                    style={{
+                      background: status.batteryPower.degradedCellShield
+                        ? 'color-mix(in srgb, #ef4444 12%, var(--md-sys-color-surface-container))'
+                        : 'var(--md-sys-color-surface-container)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold">
+                        {isId ? 'Kesehatan Sel Baterai (Brain 7)' : 'Battery Cell Health (Brain 7)'}
+                      </span>
+                      <span
+                        className={
+                          status.batteryPower.degradedCellShield
+                            ? 'md3-badge md3-badge-warning'
+                            : 'md3-badge md3-badge-success'
+                        }
+                      >
+                        {(status.batteryPower.cellHealthGrade || 'healthy').toUpperCase()}
+                        {status.batteryPower.degradedCellShield ? ' · SHIELD' : ''}
+                      </span>
+                    </div>
+                    <div className="font-mono text-[11px]" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                      {status.batteryPower.voltageMv > 0 ? `${Math.round(status.batteryPower.voltageMv)} mV` : '-- mV'}
+                      {status.batteryPower.sohPct != null ? ` · SoH ${Math.round(status.batteryPower.sohPct)}%` : ''}
+                      {status.batteryPower.internalResistanceMohm != null
+                        ? ` · R_int ${Math.round(status.batteryPower.internalResistanceMohm)} mΩ`
+                        : ''}
+                      {status.batteryPower.cycleCount != null ? ` · ${status.batteryPower.cycleCount} cyc` : ''}
+                    </div>
+                    {status.batteryPower.degradedCellShield && (
+                      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {isId
+                          ? 'Degraded-Cell Shield aktif: lonjakan arus & pengisian cepat ditahan untuk mencegah mati mendadak dan panas. Software tidak bisa memperbaiki baterai kembung — segera ganti sel baterai.'
+                          : 'Degraded-Cell Shield active: peak current spikes and fast-charging are limited to prevent sudden shutdowns and excess heat. Software cannot repair a physically swollen cell — please replace the battery.'}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {status.batteryPower.bypassSupported && (
                   <>
                     <FeatureRow

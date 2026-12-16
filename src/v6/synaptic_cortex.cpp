@@ -475,11 +475,15 @@ void SynapticCortex::eval_power_ganglion(const CortexSensorFrame& f) noexcept {
     auto& sig = bus_.ganglia[gidx(GanglionId::Power)];
     sig = GanglionSignal{};
 
-    // Lithium-ion SOC safety floor with 20%/25% hysteresis
+    const bool cell_degraded = f.cell_degraded_shield || f.voltage_sag_active;
+    const int soc_cutoff = cell_degraded ? 30 : 20;
+    const int soc_resume = cell_degraded ? 35 : 25;
+
+    // Lithium-ion SOC safety floor with 20%/25% hysteresis (raised to 30%/35% when cell is degraded)
     if (f.battery_available) {
-        if (f.battery_capacity_pct <= 20) {
+        if (f.battery_capacity_pct <= soc_cutoff) {
             soc_floor_latched_ = true;
-        } else if (soc_floor_latched_ && f.battery_capacity_pct >= 25) {
+        } else if (soc_floor_latched_ && f.battery_capacity_pct >= soc_resume) {
             soc_floor_latched_ = false;
         }
     }
@@ -494,13 +498,18 @@ void SynapticCortex::eval_power_ganglion(const CortexSensorFrame& f) noexcept {
     if (soc_floor_latched_ || f.low_battery_eco) {
         sig.veto_mask |= CortexVeto::kLowSocFloor;
     }
+    if (cell_degraded) {
+        sig.veto_mask |= CortexVeto::kCellDegraded;
+    }
 
-    sig.excitatory = (f.charging && f.battery_temp_c >= 39.5) ? 0.85 : 0.0;
-    sig.inhibitory = clamp01(
+    sig.excitatory = (f.charging && f.battery_temp_c >= (cell_degraded ? 36.5 : 39.5)) ? 0.85 : 0.0;
+    const double cell_brake = f.voltage_sag_active ? 0.80 : (f.cell_degraded_shield ? 0.65 : 0.0);
+    sig.inhibitory = clamp01(std::max(
+        cell_brake,
         (f.low_battery_eco ? 0.55 : 0.0) +
-        (soc_floor_latched_ ? 0.35 : 0.0));
+        (soc_floor_latched_ ? 0.35 : 0.0)));
     sig.confidence = f.battery_available ? 0.98 : 0.25;
-    sig.state_code = f.charging ? 2U : (f.low_battery_eco ? 1U : 0U);
+    sig.state_code = cell_degraded ? 3U : (f.charging ? 2U : (f.low_battery_eco ? 1U : 0U));
 }
 
 void SynapticCortex::eval_sovereign_ganglion(const CortexSensorFrame& f) noexcept {
@@ -578,6 +587,7 @@ void SynapticCortex::arbitrate_central_cortex(const CortexSensorFrame& f) noexce
     const bool low_soc = (combined_vetoes & CortexVeto::kLowSocFloor) != 0U;
     const bool non_game = (combined_vetoes & CortexVeto::kNonGameWorkload) != 0U;
     const bool mem_storm = (combined_vetoes & CortexVeto::kMemoryStorm) != 0U;
+    const bool cell_degraded = (combined_vetoes & CortexVeto::kCellDegraded) != 0U;
 
     c.allow_gaming_mode =
         !screen_off && !excluded && !non_game && bus_.context_belief.gaming_latched;
@@ -593,7 +603,7 @@ void SynapticCortex::arbitrate_central_cortex(const CortexSensorFrame& f) noexce
         p99_heavy || (f.render_pressure >= 0.70);
     c.allow_performance_governor =
         c.allow_gaming_mode &&
-        !observing && !thermal_hard && !thermal_warm && !low_soc &&
+        !observing && !thermal_hard && !thermal_warm && !low_soc && !cell_degraded &&
         real_heavy_demand;
 
     // Auto bypass charging (gaming_thermal or bypass_on_gaming) is architecturally vetoed when unplugged!
@@ -601,19 +611,21 @@ void SynapticCortex::arbitrate_central_cortex(const CortexSensorFrame& f) noexce
         !screen_off && !observing && !unplugged && !low_soc;
 
     c.allow_speculative_boost =
-        !screen_off && !excluded && !observing && !thermal_hard;
+        !screen_off && !excluded && !observing && !thermal_hard && !f.voltage_sag_active;
 
     c.allow_memory_prefetch =
         !screen_off && !excluded && !observing && !mem_storm && !f.memory_drift_detected;
 
-    // Smooth headroom ceiling driven by Thermal + Power inhibitory signals
+    // Smooth headroom ceiling driven by Thermal + Power (including Degraded-Cell anti-UVLO cap)
     if (f.thermal_emergency) {
         c.recommended_headroom = 0.25;
     } else if (thermal_hard) {
         c.recommended_headroom = 0.62;
     } else {
         const double thermal_cap = 1.0 - 0.35 * g_thm.inhibitory;
-        const double power_cap = f.low_battery_eco ? 0.85 : 1.0;
+        const double power_cap = f.voltage_sag_active
+            ? 0.70
+            : (cell_degraded ? 0.78 : (f.low_battery_eco ? 0.85 : 1.0));
         c.recommended_headroom = std::clamp(std::min(thermal_cap, power_cap), 0.25, 1.0);
     }
 

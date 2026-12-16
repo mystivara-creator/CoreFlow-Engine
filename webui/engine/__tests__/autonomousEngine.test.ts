@@ -237,3 +237,55 @@ test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths 
   assert.equal(parsed.synapticCortex.contextBelief.gamingLatched, true);
   assert.equal(parsed.synapticCortex.ganglia.length, 8);
 });
+
+test('parseV5Status parses Brain 7 battery cell health and degraded-cell shield telemetry', () => {
+  const parsed = parseV5Status({
+    version: '6.2.4',
+    running: true,
+    pid: 2048,
+    mode: 'EFFICIENCY',
+    features: {},
+    apps: {},
+    actuators: {},
+    hardware: {},
+    batteryPower: {
+      available: true,
+      charging: false,
+      capacityPct: 42,
+      temperatureCelsius: 36.2,
+      voltageMv: 3480,
+      currentMa: -920,
+      powerMw: 3201,
+      status: 'Discharging',
+      smartChargingState: 'cell_shield_gentle',
+      sohPct: 71.5,
+      cycleCount: 612,
+      kernelHealth: 'Good',
+      internalResistanceMohm: 385.0,
+      voltageSagActive: true,
+      socCliffDetected: true,
+      degradedCellShield: true,
+      cellHealthGrade: 'critical',
+      cellHealthReason: 'voltage_sag+soc_cliff+high_rint',
+    },
+    synapticCortex: {
+      tickCount: 88,
+      dominantIntent: 'low_battery_eco',
+      bottleneck: 'power_bound',
+      vetoMask: 512,
+      activeVetoes: ['cell_degraded'],
+    },
+  });
+  assert.equal(parsed.batteryPower.smartChargingState, 'cell_shield_gentle');
+  assert.equal(parsed.batteryPower.sohPct, 71.5);
+  assert.equal(parsed.batteryPower.cycleCount, 612);
+  assert.equal(parsed.batteryPower.kernelHealth, 'Good');
+  assert.equal(parsed.batteryPower.internalResistanceMohm, 385.0);
+  assert.equal(parsed.batteryPower.voltageSagActive, true);
+  assert.equal(parsed.batteryPower.socCliffDetected, true);
+  assert.equal(parsed.batteryPower.degradedCellShield, true);
+  assert.equal(parsed.batteryPower.cellHealthGrade, 'critical');
+  assert.equal(parsed.batteryPower.cellHealthReason, 'voltage_sag+soc_cliff+high_rint');
+  assert.deepEqual(parsed.synapticCortex?.activeVetoes, ['cell_degraded']);
+});
+

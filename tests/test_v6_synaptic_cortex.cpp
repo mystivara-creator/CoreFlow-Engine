@@ -526,6 +526,52 @@ int main() {
         assert(std::abs(drag - 0.15) < 1e-6);
     }
 
+    // 16. Brain 7 (PowerGanglion) & Brain 0: Degraded-Cell & Voltage-Sag Guardian physical cross-veto
+    {
+        cortex.reset();
+        auto f = make_base_frame(850000ULL);
+        f.foreground_pid = 80001;
+        f.foreground_package = "com.miHoYo.GenshinImpact";
+        f.has_game_thread = true;
+        f.graphics_api = coreflow::v5::ForegroundGraphicsApi::Vulkan;
+        f.gpu_busy_pct = 82.0;
+        f.cpu_util_pct = 68.0;
+        f.render_pressure = 0.85;
+        f.battery_available = true;
+        f.battery_capacity_pct = 38;
+        f.charging = false;
+        f.discharging = true;
+        for (int i = 0; i < 4; ++i) {
+            f.now_ms = 850000ULL + static_cast<uint64_t>(i) * 1000ULL;
+            (void)cortex.evaluate(f);
+        }
+        assert(cortex.snapshot().consensus.allow_gaming_mode);
+        assert(cortex.snapshot().consensus.allow_performance_governor);
+        assert(cortex.snapshot().consensus.recommended_headroom > 0.90);
+
+        // Engage Degraded-Cell Shield (worn cell without active sag): vetoes performance gov & caps headroom <= 0.78
+        f.now_ms = 855000ULL;
+        f.cell_degraded_shield = true;
+        const auto c_deg = cortex.evaluate(f);
+        assert((c_deg.veto_mask & CortexVeto::kCellDegraded) != 0U);
+        assert(!c_deg.allow_performance_governor);
+        assert(c_deg.recommended_headroom <= 0.78 + 1e-6);
+
+        // Live Voltage Sag: additionally vetoes speculative boost & caps headroom <= 0.70 (anti-UVLO)
+        f.now_ms = 856000ULL;
+        f.voltage_sag_active = true;
+        const auto c_sag = cortex.evaluate(f);
+        assert(!c_sag.allow_performance_governor);
+        assert(!c_sag.allow_speculative_boost);
+        assert(c_sag.recommended_headroom <= 0.70 + 1e-6);
+
+        // Raised 30% SOC floor latches kLowSocFloor at 28% when cell is degraded
+        f.now_ms = 857000ULL;
+        f.battery_capacity_pct = 28;
+        const auto c_floor = cortex.evaluate(f);
+        assert((c_floor.veto_mask & CortexVeto::kLowSocFloor) != 0U);
+    }
+
     std::cout << "v6.2.4 9-Brain SynapticCortex (CentralCortex + 8 Ganglia + 7-Neuron ContextGanglion) tests passed\n";
     return 0;
 }

@@ -364,11 +364,19 @@ object CoreFlowDialogueEngine {
         } else {
             "Probing (${edp.populatedBins}/8 bin)"
         }
+        val batt = status.batteryPower
+        val cellSummary = buildString {
+            append(batt.cellHealthGrade.uppercase(Locale.US))
+            if (batt.degradedCellShield) append(" · SHIELD (${batt.cellHealthReason})")
+            if (batt.voltageMv > 0f) append(" · ${batt.voltageMv.toInt()}mV")
+            batt.sohPct?.let { append(" · SoH ${it.toInt()}%") }
+            batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()}mΩ") }
+        }
         val reply = if (isIndonesian) {
             buildString {
                 append("Ringkasan Termal & Beban Live (${status.mode} · $regimeLabel):\n")
                 append("• 9-Brain Cortex: $cortexIntent (koherensi $cortexCoherence%$cortexVetoes)\n")
-                append("• Suhu SoC: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Baterai: ${formatTemp(status.batteryTempCelsius)}\n")
+                append("• Suhu SoC: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Baterai: ${formatTemp(status.batteryTempCelsius)} · Sel: $cellSummary\n")
                 append("• Model RC Termal: ${if (tm.closedLoopActive) "Closed-Loop" else "Kalibrasi"} (${tm.confidence}%) · P_budget $budgetStr · R_θ $rThetaStr\n")
                 append("• Silicon EDP (CFEDP2): $edpStr · Kausal (CFEM3): ${cv.effectiveCount} efektif / ${cv.bypassedCount} bypass\n")
                 append("• Beban: CPU ${status.cpuUtilPct.toInt()}% · GPU $gpuStr · Render ${(status.renderPressure * 100f).toInt()}% · Kelas: ${status.aiWorkloadClass}\n")
@@ -379,7 +387,7 @@ object CoreFlowDialogueEngine {
             buildString {
                 append("Live Thermal & Load Report (${status.mode} · $regimeLabel):\n")
                 append("• 9-Brain Cortex: $cortexIntent ($cortexCoherence% coherent$cortexVetoes)\n")
-                append("• SoC Temp: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Battery: ${formatTemp(status.batteryTempCelsius)}\n")
+                append("• SoC Temp: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Battery: ${formatTemp(status.batteryTempCelsius)} · Cell: $cellSummary\n")
                 append("• RC Thermal Model: ${if (tm.closedLoopActive) "Closed-Loop" else "Calibrating"} (${tm.confidence}%) · P_budget $budgetStr · R_θ $rThetaStr\n")
                 append("• Silicon EDP (CFEDP2): $edpStr · Causal (CFEM3): ${cv.effectiveCount} effective / ${cv.bypassedCount} bypassed\n")
                 append("• Utilization: CPU ${status.cpuUtilPct.toInt()}% · GPU $gpuStr · Render ${(status.renderPressure * 100f).toInt()}% · Workload: ${status.aiWorkloadClass}\n")

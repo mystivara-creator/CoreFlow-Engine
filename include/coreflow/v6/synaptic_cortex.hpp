@@ -79,6 +79,7 @@ inline constexpr uint32_t kLowSocFloor = 1U << 5;
 inline constexpr uint32_t kNonGameWorkload = 1U << 6;
 inline constexpr uint32_t kMemoryStorm = 1U << 7;
 inline constexpr uint32_t kObserving = 1U << 8;
+inline constexpr uint32_t kCellDegraded = 1U << 9;
 } // namespace CortexVeto
 
 struct GanglionSignal {
@@ -204,6 +205,8 @@ struct CortexSensorFrame {
     bool bypass_currently_active{false};
     int battery_capacity_pct{100};
     bool low_battery_eco{false};
+    bool cell_degraded_shield{false};
+    bool voltage_sag_active{false};
 
     // Sovereign & Integrity signals (Brain 8)
     uint64_t total_tamper_events{0};

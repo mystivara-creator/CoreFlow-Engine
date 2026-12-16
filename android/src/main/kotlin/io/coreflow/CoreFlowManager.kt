@@ -242,6 +242,15 @@ object CoreFlowManager {
         val status: String = "Unknown",
         val chargingHeatRateCpm: Float = 0f,
         val smartChargingState: String = "normal",
+        val sohPct: Float? = null,
+        val cycleCount: Int? = null,
+        val kernelHealth: String = "Unknown",
+        val internalResistanceMohm: Float? = null,
+        val voltageSagActive: Boolean = false,
+        val socCliffDetected: Boolean = false,
+        val degradedCellShield: Boolean = false,
+        val cellHealthGrade: String = "healthy",
+        val cellHealthReason: String = "none",
     )
 
     data class AppRules(
@@ -1029,6 +1038,15 @@ object CoreFlowManager {
                     status = battJson?.optString("status", "Unknown").orEmpty(),
                     chargingHeatRateCpm = battJson.optFiniteFloat("chargingHeatRateCpm", 0f),
                     smartChargingState = battJson?.optString("smartChargingState", "normal").orEmpty().ifBlank { "normal" },
+                    sohPct = battJson.optNullableFloat("sohPct"),
+                    cycleCount = battJson.optNullableInt("cycleCount"),
+                    kernelHealth = battJson?.optString("kernelHealth", "Unknown").orEmpty().ifBlank { "Unknown" },
+                    internalResistanceMohm = battJson.optNullableFloat("internalResistanceMohm"),
+                    voltageSagActive = battJson?.optBoolean("voltageSagActive", false) ?: false,
+                    socCliffDetected = battJson?.optBoolean("socCliffDetected", false) ?: false,
+                    degradedCellShield = battJson?.optBoolean("degradedCellShield", false) ?: false,
+                    cellHealthGrade = battJson?.optString("cellHealthGrade", "healthy").orEmpty().ifBlank { "healthy" },
+                    cellHealthReason = battJson?.optString("cellHealthReason", "none").orEmpty().ifBlank { "none" },
                 ),
                 hardware = HardwareInfo(
                     socModel = hardwareJson?.optString("socModel", "Unknown SoC").orEmpty().ifBlank { "Unknown SoC" },

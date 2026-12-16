@@ -293,6 +293,36 @@ BatteryPowerTelemetry read_battery_telemetry(
         out.power_mw = (std::abs(out.current_ma) * out.voltage_mv) / 1000.0;
     }
 
+    if (!battery_dir.empty()) {
+        const auto full_path = fs::path(battery_dir) / "charge_full";
+        const auto design_path = fs::path(battery_dir) / "charge_full_design";
+        if (regular_non_symlink(full_path) && regular_non_symlink(design_path)) {
+            double full_val = 0.0;
+            double design_val = 0.0;
+            if (parse_ascii_double(line(full_path.string()), full_val) &&
+                parse_ascii_double(line(design_path.string()), design_val) &&
+                full_val > 0.0 && design_val > 0.0) {
+                const double ratio = full_val / design_val;
+                if (ratio >= 0.10 && ratio <= 1.25) {
+                    out.soh_pct = std::clamp(ratio * 100.0, 10.0, 100.0);
+                }
+            }
+        }
+        const auto cycle_path = fs::path(battery_dir) / "cycle_count";
+        if (regular_non_symlink(cycle_path)) {
+            double raw_cycles = -1.0;
+            if (parse_ascii_double(line(cycle_path.string()), raw_cycles) &&
+                raw_cycles >= 0.0 && raw_cycles <= 20000.0) {
+                out.cycle_count = static_cast<int>(std::lround(raw_cycles));
+            }
+        }
+        const auto health_path = fs::path(battery_dir) / "health";
+        if (regular_non_symlink(health_path)) {
+            const std::string h = line(health_path.string());
+            if (!h.empty()) out.kernel_health = h;
+        }
+    }
+
     out.fast_charging = (st == "Charging") && (std::abs(out.current_ma) >= 2200.0 || out.power_mw >= 10000.0);
     out.thermal_step_active = thermal_step_active;
     out.bypass_supported = !bypass_node.empty();
@@ -466,6 +496,13 @@ void HardwareLongevityManager::initialize(const LongevityConfig& config) {
             storage_paced_ = false;
             battery_mutation_active_ = false;
             next_storage_probe_ = {};
+            cell_shield_gentle_active_ = false;
+            cell_health_state_ = CellHealthTrackerState{};
+            degraded_cell_shield_ = false;
+            voltage_sag_active_ = false;
+            soc_cliff_detected_ = false;
+            cell_health_grade_ = "healthy";
+            cell_health_reason_ = "none";
             discover_battery_node();
         }
     }
@@ -521,6 +558,156 @@ void HardwareLongevityManager::discover_battery_node() {
     }
 }
 
+void HardwareLongevityManager::evaluate_cell_health_step(
+    BatteryPowerTelemetry& tel,
+    uint64_t now_ms,
+    CellHealthTrackerState& state) noexcept {
+    if (!tel.available) {
+        tel.internal_resistance_mohm = (state.r_int_samples >= 3U && state.r_int_ewma_mohm > 0.0)
+            ? state.r_int_ewma_mohm
+            : -1.0;
+        tel.voltage_sag_active = false;
+        tel.soc_cliff_detected = false;
+        tel.degraded_cell_shield = false;
+        tel.cell_health_grade = "healthy";
+        tel.cell_health_reason = "none";
+        return;
+    }
+
+    const bool discharging =
+        (tel.status == "Discharging") ||
+        (!tel.charging && tel.status != "Full" && tel.status != "Not charging");
+
+    // 1. Online dynamic internal resistance R_int = |dV| / |dI| (mOhm) within same charge state
+    if (state.prev_sample_ms > 0ULL && now_ms > state.prev_sample_ms &&
+        (now_ms - state.prev_sample_ms) <= 15000ULL &&
+        tel.charging == state.prev_charging &&
+        tel.voltage_mv >= 2500.0 && tel.voltage_mv <= 4700.0 &&
+        state.prev_voltage_mv >= 2500.0 && state.prev_voltage_mv <= 4700.0) {
+        const double di = std::abs(tel.current_ma - state.prev_current_ma);
+        const double dv = std::abs(tel.voltage_mv - state.prev_voltage_mv);
+        if (di >= 350.0 && dv >= 5.0) {
+            const double inst_mohm = std::clamp((dv / di) * 1000.0, 15.0, 2000.0);
+            if (state.r_int_samples == 0U || state.r_int_ewma_mohm <= 0.0) {
+                state.r_int_ewma_mohm = inst_mohm;
+            } else {
+                state.r_int_ewma_mohm = state.r_int_ewma_mohm * 0.75 + inst_mohm * 0.25;
+            }
+            if (state.r_int_samples < 100000U) ++state.r_int_samples;
+        }
+    }
+
+    // 2. Real-time Under-Voltage Sag Guard (170 mV hysteresis)
+    if (discharging && tel.voltage_mv > 2500.0 && tel.voltage_mv < 3550.0 &&
+        tel.battery_capacity_pct >= 20) {
+        state.voltage_sag_latched = true;
+    } else if (tel.charging || tel.voltage_mv >= 3720.0 ||
+               (tel.battery_capacity_pct >= 0 && tel.battery_capacity_pct < 15)) {
+        state.voltage_sag_latched = false;
+    }
+
+    // 3. SOC Cliff (rapid unexplained drain) & Vertical Plug-In Jump detector (30m latch)
+    if (tel.battery_capacity_pct >= 0) {
+        if (!state.prev_charging && tel.charging) {
+            // Plug-in transition: record pre-plug SOC baseline
+            state.plug_baseline_soc_pct = (state.anchor_soc_pct >= 0)
+                ? std::min(state.anchor_soc_pct, tel.battery_capacity_pct)
+                : tel.battery_capacity_pct;
+            state.plug_transition_ms = now_ms;
+            state.anchor_soc_pct = -1;
+            state.anchor_soc_ms = 0ULL;
+        } else if (tel.charging && state.plug_baseline_soc_pct >= 0 &&
+                   now_ms >= state.plug_transition_ms &&
+                   (now_ms - state.plug_transition_ms) <= 120000ULL) {
+            // Vertical SOC rebound >= +15% within 2 minutes of plugging in = OCV collapse signature
+            if (tel.battery_capacity_pct - state.plug_baseline_soc_pct >= 15) {
+                state.soc_cliff_until_ms = std::max<uint64_t>(state.soc_cliff_until_ms, now_ms + 1800000ULL);
+            }
+        } else if (!tel.charging) {
+            state.plug_baseline_soc_pct = -1;
+            state.plug_transition_ms = 0ULL;
+        }
+
+        if (discharging) {
+            if (state.prev_charging || state.anchor_soc_pct < 0 ||
+                now_ms < state.anchor_soc_ms ||
+                (now_ms - state.anchor_soc_ms) > 300000ULL ||
+                tel.battery_capacity_pct > state.anchor_soc_pct) {
+                state.anchor_soc_pct = tel.battery_capacity_pct;
+                state.anchor_soc_ms = now_ms;
+            } else {
+                const uint64_t dt_ms = now_ms - state.anchor_soc_ms;
+                const int drop_pct = state.anchor_soc_pct - tel.battery_capacity_pct;
+                const bool rapid_short_cliff = (drop_pct >= 6 && dt_ms <= 60000ULL);
+                const bool sustained_cliff =
+                    (drop_pct >= 10 && dt_ms <= 300000ULL &&
+                     (tel.power_mw <= 0.0 || tel.power_mw < 5500.0));
+                if (rapid_short_cliff || sustained_cliff) {
+                    state.soc_cliff_until_ms = std::max<uint64_t>(state.soc_cliff_until_ms, now_ms + 1800000ULL);
+                    state.anchor_soc_pct = tel.battery_capacity_pct;
+                    state.anchor_soc_ms = now_ms;
+                }
+            }
+        }
+    }
+
+    const bool soc_cliff = (state.soc_cliff_until_ms > 0ULL && now_ms < state.soc_cliff_until_ms);
+    const bool r_int_valid = (state.r_int_samples >= 3U && state.r_int_ewma_mohm > 0.0);
+    const bool bad_kernel_health =
+        (tel.kernel_health == "Dead" ||
+         tel.kernel_health == "Unspec failure" ||
+         tel.kernel_health == "Over voltage");
+    const bool high_rint_crit = r_int_valid && state.r_int_ewma_mohm >= 450.0;
+    const bool high_rint_deg = r_int_valid && state.r_int_ewma_mohm >= 350.0;
+    const bool low_soh_crit = (tel.soh_pct > 0.0 && tel.soh_pct < 65.0);
+    const bool low_soh_deg = (tel.soh_pct > 0.0 && tel.soh_pct < 70.0);
+    const bool aging_wear =
+        (tel.soh_pct > 0.0 && tel.soh_pct < 82.0) ||
+        (tel.cycle_count >= 600) ||
+        (r_int_valid && state.r_int_ewma_mohm >= 250.0);
+
+    tel.internal_resistance_mohm = r_int_valid ? state.r_int_ewma_mohm : -1.0;
+    tel.voltage_sag_active = state.voltage_sag_latched;
+    tel.soc_cliff_detected = soc_cliff;
+    tel.degraded_cell_shield =
+        tel.voltage_sag_active || tel.soc_cliff_detected ||
+        high_rint_deg || low_soh_deg || bad_kernel_health;
+
+    if (tel.voltage_sag_active) {
+        tel.cell_health_grade = "critical";
+        tel.cell_health_reason = "voltage_sag";
+    } else if (tel.soc_cliff_detected) {
+        tel.cell_health_grade = "critical";
+        tel.cell_health_reason = "soc_cliff";
+    } else if (bad_kernel_health) {
+        tel.cell_health_grade = "critical";
+        tel.cell_health_reason = "kernel_health";
+    } else if (high_rint_crit) {
+        tel.cell_health_grade = "critical";
+        tel.cell_health_reason = "high_resistance";
+    } else if (low_soh_crit) {
+        tel.cell_health_grade = "critical";
+        tel.cell_health_reason = "low_soh";
+    } else if (high_rint_deg) {
+        tel.cell_health_grade = "degraded";
+        tel.cell_health_reason = "high_resistance";
+    } else if (low_soh_deg) {
+        tel.cell_health_grade = "degraded";
+        tel.cell_health_reason = "low_soh";
+    } else if (aging_wear) {
+        tel.cell_health_grade = "aging";
+        tel.cell_health_reason = "aging_wear";
+    } else {
+        tel.cell_health_grade = "healthy";
+        tel.cell_health_reason = "none";
+    }
+
+    state.prev_voltage_mv = tel.voltage_mv;
+    state.prev_current_ma = tel.current_ma;
+    state.prev_charging = tel.charging;
+    state.prev_sample_ms = now_ms;
+}
+
 double HardwareLongevityManager::step_charging_heat_rate(
     double temp_c, double dt_sec,
     double& last_change_c, double& unchanged_sec, double& rate_ewma_cpm) noexcept {
@@ -569,7 +756,7 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if ((!config_.enable_battery_step_charging && !config_.night_trickle_charge) ||
+        if ((!config_.enable_battery_step_charging && !config_.night_trickle_charge && !degraded_cell_shield_) ||
             battery_node_.empty()) return false;
 
         auto& store = BaselineStore::instance();
@@ -608,6 +795,7 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
             charge_unchanged_sec_ = 0.0;
             charging_heat_rate_cpm_ = 0.0;
             night_trickle_active_ = false;
+            cell_shield_gentle_active_ = false;
             if (battery_stepped_) (void)rollback_battery_locked(releases);
             goto finish;
         }
@@ -631,33 +819,45 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
                 in_night_window = (local_tm.tm_hour >= 23 || local_tm.tm_hour < 6);
             }
         }
+        const double eff_step_thresh = degraded_cell_shield_
+            ? std::min<double>(config_.battery_step_temp_threshold, 36.5)
+            : static_cast<double>(config_.battery_step_temp_threshold);
+        const bool cell_shield_gentle = degraded_cell_shield_ &&
+            (temperature >= 30.0 || charging_heat_rate_cpm_ >= 0.25);
         const bool heat_rate_taper = config_.enable_battery_step_charging &&
-            (charging_heat_rate_cpm_ >= 0.45 &&
-             temperature >= (config_.battery_step_temp_threshold - 3.5));
+            (charging_heat_rate_cpm_ >= (degraded_cell_shield_ ? 0.30 : 0.45) &&
+             temperature >= (eff_step_thresh - 3.5));
         const bool thermal_step_trigger = config_.enable_battery_step_charging &&
-            ((temperature >= config_.battery_step_temp_threshold) || heat_rate_taper);
+            ((temperature >= eff_step_thresh) || heat_rate_taper);
         const bool night_trickle_trigger = in_night_window &&
             (night_trickle_active_ ? (temperature > 26.5) : (temperature >= 28.0));
 
-        if ((thermal_step_trigger || night_trickle_trigger) && !battery_stepped_) {
-            target = std::min(
+        if ((thermal_step_trigger || night_trickle_trigger || cell_shield_gentle) && !battery_stepped_) {
+            const uint32_t safe_ma = cell_shield_gentle
+                ? std::min<uint32_t>(config_.stepped_charge_current_ma, 1200U)
+                : config_.stepped_charge_current_ma;
+            target = std::min<uint64_t>(
                 charge_baseline_ua_,
-                static_cast<uint64_t>(config_.stepped_charge_current_ma) * 1000);
+                static_cast<uint64_t>(safe_ma) * uint64_t{1000});
             if (target >= current) goto finish; // Never raise an OEM charging limit.
             tx_id = battery_transaction_id_.empty()
                 ? ("battery-charge-" + std::to_string(++transaction_generation_))
                 : battery_transaction_id_;
             target_node = battery_node_;
-            night_trickle_active_ = (!thermal_step_trigger && night_trickle_trigger);
+            cell_shield_gentle_active_ = cell_shield_gentle;
+            night_trickle_active_ = (!cell_shield_gentle && !thermal_step_trigger && night_trickle_trigger);
             need_step_down = true;
         } else if (battery_stepped_ &&
-                   ((!night_trickle_trigger && temperature <= config_.battery_step_temp_threshold - 3.0 &&
+                   ((!cell_shield_gentle && !night_trickle_trigger &&
+                     temperature <= eff_step_thresh - 3.0 &&
                      charging_heat_rate_cpm_ < 0.25) ||
-                    (!config_.enable_battery_step_charging && !night_trickle_trigger))) {
+                    (!config_.enable_battery_step_charging && !night_trickle_trigger && !cell_shield_gentle))) {
             night_trickle_active_ = false;
+            cell_shield_gentle_active_ = false;
             rolled_back = rollback_battery_locked(releases);
         } else if (battery_stepped_) {
-            night_trickle_active_ = (!thermal_step_trigger && night_trickle_trigger);
+            cell_shield_gentle_active_ = cell_shield_gentle;
+            night_trickle_active_ = (!cell_shield_gentle && !thermal_step_trigger && night_trickle_trigger);
         }
     }
 
@@ -893,13 +1093,17 @@ bool HardwareLongevityManager::apply_power_control(
         const bool charger_active = (batt_st == "Charging" || batt_st == "Full");
         const bool unplugged_discharging = (batt_st == "Discharging");
 
-        // Charge ceiling hysteresis (3% band); automatically releases if cable is unplugged ("Discharging")
-        if (sanitized_limit == 0U || cap < 0 || unplugged_discharging) {
+        // Charge ceiling hysteresis (3% band); automatically releases if cable is unplugged ("Discharging").
+        // When Degraded-Cell Shield is active and user did not configure a custom limit, enforce a
+        // protective 80% ceiling to avoid high-voltage (4.35-4.45V) gas/swelling stress on worn cells.
+        const bool auto_cell_shield_limit = (sanitized_limit == 0U && degraded_cell_shield_);
+        const uint32_t eff_limit = auto_cell_shield_limit ? 80U : sanitized_limit;
+        if (eff_limit == 0U || cap < 0 || unplugged_discharging) {
             ceiling_latched_ = false;
-        } else if (cap >= static_cast<int>(sanitized_limit) &&
+        } else if (cap >= static_cast<int>(eff_limit) &&
                    (charger_active || (ceiling_latched_ && bypass_active_))) {
             ceiling_latched_ = true;
-        } else if (cap <= static_cast<int>(sanitized_limit) - 3) {
+        } else if (cap <= static_cast<int>(eff_limit) - 3) {
             ceiling_latched_ = false;
         }
 
@@ -930,10 +1134,12 @@ bool HardwareLongevityManager::apply_power_control(
             manual_bypass || gaming_bypass_eligible || gaming_thermal_bypass_latched_ || ceiling_latched_;
 
         // T3: Hard lithium-ion SOC safety floor (fail-closed if capacity unreadable,
-        // auto-release at <= 20%, require >= 25% hysteresis before re-enabling).
-        if (cap < 0 || cap <= kBypassMinSocFloorPct) {
+        // auto-release at <= 20% / 25% resume; raised to 30% / 35% when cell is degraded).
+        const int min_soc_floor = degraded_cell_shield_ ? kDegradedBypassMinSocFloorPct : kBypassMinSocFloorPct;
+        const int resume_soc_floor = degraded_cell_shield_ ? kDegradedBypassResumeSocPct : kBypassResumeSocPct;
+        if (cap < 0 || cap <= min_soc_floor) {
             soc_floor_latched_ = true;
-        } else if (soc_floor_latched_ && cap >= kBypassResumeSocPct) {
+        } else if (soc_floor_latched_ && cap >= resume_soc_floor) {
             soc_floor_latched_ = false;
         }
 
@@ -952,7 +1158,7 @@ bool HardwareLongevityManager::apply_power_control(
         if (manual_bypass) reason = "manual";
         else if (bypass_on_gaming && gaming_mode) reason = "gaming";
         else if (gaming_thermal_bypass_latched_) reason = "gaming_thermal";
-        else if (ceiling_latched_) reason = "charge_limit";
+        else if (ceiling_latched_) reason = auto_cell_shield_limit ? "cell_shield_80" : "charge_limit";
 
         if (!want_bypass) {
             if (bypass_active_) {
@@ -1065,6 +1271,11 @@ bool HardwareLongevityManager::is_storage_paced() const noexcept {
     return storage_paced_;
 }
 
+bool HardwareLongevityManager::is_degraded_cell_shield_active() const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return degraded_cell_shield_;
+}
+
 std::string HardwareLongevityManager::battery_node_path() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return battery_node_;
@@ -1079,10 +1290,48 @@ BatteryPowerTelemetry HardwareLongevityManager::sample_battery_telemetry() const
         battery_stepped_, bypass_active_, bypass_reason_,
         active_charge_limit_pct_, last_charge_ua_, charge_baseline_ua_);
     out.charging_heat_rate_cpm = charging_heat_rate_cpm_;
+    out.internal_resistance_mohm =
+        (cell_health_state_.r_int_samples >= 3U && cell_health_state_.r_int_ewma_mohm > 0.0)
+            ? cell_health_state_.r_int_ewma_mohm
+            : -1.0;
+    out.voltage_sag_active = voltage_sag_active_;
+    out.soc_cliff_detected = soc_cliff_detected_;
+    out.degraded_cell_shield = degraded_cell_shield_;
+    out.cell_health_grade = cell_health_grade_;
+    out.cell_health_reason = cell_health_reason_;
     if (bypass_active_) {
         out.smart_charging_state = "bypass_active";
     } else if (battery_stepped_) {
-        out.smart_charging_state = night_trickle_active_ ? "night_trickle" : "thermal_taper";
+        out.smart_charging_state = cell_shield_gentle_active_
+            ? "cell_shield_gentle"
+            : (night_trickle_active_ ? "night_trickle" : "thermal_taper");
+    } else {
+        out.smart_charging_state = "normal";
+    }
+    return out;
+}
+
+BatteryPowerTelemetry HardwareLongevityManager::sample_and_update_cell_health(uint64_t now_ms) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto out = read_battery_telemetry(
+        battery_dir_, battery_temp_node_, battery_status_node_,
+        battery_current_node_, battery_voltage_node_,
+        battery_capacity_node_, bypass_node_,
+        battery_stepped_, bypass_active_, bypass_reason_,
+        active_charge_limit_pct_, last_charge_ua_, charge_baseline_ua_);
+    out.charging_heat_rate_cpm = charging_heat_rate_cpm_;
+    evaluate_cell_health_step(out, now_ms, cell_health_state_);
+    degraded_cell_shield_ = out.degraded_cell_shield;
+    voltage_sag_active_ = out.voltage_sag_active;
+    soc_cliff_detected_ = out.soc_cliff_detected;
+    cell_health_grade_ = out.cell_health_grade;
+    cell_health_reason_ = out.cell_health_reason;
+    if (bypass_active_) {
+        out.smart_charging_state = "bypass_active";
+    } else if (battery_stepped_) {
+        out.smart_charging_state = cell_shield_gentle_active_
+            ? "cell_shield_gentle"
+            : (night_trickle_active_ ? "night_trickle" : "thermal_taper");
     } else {
         out.smart_charging_state = "normal";
     }
@@ -1100,11 +1349,14 @@ BatteryPowerTelemetry HardwareLongevityManager::probe_battery_telemetry(std::str
             charge_limit_ua = parsed;
         }
     }
-    return read_battery_telemetry(
+    auto out = read_battery_telemetry(
         discovered.dir, discovered.temp_node, discovered.status_node,
         discovered.current_node, discovered.voltage_node,
         discovered.capacity_node, discovered.bypass_node,
         false, false, "off", 0U, charge_limit_ua, 0U);
+    CellHealthTrackerState one_shot{};
+    evaluate_cell_health_step(out, 1000ULL, one_shot);
+    return out;
 }
 
 } // namespace coreflow

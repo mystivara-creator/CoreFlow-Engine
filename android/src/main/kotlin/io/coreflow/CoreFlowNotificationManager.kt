@@ -38,6 +38,7 @@ object CoreFlowNotificationManager {
     private const val ID_THERMAL_BYPASS = 6245
     private const val ID_THERMAL_TRICKLE = 6246
     private const val ID_LEARNING = 6247
+    private const val ID_THERMAL_CELL_SHIELD = 6248
 
     private const val SECURITY_COOLDOWN_MS = 5 * 60 * 1000L
     private const val THERMAL_COOLDOWN_MS = 10 * 60 * 1000L
@@ -63,6 +64,7 @@ object CoreFlowNotificationManager {
     private var lastBypassActive: Boolean = false
     private var lastBypassReason: String = ""
     private var lastSmartChargingState: String = ""
+    private var lastCellShieldActive: Boolean = false
     private var lastLearningActive: Boolean? = null
     private var lastSelfEvalDrift: Boolean = false
 
@@ -302,6 +304,11 @@ object CoreFlowNotificationManager {
                 } else {
                     "Automatic bypass active during gaming session."
                 }
+                "cell_shield_80" -> if (isId) {
+                    "Degraded-Cell Shield membatasi pengisian di 80% untuk melindungi sel baterai yang sudah lemah."
+                } else {
+                    "Degraded-Cell Shield capped charging at 80% to protect the weakened battery cell."
+                }
                 else -> if (isId) {
                     "Pengisian baterai dijeda; perangkat ditenagai langsung dari charger."
                 } else {
@@ -313,27 +320,55 @@ object CoreFlowNotificationManager {
         lastBypassActive = bpActive
         lastBypassReason = bpReason
 
-        // 3. Night Trickle / Thermal Taper
+        // 3. Night Trickle / Thermal Taper / Cell-Shield Gentle Charge
         val scState = status.batteryPower.smartChargingState
-        if ((scState == "night_trickle" || scState == "thermal_taper") &&
+        if ((scState == "night_trickle" || scState == "thermal_taper" || scState == "cell_shield_gentle") &&
             scState != lastSmartChargingState &&
             canPost("smart_charge:$scState", nowMs, THERMAL_COOLDOWN_MS)
         ) {
-            val title = if (scState == "night_trickle") {
-                if (isId) "Night Trickle Charge Aktif" else "Night Trickle Charge Active"
-            } else {
-                if (isId) "Thermal Charging Taper Aktif" else "Thermal Charging Taper Active"
+            val title = when (scState) {
+                "night_trickle" -> if (isId) "Night Trickle Charge Aktif" else "Night Trickle Charge Active"
+                "cell_shield_gentle" -> if (isId) "Gentle Charge Pelindung Sel Aktif" else "Cell-Shield Gentle Charge Active"
+                else -> if (isId) "Thermal Charging Taper Aktif" else "Thermal Charging Taper Active"
             }
-            val body = if (scState == "night_trickle") {
-                if (isId) "Arus pengisian diturunkan lembut untuk menjaga kesehatan baterai semalaman."
-                else "Charging current gently tapered to protect overnight battery health."
-            } else {
-                if (isId) "Arus charger diturunkan sementara karena suhu baterai meningkat."
-                else "Charger current tapered temporarily due to rising battery temperature."
+            val body = when (scState) {
+                "night_trickle" -> if (isId) {
+                    "Arus pengisian diturunkan lembut untuk menjaga kesehatan baterai semalaman."
+                } else {
+                    "Charging current gently tapered to protect overnight battery health."
+                }
+                "cell_shield_gentle" -> if (isId) {
+                    "Arus pengisian dibatasi ≤1.2A untuk menahan panas & pembengkakan pada sel baterai lemah."
+                } else {
+                    "Charging current limited to ≤1.2A to reduce heat and stress on the weakened battery cell."
+                }
+                else -> if (isId) {
+                    "Arus charger diturunkan sementara karena suhu baterai meningkat."
+                } else {
+                    "Charger current tapered temporarily due to rising battery temperature."
+                }
             }
             postNotification(context, CHANNEL_THERMAL, ID_THERMAL_TRICKLE, title, body, highPriority = false)
         }
         lastSmartChargingState = scState
+
+        // 4. Degraded-Cell Shield Alert (Brain 7 — honest physical battery replacement safety warning)
+        val cellShield = status.batteryPower.degradedCellShield
+        if (cellShield && !lastCellShieldActive && canPost("cell_shield", nowMs, THERMAL_COOLDOWN_MS)) {
+            val grade = status.batteryPower.cellHealthGrade.uppercase(Locale.US)
+            val title = if (isId) {
+                "Pelindung Sel Baterai Aktif ($grade)"
+            } else {
+                "Battery Cell Shield Active ($grade)"
+            }
+            val body = if (isId) {
+                "CoreFlow mendeteksi indikasi sel baterai lemah (voltage sag / lonjakan SOC) dan membatasi arus puncak serta fast-charging untuk mencegah mati mendadak. Software tidak dapat memperbaiki sel kembung—segera periksa atau ganti baterai fisik."
+            } else {
+                "CoreFlow detected degraded-cell signs (voltage sag / SOC cliff) and is limiting peak current and fast-charging to prevent sudden shutdowns. Software cannot repair a swollen cell—please inspect or replace the physical battery soon."
+            }
+            postNotification(context, CHANNEL_THERMAL, ID_THERMAL_CELL_SHIELD, title, body, highPriority = true)
+        }
+        lastCellShieldActive = cellShield
     }
 
     private fun handleLearningTransitions(

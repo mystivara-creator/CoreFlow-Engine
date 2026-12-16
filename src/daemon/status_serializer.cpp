@@ -51,7 +51,9 @@ std::string hex_decode_journal_field(std::string_view hex) {
 } // namespace
 
 bool compute_low_battery_eco(const BatteryPowerTelemetry& b) noexcept {
-    return !b.charging && b.battery_capacity_pct > 0 && b.battery_capacity_pct <= 20;
+    if (b.voltage_sag_active) return true;
+    const int eco_cutoff = b.degraded_cell_shield ? 30 : 20;
+    return !b.charging && b.battery_capacity_pct > 0 && b.battery_capacity_pct <= eco_cutoff;
 }
 
 std::string compute_autonomous_regime(const RuntimeStatusData& s) {
@@ -453,6 +455,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
             if ((cc.veto_mask & v6::CortexVeto::kNonGameWorkload) != 0U) vetoes.emplace_back("non_game_workload");
             if ((cc.veto_mask & v6::CortexVeto::kMemoryStorm) != 0U) vetoes.emplace_back("memory_storm");
             if ((cc.veto_mask & v6::CortexVeto::kObserving) != 0U) vetoes.emplace_back("observing");
+            if ((cc.veto_mask & v6::CortexVeto::kCellDegraded) != 0U) vetoes.emplace_back("cell_degraded");
 
             std::ostringstream o;
             o << "{\"tickCount\":" << sc.tick_count
@@ -553,6 +556,15 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"status\":" << json_str(s.battery.status)
         << ",\"chargingHeatRateCpm\":" << safe_num(s.battery.charging_heat_rate_cpm, 0.0)
         << ",\"smartChargingState\":" << json_str(s.battery.smart_charging_state)
+        << ",\"sohPct\":" << (s.battery.soh_pct >= 0.0 ? std::to_string(safe_num(s.battery.soh_pct)) : "null")
+        << ",\"cycleCount\":" << (s.battery.cycle_count >= 0 ? std::to_string(s.battery.cycle_count) : "null")
+        << ",\"kernelHealth\":" << json_str(s.battery.kernel_health)
+        << ",\"internalResistanceMohm\":" << (s.battery.internal_resistance_mohm >= 0.0 ? std::to_string(safe_num(s.battery.internal_resistance_mohm)) : "null")
+        << ",\"voltageSagActive\":" << (s.battery.voltage_sag_active ? "true" : "false")
+        << ",\"socCliffDetected\":" << (s.battery.soc_cliff_detected ? "true" : "false")
+        << ",\"degradedCellShield\":" << (s.battery.degraded_cell_shield ? "true" : "false")
+        << ",\"cellHealthGrade\":" << json_str(s.battery.cell_health_grade)
+        << ",\"cellHealthReason\":" << json_str(s.battery.cell_health_reason)
         << "}"
         << ",\"session\":{"
         << "\"uptimeSec\":" << s.session.uptime_sec

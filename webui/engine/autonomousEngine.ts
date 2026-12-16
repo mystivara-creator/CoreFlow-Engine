@@ -194,6 +194,16 @@ export interface BatteryPowerTelemetry {
   chargeLimitUa: number;
   oemBaselineUa: number;
   status: string;
+  smartChargingState?: string;
+  sohPct?: number | null;
+  cycleCount?: number | null;
+  kernelHealth?: string;
+  internalResistanceMohm?: number | null;
+  voltageSagActive?: boolean;
+  socCliffDetected?: boolean;
+  degradedCellShield?: boolean;
+  cellHealthGrade?: string;
+  cellHealthReason?: string;
 }
 
 export interface SessionSummary {
@@ -1125,6 +1135,16 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       chargeLimitUa: isFiniteNum(batt.chargeLimitUa) ? batt.chargeLimitUa : 0,
       oemBaselineUa: isFiniteNum(batt.oemBaselineUa) ? batt.oemBaselineUa : 0,
       status: typeof batt.status === 'string' && batt.status.length > 0 ? batt.status : 'Unavailable',
+      smartChargingState: typeof batt.smartChargingState === 'string' && batt.smartChargingState.length > 0 ? batt.smartChargingState : 'normal',
+      sohPct: isFiniteNum(batt.sohPct) ? batt.sohPct : null,
+      cycleCount: isFiniteNum(batt.cycleCount) ? batt.cycleCount : null,
+      kernelHealth: typeof batt.kernelHealth === 'string' && batt.kernelHealth.length > 0 ? batt.kernelHealth : 'Unknown',
+      internalResistanceMohm: isFiniteNum(batt.internalResistanceMohm) ? batt.internalResistanceMohm : null,
+      voltageSagActive: batt.voltageSagActive === true,
+      socCliffDetected: batt.socCliffDetected === true,
+      degradedCellShield: batt.degradedCellShield === true,
+      cellHealthGrade: typeof batt.cellHealthGrade === 'string' && batt.cellHealthGrade.length > 0 ? batt.cellHealthGrade : 'healthy',
+      cellHealthReason: typeof batt.cellHealthReason === 'string' && batt.cellHealthReason.length > 0 ? batt.cellHealthReason : 'none',
     },
     session: {
       uptimeSec: isFiniteNum(sess.uptimeSec) ? sess.uptimeSec : 0,
@@ -1478,6 +1498,16 @@ export function createPreviewStatus(): CoreFlowV5Status {
       chargeLimitUa: 3000000,
       oemBaselineUa: 3000000,
       status: 'Discharging',
+      smartChargingState: 'normal',
+      sohPct: 94,
+      cycleCount: 142,
+      kernelHealth: 'Good',
+      internalResistanceMohm: 98,
+      voltageSagActive: false,
+      socCliffDetected: false,
+      degradedCellShield: false,
+      cellHealthGrade: 'healthy',
+      cellHealthReason: 'none',
     },
     session: {
       uptimeSec: 2540,
