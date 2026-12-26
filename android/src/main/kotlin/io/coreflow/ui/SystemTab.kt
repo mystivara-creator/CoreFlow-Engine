@@ -142,6 +142,16 @@ fun SystemTab(
     onResetOemMap: () -> Unit,
     onRollback: () -> Unit,
     onOpenAbout: () -> Unit,
+    notifGamingEnabled: Boolean = true,
+    notifSecurityEnabled: Boolean = true,
+    notifThermalEnabled: Boolean = true,
+    notifLearningEnabled: Boolean = true,
+    onToggleNotifGaming: (Boolean) -> Unit = {},
+    onToggleNotifSecurity: (Boolean) -> Unit = {},
+    onToggleNotifThermal: (Boolean) -> Unit = {},
+    onToggleNotifLearning: (Boolean) -> Unit = {},
+    onToggleAutoGamingThermalBypass: (Boolean) -> Unit = {},
+    onToggleAutoDisableConflicts: (Boolean) -> Unit = {},
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val blueInk = IosPalette.blue(dark)
@@ -310,6 +320,110 @@ fun SystemTab(
                         title = strings.navBadgesTitle,
                         summary = strings.navBadgesSummary,
                         leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = redInk) },
+                    )
+                }
+            }
+
+            // Engine Safety & Protection (Root only)
+            if (status != null && !status.isNonRootShizuku) {
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "Keamanan Mesin & Konflik" else "Engine Safety & Conflicts",
+                    )
+                }
+                item {
+                    IosGroupedCard {
+                        IosSwitchRow(
+                            checked = status.powerConfig.autoGamingThermalBypass,
+                            onCheckedChange = onToggleAutoGamingThermalBypass,
+                            title = if (strings.isIndonesian) {
+                                "Bypass Otomatis Gaming ≥39.5°C"
+                            } else {
+                                "Auto Gaming Thermal Bypass (≥39.5°C)"
+                            },
+                            summary = if (strings.isIndonesian) {
+                                "Alihkan daya charger langsung ke sistem saat gaming + cas menyentuh 39.5°C"
+                            } else {
+                                "Route charger power directly to system if gaming + charging reaches 39.5°C"
+                            },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = orangeInk) },
+                            enabled = !busy && status.batteryPower.bypassSupported,
+                        )
+                        IosInsetDivider(startIndent = 60.dp)
+                        IosSwitchRow(
+                            checked = status.autoDisableConflicts,
+                            onCheckedChange = onToggleAutoDisableConflicts,
+                            title = if (strings.isIndonesian) {
+                                "Nonaktifkan Otomatis Modul Bentrok"
+                            } else {
+                                "Auto-Disable Conflicting Modules"
+                            },
+                            summary = if (strings.isIndonesian) {
+                                "Otomatis menonaktifkan modul tuning lain yang terdeteksi bentrok (butuh reboot)"
+                            } else {
+                                "Automatically disable detected conflicting tuning modules (reboot required)"
+                            },
+                            leadingIcon = { IosIconBadge(MiuixIcons.Settings, tint = redInk) },
+                            enabled = !busy,
+                        )
+                    }
+                }
+            }
+
+            // Live 4-Channel Notification Controls (Root & Non-Root parity)
+            item {
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Notifikasi Langsung (4 Saluran)" else "Live Notifications (4 Channels)",
+                )
+            }
+            item {
+                IosGroupedCard {
+                    IosSwitchRow(
+                        checked = notifGamingEnabled,
+                        onCheckedChange = onToggleNotifGaming,
+                        title = if (strings.isIndonesian) "Sesi Gaming" else "Gaming Sessions",
+                        summary = if (strings.isIndonesian) {
+                            "Info mulai game dan ringkasan FPS/suhu setelah sesi ≥1 menit"
+                        } else {
+                            "Game start alerts and FPS/thermal summary after ≥1 min sessions"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Home, tint = greenInk) },
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
+                        checked = notifSecurityEnabled,
+                        onCheckedChange = onToggleNotifSecurity,
+                        title = if (strings.isIndonesian) "Sovereign Guard & Konflik" else "Sovereign Guard & Conflicts",
+                        summary = if (strings.isIndonesian) {
+                            "Peringatan TamperBlocked dan modul bentrok (cooldown 5 menit)"
+                        } else {
+                            "TamperBlocked and conflicting module alerts (5-min cooldown)"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Settings, tint = redInk) },
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
+                        checked = notifThermalEnabled,
+                        onCheckedChange = onToggleNotifThermal,
+                        title = if (strings.isIndonesian) "Keamanan Termal & Pengisian" else "Thermal & Charging Safety",
+                        summary = if (strings.isIndonesian) {
+                            "Thermal Guard (≥42°C), Bypass Charging, dan Night Trickle"
+                        } else {
+                            "Thermal Guard (≥42°C), Bypass Charging, and Night Trickle"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Timer, tint = orangeInk) },
+                    )
+                    IosInsetDivider(startIndent = 60.dp)
+                    IosSwitchRow(
+                        checked = notifLearningEnabled,
+                        onCheckedChange = onToggleNotifLearning,
+                        title = if (strings.isIndonesian) "Observasi & Evaluasi Mandiri" else "Observation & Self-Evaluation",
+                        summary = if (strings.isIndonesian) {
+                            "Status selesai observasi 24–48 jam dan deteksi drift sistem"
+                        } else {
+                            "24–48h observation completion and self-evaluation drift alerts"
+                        },
+                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                     )
                 }
             }
@@ -1180,11 +1294,6 @@ private fun XiaomiHyperOsGlassStyleCard(
                 .fillMaxWidth()
                 .height(156.dp)
                 .clip(bannerShape)
-                .border(
-                    0.7.dp,
-                    if (dark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f),
-                    bannerShape,
-                )
                 .graphicsLayer { alpha = if (advancedTextures) 1f else 0.58f }
                 .onGloballyPositioned { coords ->
                     val pos = coords.positionInRoot()
@@ -1428,20 +1537,20 @@ private fun AppleLiquidGlassBannerArtwork(
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Sapphire-to-Indigo iOS 26/27 studio wallpaper backdrop
+        // Nothing Phone Monochrome Industrial backdrop
         drawRect(
             brush = Brush.linearGradient(
                 colors = if (dark) {
-                    listOf(Color(0xFF081024), Color(0xFF112246), Color(0xFF0A152C))
+                    listOf(Color(0xFF080808), Color(0xFF141414), Color(0xFF0A0A0A))
                 } else {
-                    listOf(Color(0xFFD6E8FF), Color(0xFFEEF5FF), Color(0xFFC6DBFF))
+                    listOf(Color(0xFFECECEC), Color(0xFFF7F7F7), Color(0xFFE3E3E3))
                 },
                 start = Offset(0f, 0f),
                 end = Offset(w, h),
             ),
         )
-        // Precision Swiss architectural grid lines (makes real-time optical lens curvature unmistakable)
-        val gridColor = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xFF007AFF).copy(alpha = 0.09f)
+        // Precision Swiss architectural grid lines
+        val gridColor = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f)
         val step = 18.dp.toPx()
         var gx = step * 0.5f
         while (gx < w) {
@@ -1454,7 +1563,7 @@ private fun AppleLiquidGlassBannerArtwork(
             gy += step
         }
 
-        // Sweeping luminous iOS sapphire-cyan-indigo silk wave
+        // Monochrome brushed titanium wave
         val topWave = Path().apply {
             moveTo(-w * 0.05f, h * 0.24f)
             cubicTo(w * 0.28f, -h * 0.08f, w * 0.56f, h * 0.58f, w * 1.06f, h * 0.16f)
@@ -1466,15 +1575,15 @@ private fun AppleLiquidGlassBannerArtwork(
             path = topWave,
             brush = Brush.linearGradient(
                 colors = if (dark) {
-                    listOf(Color(0xFF0A84FF), Color(0xFF40C8E0), Color(0xFF5E5CE6))
+                    listOf(Color(0xFF262626), Color(0xFF454545), Color(0xFF1C1C1C))
                 } else {
-                    listOf(Color(0xFF007AFF), Color(0xFF30B0C7), Color(0xFF5856D6))
+                    listOf(Color(0xFFC8C8C8), Color(0xFF9E9E9E), Color(0xFFD6D6D6))
                 },
                 start = Offset(0f, h * 0.10f),
                 end = Offset(w, h * 0.85f),
             ),
         )
-        // High-contrast deep indigo/cobalt diagonal swoop (creates vivid optical bending at capsule edge)
+        // High-contrast obsidian/silver diagonal swoop
         val deepArc = Path().apply {
             moveTo(w * 0.10f, h * 1.08f)
             cubicTo(w * 0.34f, h * 0.38f, w * 0.66f, h * 0.64f, w * 0.94f, -h * 0.10f)
@@ -1483,24 +1592,24 @@ private fun AppleLiquidGlassBannerArtwork(
             path = deepArc,
             brush = Brush.linearGradient(
                 colors = if (dark) {
-                    listOf(Color(0xFF0A2A66), Color(0xFF64D2FF), Color(0xFF5E5CE6))
+                    listOf(Color(0xFF1F1F1F), Color(0xFFD4D4D4), Color(0xFF3A3A3A))
                 } else {
-                    listOf(Color(0xFF0A43A8), Color(0xFF007AFF), Color(0xFFBFDBFE))
+                    listOf(Color(0xFF2B2B2B), Color(0xFF707070), Color(0xFFCFCFCF))
                 },
                 start = Offset(w * 0.10f, h),
                 end = Offset(w * 0.94f, 0f),
             ),
-            style = Stroke(width = h * 0.22f, cap = StrokeCap.Round),
+            style = Stroke(width = h * 0.18f, cap = StrokeCap.Round),
         )
-        // Razor-sharp studio rim highlight arc
+        // Signature Nothing Red razor highlight arc
         val glowArc = Path().apply {
             moveTo(-w * 0.04f, h * 0.82f)
             cubicTo(w * 0.32f, h * 0.46f, w * 0.66f, h * 0.90f, w * 1.04f, h * 0.44f)
         }
         drawPath(
             path = glowArc,
-            color = if (dark) Color(0xFFA5F3FC).copy(alpha = 0.62f) else Color.White.copy(alpha = 0.90f),
-            style = Stroke(width = h * 0.08f, cap = StrokeCap.Round),
+            color = IosPalette.nothingRed.copy(alpha = if (dark) 0.78f else 0.72f),
+            style = Stroke(width = h * 0.055f, cap = StrokeCap.Round),
         )
     }
 }

@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.2.3 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.2.4 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -55,6 +55,8 @@ export interface HyperFluidTelemetry {
 export interface TamperGuardTelemetry {
   enabled: boolean;
   lockedNodes: number;
+  guardedNodes: number;
+  guardedPaths: string[];
   quarantinedNodes: number;
   totalEvents: number;
 }
@@ -192,6 +194,16 @@ export interface BatteryPowerTelemetry {
   chargeLimitUa: number;
   oemBaselineUa: number;
   status: string;
+  smartChargingState?: string;
+  sohPct?: number | null;
+  cycleCount?: number | null;
+  kernelHealth?: string;
+  internalResistanceMohm?: number | null;
+  voltageSagActive?: boolean;
+  socCliffDetected?: boolean;
+  degradedCellShield?: boolean;
+  cellHealthGrade?: string;
+  cellHealthReason?: string;
 }
 
 export interface SessionSummary {
@@ -273,6 +285,46 @@ export interface DaemonIntelligenceTelemetry {
   sensorHealth: string;
 }
 
+export interface SynapticGanglionTelemetry {
+  id: string;
+  excitatory: number;
+  inhibitory: number;
+  confidence: number;
+  vetoMask: number;
+}
+
+export interface SynapticConsensusTelemetry {
+  netExcitation: number;
+  netInhibition: number;
+  coherenceScore: number;
+  recommendedHeadroom: number;
+  allowGaming: boolean;
+  allowPerformanceGov: boolean;
+  allowAutoBypass: boolean;
+  allowSpeculativeBoost: boolean;
+  allowMemoryPrefetch: boolean;
+}
+
+export interface SynapticContextBeliefTelemetry {
+  gamingProb: number;
+  interactiveProb: number;
+  mediaProb: number;
+  cameraProb: number;
+  idleProb: number;
+  gamingLatched: boolean;
+}
+
+export interface SynapticCortexTelemetry {
+  tickCount: number;
+  dominantIntent: string;
+  bottleneck: string;
+  vetoMask: number;
+  activeVetoes: string[];
+  consensus: SynapticConsensusTelemetry;
+  contextBelief: SynapticContextBeliefTelemetry;
+  ganglia: SynapticGanglionTelemetry[];
+}
+
 export interface CoreFlowV5Status {
   version: string;
   running: boolean;
@@ -321,6 +373,7 @@ export interface CoreFlowV5Status {
   hardware: CoreFlowHardwareInfo;
   graphics: GraphicsTelemetry;
   daemonIntelligence: DaemonIntelligenceTelemetry;
+  synapticCortex?: SynapticCortexTelemetry;
   systemLearning: SystemLearningTelemetry;
   memory: MemorySnapshot;
   cpuClusters: CpuClusterSnapshot[];
@@ -672,7 +725,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.2.3',
+    version: typeof raw.version === 'string' ? raw.version : '6.2.4',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -804,6 +857,10 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
     tamperGuard: {
       enabled: tg.enabled !== false,
       lockedNodes: isFiniteNum(tg.lockedNodes) ? tg.lockedNodes : 0,
+      guardedNodes: isFiniteNum(tg.guardedNodes) ? tg.guardedNodes : (isFiniteNum(tg.lockedNodes) ? tg.lockedNodes : 0),
+      guardedPaths: Array.isArray(tg.guardedPaths)
+        ? tg.guardedPaths.filter((x): x is string => typeof x === 'string')
+        : [],
       quarantinedNodes: isFiniteNum(tg.quarantinedNodes) ? tg.quarantinedNodes : 0,
       totalEvents: isFiniteNum(tg.totalEvents) ? tg.totalEvents : 0,
     },
@@ -934,6 +991,53 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         sensorHealth: typeof di.sensorHealth === 'string' && di.sensorHealth.length > 0 ? di.sensorHealth : 'healthy',
       };
     })(),
+    synapticCortex: (() => {
+      if (!isRecord(raw.synapticCortex)) return undefined;
+      const sc = raw.synapticCortex;
+      const cc = isRecord(sc.consensus) ? sc.consensus : {};
+      const cb = isRecord(sc.contextBelief) ? sc.contextBelief : {};
+      const gangObj = isRecord(sc.ganglia) ? sc.ganglia : {};
+      const orderedGanglia = ['context', 'thermal', 'compute', 'graphics', 'memory', 'storage', 'power', 'sovereign'];
+      const ganglia: SynapticGanglionTelemetry[] = orderedGanglia.map((id) => {
+        const g = isRecord(gangObj[id]) ? gangObj[id] : {};
+        return {
+          id,
+          excitatory: isFiniteNum(g.excitatory) ? Math.max(0, Math.min(1, g.excitatory)) : 0,
+          inhibitory: isFiniteNum(g.inhibitory) ? Math.max(0, Math.min(1, g.inhibitory)) : 0,
+          confidence: isFiniteNum(g.confidence) ? Math.max(0, Math.min(1, g.confidence)) : 0,
+          vetoMask: isFiniteNum(g.vetoMask) ? Math.max(0, Math.round(g.vetoMask)) : 0,
+        };
+      });
+      return {
+        tickCount: isFiniteNum(sc.tickCount) ? Math.max(0, Math.round(sc.tickCount)) : 0,
+        dominantIntent: typeof sc.dominantIntent === 'string' && sc.dominantIntent.length > 0 ? sc.dominantIntent : 'idle_equilibrium',
+        bottleneck: typeof sc.bottleneck === 'string' && sc.bottleneck.length > 0 ? sc.bottleneck : 'none',
+        vetoMask: isFiniteNum(sc.vetoMask) ? Math.max(0, Math.round(sc.vetoMask)) : 0,
+        activeVetoes: Array.isArray(sc.activeVetoes)
+          ? sc.activeVetoes.filter((x): x is string => typeof x === 'string')
+          : [],
+        consensus: {
+          netExcitation: isFiniteNum(cc.netExcitation) ? Math.max(0, Math.min(1, cc.netExcitation)) : 0,
+          netInhibition: isFiniteNum(cc.netInhibition) ? Math.max(0, Math.min(1, cc.netInhibition)) : 0,
+          coherenceScore: isFiniteNum(cc.coherenceScore) ? Math.max(0, Math.min(1, cc.coherenceScore)) : 1,
+          recommendedHeadroom: isFiniteNum(cc.recommendedHeadroom) ? Math.max(0.25, Math.min(1, cc.recommendedHeadroom)) : 1,
+          allowGaming: cc.allowGaming === true,
+          allowPerformanceGov: cc.allowPerformanceGov === true,
+          allowAutoBypass: cc.allowAutoBypass === true,
+          allowSpeculativeBoost: cc.allowSpeculativeBoost !== false,
+          allowMemoryPrefetch: cc.allowMemoryPrefetch !== false,
+        },
+        contextBelief: {
+          gamingProb: isFiniteNum(cb.gamingProb) ? Math.max(0, Math.min(1, cb.gamingProb)) : 0,
+          interactiveProb: isFiniteNum(cb.interactiveProb) ? Math.max(0, Math.min(1, cb.interactiveProb)) : 0,
+          mediaProb: isFiniteNum(cb.mediaProb) ? Math.max(0, Math.min(1, cb.mediaProb)) : 0,
+          cameraProb: isFiniteNum(cb.cameraProb) ? Math.max(0, Math.min(1, cb.cameraProb)) : 0,
+          idleProb: isFiniteNum(cb.idleProb) ? Math.max(0, Math.min(1, cb.idleProb)) : 1,
+          gamingLatched: cb.gamingLatched === true,
+        },
+        ganglia,
+      };
+    })(),
     systemLearning: (() => {
       const sl = isRecord(raw.systemLearning) ? raw.systemLearning : {};
       const se = isRecord(sl.selfEvaluation) ? sl.selfEvaluation : {};
@@ -954,7 +1058,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         phase: sl.phase === 'observing' ? 'observing' : 'active_self_evaluating',
         trigger: typeof sl.trigger === 'string' ? sl.trigger : 'completed',
         previousVersion: typeof sl.previousVersion === 'string' ? sl.previousVersion : '',
-        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.3'),
+        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.4'),
         startedEpochMs: isFiniteNum(sl.startedEpochMs) ? sl.startedEpochMs : 0,
         elapsedSec: isFiniteNum(sl.elapsedSec) ? Math.max(0, Math.round(sl.elapsedSec)) : 0,
         activeObservedSec: isFiniteNum(sl.activeObservedSec) ? Math.max(0, Math.round(sl.activeObservedSec)) : 0,
@@ -1031,6 +1135,16 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       chargeLimitUa: isFiniteNum(batt.chargeLimitUa) ? batt.chargeLimitUa : 0,
       oemBaselineUa: isFiniteNum(batt.oemBaselineUa) ? batt.oemBaselineUa : 0,
       status: typeof batt.status === 'string' && batt.status.length > 0 ? batt.status : 'Unavailable',
+      smartChargingState: typeof batt.smartChargingState === 'string' && batt.smartChargingState.length > 0 ? batt.smartChargingState : 'normal',
+      sohPct: isFiniteNum(batt.sohPct) ? batt.sohPct : null,
+      cycleCount: isFiniteNum(batt.cycleCount) ? batt.cycleCount : null,
+      kernelHealth: typeof batt.kernelHealth === 'string' && batt.kernelHealth.length > 0 ? batt.kernelHealth : 'Unknown',
+      internalResistanceMohm: isFiniteNum(batt.internalResistanceMohm) ? batt.internalResistanceMohm : null,
+      voltageSagActive: batt.voltageSagActive === true,
+      socCliffDetected: batt.socCliffDetected === true,
+      degradedCellShield: batt.degradedCellShield === true,
+      cellHealthGrade: typeof batt.cellHealthGrade === 'string' && batt.cellHealthGrade.length > 0 ? batt.cellHealthGrade : 'healthy',
+      cellHealthReason: typeof batt.cellHealthReason === 'string' && batt.cellHealthReason.length > 0 ? batt.cellHealthReason : 'none',
     },
     session: {
       uptimeSec: isFiniteNum(sess.uptimeSec) ? sess.uptimeSec : 0,
@@ -1078,7 +1192,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.2.3',
+    version: '6.2.4',
     running: true,
     pid: 1428,
     profile: 'autonomous',
@@ -1139,6 +1253,8 @@ export function createPreviewStatus(): CoreFlowV5Status {
     tamperGuard: {
       enabled: true,
       lockedNodes: 6,
+      guardedNodes: 6,
+      guardedPaths: ['/proc/sys/vm/swappiness', '/proc/sys/net/ipv4/tcp_congestion_control'],
       quarantinedNodes: 0,
       totalEvents: 0,
     },
@@ -1243,12 +1359,48 @@ export function createPreviewStatus(): CoreFlowV5Status {
       preloaderDwellFiltered: 14,
       sensorHealth: 'healthy',
     },
+    synapticCortex: {
+      tickCount: 120,
+      dominantIntent: 'interactive_ui',
+      bottleneck: 'none',
+      vetoMask: 16,
+      activeVetoes: ['unplugged'],
+      consensus: {
+        netExcitation: 0.42,
+        netInhibition: 0.14,
+        coherenceScore: 0.98,
+        recommendedHeadroom: 0.96,
+        allowGaming: false,
+        allowPerformanceGov: false,
+        allowAutoBypass: false,
+        allowSpeculativeBoost: true,
+        allowMemoryPrefetch: true,
+      },
+      contextBelief: {
+        gamingProb: 0.04,
+        interactiveProb: 0.68,
+        mediaProb: 0.0,
+        cameraProb: 0.0,
+        idleProb: 0.32,
+        gamingLatched: false,
+      },
+      ganglia: [
+        { id: 'context', excitatory: 0.44, inhibitory: 0.19, confidence: 0.92, vetoMask: 0 },
+        { id: 'thermal', excitatory: 0.0, inhibitory: 0.14, confidence: 0.95, vetoMask: 0 },
+        { id: 'compute', excitatory: 0.38, inhibitory: 0.0, confidence: 0.9, vetoMask: 0 },
+        { id: 'graphics', excitatory: 0.32, inhibitory: 0.0, confidence: 0.9, vetoMask: 0 },
+        { id: 'memory', excitatory: 0.18, inhibitory: 0.0, confidence: 0.88, vetoMask: 0 },
+        { id: 'storage', excitatory: 0.12, inhibitory: 0.0, confidence: 0.8, vetoMask: 0 },
+        { id: 'power', excitatory: 0.0, inhibitory: 0.0, confidence: 0.98, vetoMask: 16 },
+        { id: 'sovereign', excitatory: 0.0, inhibitory: 0.0, confidence: 0.98, vetoMask: 0 },
+      ],
+    },
     systemLearning: {
       active: false,
       phase: 'active_self_evaluating',
       trigger: 'completed',
       previousVersion: '',
-      currentVersion: '6.2.3',
+      currentVersion: '6.2.4',
       startedEpochMs: now - 36 * 3600 * 1000,
       elapsedSec: 36 * 3600,
       activeObservedSec: 8 * 3600,
@@ -1346,6 +1498,16 @@ export function createPreviewStatus(): CoreFlowV5Status {
       chargeLimitUa: 3000000,
       oemBaselineUa: 3000000,
       status: 'Discharging',
+      smartChargingState: 'normal',
+      sohPct: 94,
+      cycleCount: 142,
+      kernelHealth: 'Good',
+      internalResistanceMohm: 98,
+      voltageSagActive: false,
+      socCliffDetected: false,
+      degradedCellShield: false,
+      cellHealthGrade: 'healthy',
+      cellHealthReason: 'none',
     },
     session: {
       uptimeSec: 2540,

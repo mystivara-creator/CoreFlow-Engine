@@ -1178,7 +1178,6 @@ fun CoreFlowStudioScreen(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (dark) Color.Black.copy(alpha = 0.28f) else Color(0xFFF2F2F7))
-                                    .border(0.6.dp, subtleBorder, RoundedCornerShape(16.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
@@ -1427,7 +1426,7 @@ private fun StudioTopicAccordionCard(
                     text = topic.badge,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = if (topicTint.luminance() > 0.55f) Color(0xFF0A0A0A) else Color.White,
                 )
             }
             Column(modifier = Modifier.weight(1f)) {

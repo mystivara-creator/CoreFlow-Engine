@@ -294,6 +294,55 @@ int main() {
         assert(read_file(gpu_max) == "850000000");
     }
 
+    // 10. Titik #2 Governor-Change Instant Re-Bind & Stale-Path Pruning:
+    //     When scaling_governor switches (e.g. sugov_ext -> schedutil), the kernel deletes the old
+    //     governor sysfs subdirectory. on_governor_changed() must prune vanished paths with zero
+    //     ENOENT or false contention, and immediately bind to the new governor's tunable path.
+    {
+        const fs::path sugov_dir = root / "cpufreq/policy0/sugov_ext";
+        const fs::path sugov_hs = sugov_dir / "hispeed_freq";
+        const fs::path sugov_up = sugov_dir / "up_rate_limit_us";
+        write_file(sugov_hs, "1200000\n");
+        write_file(sugov_up, "500\n");
+
+        HardwareTopology gtopo{};
+        gtopo.refresh_hz = 60;
+        CpuClusterInfo gc{};
+        gc.governor = "sugov_ext";
+        gc.role = ClusterRole::Big;
+        gc.capacity = 1024;
+        gc.opps_khz = {600000, 1200000, 2000000};
+        gc.hispeed_freq_path = sugov_hs.string();
+        gc.up_rate_limit_path = sugov_up.string();
+        gtopo.cpu_clusters.push_back(gc);
+
+        act.reset_contention();
+        act.apply(gtopo, ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, {}, 80000);
+        assert(act.stats().managed_nodes >= 2U);
+        assert(act.stats().contended_nodes == 0U);
+
+        // Simulate kernel destroying cpufreq/policy0/sugov_ext and creating cpufreq/policy0/schedutil
+        fs::remove_all(sugov_dir);
+        const fs::path sched_rate = root / "cpufreq/policy0/schedutil/rate_limit_us";
+        write_file(sched_rate, "2000\n");
+        gtopo.cpu_clusters[0].governor = "schedutil";
+        gtopo.cpu_clusters[0].hispeed_freq_path.clear();
+        gtopo.cpu_clusters[0].up_rate_limit_path.clear();
+        gtopo.cpu_clusters[0].rate_limit_path = sched_rate.string();
+
+        act.on_governor_changed(gtopo);
+        assert(act.stats().managed_nodes == 0U);
+        assert(act.stats().contended_nodes == 0U);
+
+        // Next apply cleanly binds to the new schedutil/rate_limit_us tunable!
+        act.apply(gtopo, ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, {}, 81000);
+        assert(std::stoull(read_file(sched_rate)) < 2000U);
+        assert(act.stats().contended_nodes == 0U);
+        act.apply(gtopo, ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, {}, 82000);
+        assert(read_file(sched_rate) == "2000");
+        assert(!baseline.has_active_mutations());
+    }
+
     assert(baseline.verify_and_persist_clear_state());
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
     fs::remove_all(root);

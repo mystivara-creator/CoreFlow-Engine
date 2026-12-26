@@ -59,6 +59,7 @@ public:
                uint64_t now_ms = 0U) noexcept;
 
     void reset_contention() noexcept;
+    void on_governor_changed(const HardwareTopology& topo) noexcept;
     [[nodiscard]] ThermalEnvelopeStats stats() const noexcept { return stats_; }
     [[nodiscard]] std::vector<std::string> contended_paths() const;
 

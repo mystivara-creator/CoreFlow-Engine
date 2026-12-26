@@ -323,15 +323,22 @@ int main() {
         assert(read_file(gpu_adrenoboost) == "2");
         assert(::lstat(gpu_adrenoboost.c_str(), &st_locked) == 0 && (st_locked.st_mode & 0777) == 0444);
 
-        // Release-on-Calm (Efficiency) unlocks 0444 back to 0644 and restores factory values!
+        // Release-on-Calm (Efficiency) unlocks boost nodes (ddr_min, gpu_adrenoboost) back to 0644
+        // and restores factory values, while equilibrium Sovereign nodes (vfs_cache_pressure) remain
+        // guarded while awake until ScreenOff!
         sov_engine.apply(ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, 0.50, 0.5, 16000);
         assert(read_file(ddr_min) == "1000000");
         assert(read_file(gpu_adrenoboost) == "0");
         struct stat st_restored{};
         assert(::lstat(gpu_adrenoboost.c_str(), &st_restored) == 0);
         assert((st_restored.st_mode & 0777) == 0644);
-        assert(baseline.locked_node_count() == 0U);
+        assert(::lstat(ddr_min.c_str(), &st_restored) == 0);
+        assert((st_restored.st_mode & 0777) == 0644);
+        assert(baseline.guarded_node_count() == 1U); // vfs_cache_pressure stays guarded while awake
         assert(!baseline.has_active_mutations());
+        sov_engine.apply(ContextMode::ScreenOff, PerformanceProfile::Balanced, 1.0, false, true, 0.50, 0.5, 16500);
+        assert(baseline.locked_node_count() == 0U);
+        assert(baseline.guarded_node_count() == 0U);
 
         // 6. Thermal sibling max_freq cap on memory bus devfreq:
         //    If OEM thermal daemon lowers ddr/max_freq to 1144000, CFAE must NEVER write min_freq > 1144000!
@@ -400,6 +407,217 @@ int main() {
         assert(slow_oem_map.is_blocked(gpu_adrenoboost.string(), 161000));
         assert(::lstat(gpu_adrenoboost.c_str(), &st_restored) == 0 && (st_restored.st_mode & 0777) == 0644);
         slow_engine.rollback_all();
+    }
+
+    // 10. Multi-Domain Kernel Expansion: Auto TCP BBR + fq qdisc + TFO, eMMC dirty/stat_interval,
+    //     flash add_random=0, and Sovereign scaling_governor TamperGuard reclaim + full rollback.
+    {
+        const fs::path exp_sys = root / "exp_sys";
+        const fs::path exp_proc = root / "exp_proc";
+        const fs::path tcp_cc = exp_proc / "sys/net/ipv4/tcp_congestion_control";
+        const fs::path tcp_avail = exp_proc / "sys/net/ipv4/tcp_available_congestion_control";
+        const fs::path qdisc = exp_proc / "sys/net/core/default_qdisc";
+        const fs::path tfo = exp_proc / "sys/net/ipv4/tcp_fastopen";
+        const fs::path dirty_bg = exp_proc / "sys/vm/dirty_background_ratio";
+        const fs::path dirty_r = exp_proc / "sys/vm/dirty_ratio";
+        const fs::path stat_iv = exp_proc / "sys/vm/stat_interval";
+        const fs::path add_rnd = exp_sys / "block/mmcblk0/queue/add_random";
+        const fs::path gov_node = exp_sys / "devices/system/cpu/cpufreq/policy0/scaling_governor";
+
+        write_file(tcp_cc, "cubic\n");
+        write_file(tcp_avail, "cubic reno bbr\n");
+        write_file(qdisc, "pfifo_fast\n");
+        write_file(tfo, "1\n");
+        write_file(dirty_bg, "10\n");
+        write_file(dirty_r, "20\n");
+        write_file(stat_iv, "1\n");
+        write_file(add_rnd, "1\n");
+        write_file(gov_node, "schedutil\n");
+
+        HardwareTopology exp_topo{};
+        exp_topo.primary_storage = StorageType::eMMC;
+        exp_topo.network.tcp_congestion_path = tcp_cc.string();
+        exp_topo.network.baseline_tcp_congestion = "cubic";
+        exp_topo.network.available_tcp_congestion = {"cubic", "reno", "bbr"};
+        exp_topo.network.preferred_bbr_algo = "bbr";
+        exp_topo.network.default_qdisc_path = qdisc.string();
+        exp_topo.network.baseline_qdisc = "pfifo_fast";
+        exp_topo.network.tcp_fastopen_path = tfo.string();
+        exp_topo.vm.dirty_background_ratio_path = dirty_bg.string();
+        exp_topo.vm.dirty_ratio_path = dirty_r.string();
+        exp_topo.vm.stat_interval_path = stat_iv.string();
+        StorageQueueInfo emmc_q{};
+        emmc_q.device_name = "mmcblk0";
+        emmc_q.type = StorageType::eMMC;
+        emmc_q.add_random_path = add_rnd.string();
+        exp_topo.storage_queues.push_back(emmc_q);
+        CpuClusterInfo c0{};
+        c0.policy_path = gov_node.parent_path().string();
+        c0.role = ClusterRole::Big;
+        c0.governor = "schedutil"; // Previously manually set to generic schedutil; CoreFlow must self-correct to sugov_ext
+        c0.governor_path = gov_node.string();
+        c0.available_governors = {"sugov_ext", "schedutil", "powersave", "performance"};
+        exp_topo.cpu_clusters.push_back(c0);
+
+        CentralMutationCoordinator exp_coord;
+        OemCollaborationMap exp_oem;
+        SemanticKnobEngine exp_engine(baseline, exp_oem, &exp_coord);
+        exp_engine.discover(exp_topo, exp_sys.string(), exp_proc.string());
+        assert(exp_engine.stats().network_knobs == 3U);
+        assert(exp_engine.stats().governor_knobs == 1U);
+
+        // Efficiency mode keeps zero-power equilibrium & self-corrects schedutil -> sugov_ext
+        exp_engine.apply(ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 200000);
+        assert(read_file(tcp_cc) == "bbr");
+        assert(read_file(qdisc) == "fq");
+        assert(read_file(tfo) == "3");
+        const int64_t eff_bg = std::stoll(read_file(dirty_bg));
+        assert(eff_bg >= 7 && eff_bg <= 10);
+        assert(std::stoll(read_file(stat_iv)) >= 5);
+        assert(read_file(add_rnd) == "0");
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // External tampering of scaling_governor ("sugov_ext" -> "powersave") is caught & reclaimed!
+        assert(::chmod(gov_node.c_str(), 0644) == 0);
+        write_file(gov_node, "powersave\n");
+        SymbioticHints io_hints{};
+        io_hints.io_psi = 12.0;
+        exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 201000, false, io_hints);
+        assert(read_file(gov_node) == "sugov_ext");
+        assert(std::stoll(read_file(dirty_bg)) < eff_bg); // Physics tightens writeback under active I/O PSI
+        assert(std::stoll(read_file(dirty_r)) < 20);
+        assert(read_file(stat_iv) == "1");
+        assert(exp_coord.total_tamper_events() >= 1U);
+
+        // Cool sustained heavy 3D gaming dynamically shifts Big cluster to "performance", then reverts on ThermalGuard!
+        SymbioticHints game_hints{};
+        game_hints.boost_gpu_memory_supply = true;
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, 0.55, 0.5, 201500, false, game_hints);
+        assert(read_file(gov_node) == "performance");
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 0.85, true, true, 0.55, 0.5, 201800, false, game_hints);
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // ScreenOff rolls back 100% of network, VM, flash, and governor mutations to factory baseline!
+        exp_engine.apply(ContextMode::ScreenOff, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, 202000);
+        assert(read_file(tcp_cc) == "cubic");
+        assert(read_file(qdisc) == "pfifo_fast");
+        assert(read_file(tfo) == "1");
+        assert(read_file(add_rnd) == "1");
+        assert(read_file(gov_node) == "schedutil");
+
+        // 11. Demand-gated performance governor (<38 C + real demand only) & evidence-driven EAS self-correction (6h cooldown)
+        // 11a) Warm gaming (>= 38.0 C) must NOT switch to performance even with boost_gpu_memory_supply=true
+        SymbioticHints warm_game{};
+        warm_game.boost_gpu_memory_supply = true;
+        warm_game.battery_temp_c = 38.5;
+        warm_game.p99_deadline_util = 1.05;
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, 0.55, 0.5, 300000, false, warm_game);
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // 11b) Cool gaming without actual demand (lobby/menu) must stay on EAS governor
+        SymbioticHints lobby_game{};
+        lobby_game.battery_temp_c = 34.0;
+        lobby_game.p99_deadline_util = 0.45;
+        lobby_game.render_pressure = 0.25;
+        exp_engine.apply(ContextMode::Gaming, PerformanceProfile::Gaming, 1.0, false, true, 0.55, 0.5, 301000, false, lobby_game);
+        assert(read_file(gov_node) == "sugov_ext");
+
+        // 11c) Evidence-driven EAS self-correction: 30+ degraded samples over >= 15 min switches sugov_ext -> schedutil
+        //      and locks it for 6 hours (anti-flapping).
+        SymbioticHints bad_sched{};
+        bad_sched.runqueue_delay_ms = 6.5;
+        bad_sched.p99_deadline_util = 1.25;
+        uint64_t ts = 400000ULL;
+        for (int i = 0; i < 32; ++i) {
+            exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, ts, false, bad_sched);
+            ts += 30000ULL; // 32 * 30s = 16 min >= 15 min window
+        }
+        assert(read_file(gov_node) == "schedutil");
+        // Within 6-hour cooldown, further degraded samples must NOT flap back to sugov_ext
+        for (int i = 0; i < 32; ++i) {
+            exp_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 0.5, ts, false, bad_sched);
+            ts += 30000ULL;
+        }
+        assert(read_file(gov_node) == "schedutil");
+        exp_engine.rollback_all();
+    }
+
+    // 12. Titik #2 Coupled Multi-Domain VM Physics & Sovereign Guarded Node Telemetry:
+    //     - vfs_cache_pressure couples with file-refault wave (drops below 80) and releases to OEM baseline on reclaim storm
+    //     - Strict Linux VM invariant dirty_background_ratio <= dirty_ratio - 5 holds regardless of alphabetical sort order
+    //     - BaselineStore::guarded_node_count()/guarded_node_paths() tracks all Sovereign-guarded nodes and clears on rollback
+    {
+        const fs::path c_sys = root / "coupled_sys";
+        const fs::path c_proc = root / "coupled_proc";
+        const fs::path vfs_p = c_proc / "sys/vm/vfs_cache_pressure";
+        const fs::path dirty_bg = c_proc / "sys/vm/dirty_background_ratio";
+        const fs::path dirty_r = c_proc / "sys/vm/dirty_ratio";
+        const fs::path tcp_cc = c_proc / "sys/net/ipv4/tcp_congestion_control";
+        const fs::path tcp_avail = c_proc / "sys/net/ipv4/tcp_available_congestion_control";
+        const fs::path gov_p = c_sys / "devices/system/cpu/cpufreq/policy0/scaling_governor";
+
+        write_file(vfs_p, "100\n");
+        write_file(dirty_bg, "10\n"); // Intentionally tight OEM pair: 10 vs 12 -> must satisfy bg <= dirty_ratio - 5!
+        write_file(dirty_r, "12\n");
+        write_file(tcp_cc, "cubic\n");
+        write_file(tcp_avail, "cubic bbr\n");
+        write_file(gov_p, "sugov_ext\n");
+
+        HardwareTopology c_topo{};
+        c_topo.primary_storage = StorageType::UFS;
+        c_topo.zram_active = true;
+        c_topo.vm.zram_comp_algorithm = "zstd";
+        c_topo.vm.vfs_cache_pressure_path = vfs_p.string();
+        c_topo.vm.dirty_background_ratio_path = dirty_bg.string();
+        c_topo.vm.dirty_ratio_path = dirty_r.string();
+        c_topo.network.tcp_congestion_path = tcp_cc.string();
+        c_topo.network.baseline_tcp_congestion = "cubic";
+        c_topo.network.available_tcp_congestion = {"cubic", "bbr"};
+        c_topo.network.preferred_bbr_algo = "bbr";
+        CpuClusterInfo c0{};
+        c0.policy_path = gov_p.parent_path().string();
+        c0.role = ClusterRole::Big;
+        c0.governor = "sugov_ext";
+        c0.governor_path = gov_p.string();
+        c0.available_governors = {"sugov_ext", "schedutil"};
+        c_topo.cpu_clusters.push_back(c0);
+
+        CentralMutationCoordinator c_coord;
+        OemCollaborationMap c_oem;
+        SemanticKnobEngine c_engine(baseline, c_oem, &c_coord);
+        c_engine.discover(c_topo, c_sys.string(), c_proc.string());
+
+        // 12a) Normal Interactive -> vfs_cache_pressure=80, dirty_background_ratio <= dirty_ratio - 5, all 5 sovereign nodes guarded
+        c_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.55, 1.0, 500000);
+        assert(read_file(vfs_p) == "80");
+        const int64_t dr_active = std::stoll(read_file(dirty_r));
+        const int64_t bg_active = std::stoll(read_file(dirty_bg));
+        assert(bg_active <= dr_active - 5);
+        assert(baseline.guarded_node_count() >= 5U);
+        const auto guarded = baseline.guarded_node_paths();
+        assert(std::find(guarded.begin(), guarded.end(), vfs_p.string()) != guarded.end());
+        assert(std::find(guarded.begin(), guarded.end(), tcp_cc.string()) != guarded.end());
+        assert(std::find(guarded.begin(), guarded.end(), gov_p.string()) != guarded.end());
+
+        // 12b) File-refault wave (1200/s) -> vfs_cache_pressure drops proportionally below 80 (to ~65)
+        SymbioticHints refault_hints{};
+        refault_hints.refault_file_per_sec = 1200.0;
+        c_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.45, 2.0, 501000, false, refault_hints);
+        const int64_t vfs_refault = std::stoll(read_file(vfs_p));
+        assert(vfs_refault >= 60 && vfs_refault <= 68);
+
+        // 12c) Direct-reclaim storm -> immediately releases vfs_cache_pressure back to OEM 100 while preserving bg <= dr - 5!
+        SymbioticHints storm_hints{};
+        storm_hints.refault_file_per_sec = 1200.0;
+        storm_hints.direct_reclaim_storm = true;
+        c_engine.apply(ContextMode::Interactive, PerformanceProfile::Balanced, 1.0, false, true, 0.14, 18.0, 502000, false, storm_hints);
+        assert(read_file(vfs_p) == "100");
+        assert(std::stoll(read_file(dirty_bg)) <= std::stoll(read_file(dirty_r)) - 5);
+
+        // 12d) Rollback releases all guarded nodes cleanly
+        c_engine.rollback_all();
+        assert(baseline.guarded_node_count() == 0U);
+        assert(baseline.locked_node_count() == 0U);
     }
 
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");

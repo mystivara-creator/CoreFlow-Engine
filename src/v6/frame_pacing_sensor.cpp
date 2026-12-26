@@ -183,6 +183,17 @@ double parse_fps_token(std::string_view text) noexcept {
     while (pos < text.size()) {
         const char ch = text[pos];
         if (ch >= '0' && ch <= '9') {
+            // Skip hexadecimal IDs (e.g. MediaTek FPSGO bufID "0x1234abcd") so "0" is never misread as 0 FPS.
+            if (ch == '0' && (pos + 1U) < text.size() && (text[pos + 1U] == 'x' || text[pos + 1U] == 'X')) {
+                pos += 2U;
+                while (pos < text.size() &&
+                       ((text[pos] >= '0' && text[pos] <= '9') ||
+                        (text[pos] >= 'a' && text[pos] <= 'f') ||
+                        (text[pos] >= 'A' && text[pos] <= 'F'))) {
+                    ++pos;
+                }
+                continue;
+            }
             size_t end = pos;
             bool seen_dot = false;
             while (end < text.size()) {
@@ -219,6 +230,68 @@ double parse_fps_token(std::string_view text) noexcept {
         }
     }
     return -1.0;
+}
+
+// Dedicated parser for MediaTek /sys/kernel/fpsgo/fstb/fpsgo_status tabular output:
+//   tid  bufID  name  currentFPS  targetFPS ...
+//   19204  0x7b12a0  RenderThread  60  60 ...
+// Finds the currentFPS column from the header row and returns the max active FPS across rows.
+double parse_mtk_fpsgo_status(std::string_view text) noexcept {
+    int fps_col = -1;
+    double best_fps = -1.0;
+    bool saw_data_row = false;
+
+    size_t line_start = 0U;
+    while (line_start < text.size()) {
+        size_t line_end = text.find('\n', line_start);
+        if (line_end == std::string_view::npos) line_end = text.size();
+        std::string_view line = text.substr(line_start, line_end - line_start);
+        line_start = (line_end < text.size()) ? (line_end + 1U) : text.size();
+
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1U);
+        if (line.empty()) continue;
+
+        // Split whitespace tokens without heap allocation (up to 16 columns).
+        std::string_view cols[16];
+        size_t ncols = 0U;
+        size_t p = 0U;
+        while (p < line.size() && ncols < 16U) {
+            while (p < line.size() && (line[p] == ' ' || line[p] == '\t')) ++p;
+            if (p >= line.size()) break;
+            size_t e = p;
+            while (e < line.size() && line[e] != ' ' && line[e] != '\t') ++e;
+            cols[ncols++] = line.substr(p, e - p);
+            p = e;
+        }
+        if (ncols == 0U) continue;
+
+        if (fps_col < 0) {
+            for (size_t c = 0U; c < ncols; ++c) {
+                const std::string low = to_lower_copy(cols[c]);
+                if (low == "currentfps" || low == "cur_fps" || low == "curfps" || low == "fps") {
+                    fps_col = static_cast<int>(c);
+                    break;
+                }
+            }
+            if (fps_col >= 0) continue;
+        }
+
+        if (fps_col >= 0 && static_cast<size_t>(fps_col) < ncols) {
+            const std::string_view tok = cols[fps_col];
+            if (tok.size() >= 2U && tok[0] == '0' && (tok[1] == 'x' || tok[1] == 'X')) continue;
+            double val = 0.0;
+            const auto r = std::from_chars(tok.data(), tok.data() + tok.size(), val);
+            if (r.ec == std::errc{} && r.ptr == tok.data() + tok.size() &&
+                std::isfinite(val) && val >= 0.0 && val <= 360.0) {
+                saw_data_row = true;
+                if (val > best_fps) best_fps = val;
+            }
+        }
+    }
+
+    if (saw_data_row) return best_fps;
+    if (fps_col >= 0) return 0.0; // Header present, no active FPSGO render rows yet.
+    return parse_fps_token(text);
 }
 
 bool is_readable_file(const fs::path& p) noexcept {
@@ -344,7 +417,8 @@ FramePacingSample FramePacingSensor::sample(
     AndroidFrameEventBridge* bridge,
     bool screen_idle_hint,
     double runqueue_delay_ms,
-    double render_load_ratio) noexcept {
+    double render_load_ratio,
+    double gpu_busy_pct) noexcept {
     const double target_hz = static_cast<double>(std::clamp(target_refresh_hz, 30U, 240U));
     FramePacingSample out{};
     out.target_fps = target_hz;
@@ -381,7 +455,7 @@ FramePacingSample FramePacingSensor::sample(
     last_sample_ms_ = now_ms;
 
     double measured = -1.0;
-    char text_buf[256];
+    char text_buf[2048];
 
     auto read_best_from = [&](const std::vector<std::string>& paths) -> double {
         double best_fps = -1.0;
@@ -389,7 +463,10 @@ FramePacingSample FramePacingSensor::sample(
         for (const auto& path : paths) {
             const size_t n = read_small_buf(path.c_str(), text_buf, sizeof(text_buf));
             if (n == 0U) continue;
-            const double parsed = parse_fps_token(std::string_view(text_buf, n));
+            const std::string_view payload(text_buf, n);
+            const double parsed = (path.find("fpsgo_status") != std::string::npos)
+                ? parse_mtk_fpsgo_status(payload)
+                : parse_fps_token(payload);
             if (parsed < 0.0) continue;
             if (parsed > best_fps) {
                 best_fps = parsed;
@@ -520,16 +597,21 @@ FramePacingSample FramePacingSensor::sample(
     const double frame_budget_ms = 1000.0 / std::max(cadence_target, 1.0);
     out.frame_budget_ms = frame_budget_ms;
 
-    // Demand-Gated LTPO / Slow-Scroll Idle Guard (PARROTPRO v6.1.2 field fix):
-    // When measured_fps dips below cadence_target while live silicon demand is light
-    // (render_load_ratio < 22% AND runqueue_delay_ms < 2 ms), the lower frame rate is
-    // content-driven / variable refresh (scroll coasting or reading), NOT CPU/GPU starvation.
+    // Demand-Gated LTPO / Slow-Scroll & Zero-Starvation UI Guard (PARROTPRO field fix):
+    // When measured_fps dips below cadence_target while live silicon is not starved
+    // (either light overall demand: render_load_ratio < 22% && rq_delay < 2 ms, OR
+    // static/transition UI with idle GPU < 10% && rq_delay < 1 ms && render_load < 60%),
+    // the lower frame rate is content-driven / variable refresh, NOT CPU/GPU starvation.
     // Keep jank_ratio neutral (-1.0) so AppDnaStore uclampBias is never inflated to 1.18.
     const bool live_demand_known = std::isfinite(render_load_ratio) && render_load_ratio >= 0.0;
     const double rq_ms_check = (std::isfinite(runqueue_delay_ms) && runqueue_delay_ms > 0.0)
         ? runqueue_delay_ms : 0.0;
-    if (live_demand_known && measured < cadence_target * 0.92 &&
-        render_load_ratio < 0.22 && rq_ms_check < 2.0) {
+    const bool gpu_idle_known = std::isfinite(gpu_busy_pct) && gpu_busy_pct >= 0.0 && gpu_busy_pct < 10.0;
+    const bool content_driven_idle_dip =
+        live_demand_known && measured < cadence_target * 0.92 &&
+        ((render_load_ratio < 0.22 && rq_ms_check < 2.0) ||
+         (gpu_idle_known && rq_ms_check < 1.0 && render_load_ratio < 0.60));
+    if (content_driven_idle_dip) {
         stutter_streak_ = 0U;
         prev_measured_fps_ = measured;
         out.jank_ratio = -1.0;

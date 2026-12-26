@@ -296,6 +296,8 @@ int main() {
 
     // 15. System Launcher detection excludes launchers from LaunchBurst preread & BOOT_SETTLE soft bypass
     assert(ContextEngine::is_system_launcher_package("com.miui.home"));
+    assert(ContextEngine::is_system_launcher_package("com.mi.globalminusscreen"));
+    assert(ContextEngine::is_system_launcher_package("com.miui.personalassistant"));
     assert(ContextEngine::is_system_launcher_package("com.android.launcher3"));
     assert(ContextEngine::is_system_launcher_package("com.google.android.apps.nexuslauncher"));
     assert(!ContextEngine::is_system_launcher_package("com.whatsapp"));
@@ -352,6 +354,18 @@ int main() {
     lnch_sig.foreground_pid = 0;
     for (int i = 0; i < 8; ++i) {
         lnch_sig.now_ms = 110000ULL + static_cast<uint64_t>(i) * 1000ULL;
+        assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
+    }
+    // 16d. CoreFlow Companion (Liquid Glass SkiaVK blur) & non-game utilities MUST NEVER trigger Gaming
+    assert(ContextEngine::is_non_game_utility_package("io.coreflow.companion"));
+    assert(ContextEngine::is_non_game_utility_package("com.android.chrome"));
+    assert(!ContextEngine::is_non_game_utility_package("com.miHoYo.GenshinImpact"));
+    lnch_sig.foreground_package = "io.coreflow.companion";
+    lnch_sig.foreground_pid = 9004;
+    lnch_sig.gpu_busy_pct = 80.0;
+    lnch_sig.cpu_util_pct = 30.0;
+    for (int i = 0; i < 8; ++i) {
+        lnch_sig.now_ms = 120000ULL + static_cast<uint64_t>(i) * 1000ULL;
         assert(engine.evaluate(lnch_sig).mode != ContextMode::Gaming);
     }
 
@@ -434,7 +448,50 @@ int main() {
     assert(ContextEngine::is_background_system_service("com.milink.runtime"));
     assert(ContextEngine::is_background_system_service("com.miui.screenshot"));
     assert(ContextEngine::is_background_system_service("com.google.android.packageinstaller"));
+    assert(ContextEngine::is_background_system_service("com.android.quicksearchbox"));
+    assert(ContextEngine::is_background_system_service("com.miui.securityadd.home"));
+    assert(ContextEngine::is_background_system_service("com.xiaomi.mibrain.speech"));
     assert(!ContextEngine::is_background_system_service("com.google.android.gm"));
+
+    // 19. Per-package LaunchBurst anti-flap cooldown (PARROTPRO v6.2.2 field fix):
+    //     Rapid focus ping-pong A -> B -> A within < 6000ms must NOT re-fire LaunchBurst for A,
+    //     preventing 7-in-8s CPU spikes and inflated launch counts.
+    {
+        ContextEngine flap_engine(proc.string());
+        ContextSignalInput s{};
+        s.foreground_pid = 7101;
+        s.foreground_package = "tw.nekomimi.nekogram";
+        s.now_ms = 500000ULL;
+        const auto d1 = flap_engine.evaluate(s);
+        assert(d1.mode == ContextMode::LaunchBurst && d1.newly_launched_app);
+
+        // Bounce to another app 1.0s later -> fires once for B
+        s.foreground_pid = 7102;
+        s.foreground_package = "io.coreflow.companion";
+        s.now_ms = 501000ULL;
+        const auto d2 = flap_engine.evaluate(s);
+        assert(d2.mode == ContextMode::LaunchBurst && d2.newly_launched_app);
+
+        // Bounce back to A 2.0s after A's burst -> cooldown active, must NOT re-trigger LaunchBurst
+        s.foreground_pid = 7101;
+        s.foreground_package = "tw.nekomimi.nekogram";
+        s.now_ms = 502000ULL;
+        const auto d3 = flap_engine.evaluate(s);
+        assert(!d3.newly_launched_app);
+
+        // Wait until >= 6000ms after A's initial burst, switch B -> A -> LaunchBurst fires cleanly again
+        s.foreground_pid = 7102;
+        s.foreground_package = "io.coreflow.companion";
+        s.now_ms = 507500ULL;
+        const auto d4 = flap_engine.evaluate(s);
+        assert(d4.mode == ContextMode::LaunchBurst && d4.newly_launched_app);
+
+        s.foreground_pid = 7101;
+        s.foreground_package = "tw.nekomimi.nekogram";
+        s.now_ms = 508500ULL;
+        const auto d5 = flap_engine.evaluate(s);
+        assert(d5.mode == ContextMode::LaunchBurst && d5.newly_launched_app);
+    }
 
     fs::remove_all(root);
     std::cout << "v5 ContextEngine tests passed\n";

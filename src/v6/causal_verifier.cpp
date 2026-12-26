@@ -229,6 +229,7 @@ CausalDomainSnapshot CausalVerifier::domain_snapshot(CausalDomain domain) const 
     snap.samples = tr.samples;
     snap.score = tr.score;
     snap.confidence = tr.confidence;
+    snap.bypass_epochs = tr.bypass_epochs;
     return snap;
 }
 
@@ -414,7 +415,11 @@ bool CausalVerifier::evaluate_domain_effect(
         }
         case CausalDomain::ThermalGpuCap: {
             if (!pre.power_ok || !post.power_ok) return false;
-            if (pre.gpu_busy_pct < 30.0) return false;
+            // High-SNR precondition: ignore UI/SkiaVK blur on low-power display-dominated scenes
+            // where fuel-gauge ripple (~80-150 mW) swamps mild GPU capping.
+            if (pre.gpu_busy_pct < kMinGpuTrialBusyPct || pre.power_mw < kMinGpuTrialPowerMw) {
+                return false;
+            }
             if (d_cpu > kMaxMatchedLoadDeltaPct || d_gpu > kMaxMatchedLoadDeltaPct) return false;
             const double pwr_drop = (pre.power_mw - post.power_mw) / std::max(pre.power_mw, 500.0);
             const double vel_drop = (pre.thermal_vel_cpm > 0.15)
@@ -455,17 +460,20 @@ bool CausalVerifier::evaluate_domain_effect(
                 if (power_ok && pwr_drop > 0.03 && !ux_regressed && ux_gain >= -0.01) {
                     benefit = std::max(benefit, std::clamp(pwr_drop * 0.90, 0.0, 0.50));
                 }
-                out_effect = apply_power_tradeoff(benefit, pre.power_mw, post.power_mw, power_ok);
+                const bool tight_power_match = power_ok &&
+                    d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct;
+                out_effect = apply_power_tradeoff(benefit, pre.power_mw, post.power_mw, tight_power_match);
                 return true;
             }
 
-            if (power_ok) {
+            if (power_ok && pre.power_mw >= kMinPowerOnlyTradeoffMw &&
+                d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct) {
                 if (pwr_drop >= 0.04 && !ux_regressed) {
                     out_effect = std::clamp(pwr_drop, 0.0, 0.50);
                     return true;
                 }
                 if (pwr_drop <= -0.04) {
-                    // Burned >= 4% extra power at matched load with zero UX headroom to justify it.
+                    // Burned >= 4% extra power at tightly matched load with zero UX headroom to justify it.
                     out_effect = std::clamp(pwr_drop * 0.80, -0.35, -0.02);
                     return true;
                 }
@@ -473,11 +481,11 @@ bool CausalVerifier::evaluate_domain_effect(
             return false;
         }
         case CausalDomain::SemanticCpuGpuBoost: {
-            if (pre.cpu_util_pct < 20.0 && pre.gpu_busy_pct < 20.0) return false;
+            if (pre.cpu_util_pct < 30.0 && pre.gpu_busy_pct < 30.0) return false;
             if (d_cpu > kMaxMatchedLoadDeltaPct || d_gpu > kMaxMatchedLoadDeltaPct) return false;
             // Precondition against ceiling effect: evaluate when pre-window had measurable
             // latency/contention headroom, OR when boost clearly burned extra power (>= 5%)
-            // without any UX headroom to improve.
+            // at tightly matched load (>= 1800 mW, d_cpu/d_gpu <= 10%) without UX headroom.
             const bool jank_hr = (pre.jank_ok && post.jank_ok && pre.jank_ratio >= 0.025);
             const bool starv_hr = (pre.starv_ok && post.starv_ok && pre.starvation >= 0.12);
             const bool psi_hr = (pre.cpu_psi_ok && post.cpu_psi_ok && pre.cpu_psi >= 5.0);
@@ -494,10 +502,13 @@ bool CausalVerifier::evaluate_domain_effect(
                 if (psi_hr) {
                     raw_gain = std::max(raw_gain, std::clamp((pre.cpu_psi - post.cpu_psi) / 25.0, -0.25, 0.45));
                 }
-                out_effect = apply_power_tradeoff(raw_gain, pre.power_mw, post.power_mw, power_ok);
+                const bool tight_power_match = power_ok &&
+                    d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct;
+                out_effect = apply_power_tradeoff(raw_gain, pre.power_mw, post.power_mw, tight_power_match);
                 return true;
             }
-            if (power_ok) {
+            if (power_ok && pre.power_mw >= kMinPowerOnlyTradeoffMw &&
+                d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct) {
                 const double extra_w_frac = (post.power_mw - pre.power_mw) / std::max(pre.power_mw, 500.0);
                 if (extra_w_frac >= 0.05) {
                     out_effect = std::clamp(-extra_w_frac * 0.80, -0.35, -0.02);
@@ -507,7 +518,7 @@ bool CausalVerifier::evaluate_domain_effect(
             return false;
         }
         case CausalDomain::MemoryBusFloor: {
-            if (pre.gpu_busy_pct < 30.0 && !(pre.io_psi_ok && pre.io_psi >= 4.0)) return false;
+            if (pre.gpu_busy_pct < 30.0 && !(pre.io_psi_ok && pre.io_psi >= 5.0)) return false;
             if (d_gpu > kMaxMatchedLoadDeltaPct) return false;
             const bool jank_hr = (pre.jank_ok && post.jank_ok && pre.jank_ratio >= 0.025);
             const bool io_hr = (pre.io_psi_ok && post.io_psi_ok && pre.io_psi >= 4.0);
@@ -519,10 +530,13 @@ bool CausalVerifier::evaluate_domain_effect(
                 if (jank_hr) best = std::max(best, std::clamp((pre.jank_ratio - post.jank_ratio) * 2.5, -0.30, 0.50));
                 if (io_hr) best = std::max(best, std::clamp((pre.io_psi - post.io_psi) / std::max(pre.io_psi, 5.0), -0.30, 0.50));
                 if (starv_hr) best = std::max(best, std::clamp((pre.starvation - post.starvation) * 1.5, -0.30, 0.50));
-                out_effect = apply_power_tradeoff(best, pre.power_mw, post.power_mw, power_ok);
+                const bool tight_power_match = power_ok &&
+                    d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct;
+                out_effect = apply_power_tradeoff(best, pre.power_mw, post.power_mw, tight_power_match);
                 return true;
             }
-            if (power_ok) {
+            if (power_ok && pre.power_mw >= kMinPowerOnlyTradeoffMw &&
+                d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct) {
                 const double extra_w_frac = (post.power_mw - pre.power_mw) / std::max(pre.power_mw, 500.0);
                 if (extra_w_frac >= 0.05) {
                     out_effect = std::clamp(-extra_w_frac * 0.80, -0.35, -0.02);
@@ -532,10 +546,13 @@ bool CausalVerifier::evaluate_domain_effect(
             return false;
         }
         case CausalDomain::StorageMemoryTuning: {
-            const bool refault_hr = (pre.refault_ps >= 120.0);
-            const bool reclaim_hr = (pre.reclaim_ps >= 20.0);
-            const bool io_hr = (pre.io_psi_ok && post.io_psi_ok && pre.io_psi >= 5.0);
-            const bool mem_hr = (pre.mem_psi_ok && post.mem_psi_ok && pre.mem_psi >= 5.0);
+            // Matched-load guard: never blame read_ahead/swappiness/MGLRU for an app-switch or
+            // workload ramp spike where CPU/GPU utilization jumped sharply between pre and post.
+            if (d_cpu > kMaxMatchedLoadDeltaPct || d_gpu > kMaxMatchedLoadDeltaPct) return false;
+            const bool refault_hr = (pre.refault_ps >= 200.0);
+            const bool reclaim_hr = (pre.reclaim_ps >= 25.0);
+            const bool io_hr = (pre.io_psi_ok && post.io_psi_ok && pre.io_psi >= 8.0);
+            const bool mem_hr = (pre.mem_psi_ok && post.mem_psi_ok && pre.mem_psi >= 8.0);
             if (!refault_hr && !reclaim_hr && !io_hr && !mem_hr) return false;
             double best = -1.0;
             if (refault_hr) {
@@ -562,6 +579,7 @@ bool CausalVerifier::evaluate_domain_effect(
 void CausalVerifier::finalize_trial(
     CausalDomain domain,
     DomainTracker& tr,
+    uint64_t clock_ms,
     CausalObserveResult& result) noexcept {
     if (tr.post_samples == 0U) return;
     const double inv = 1.0 / static_cast<double>(tr.post_samples);
@@ -610,6 +628,9 @@ void CausalVerifier::finalize_trial(
     result.completed_trials_mask |= bit;
 
     ++tr.samples;
+    if (effect >= kPositiveTrialEffectFloor && tr.positive_trials < 100000U) {
+        ++tr.positive_trials;
+    }
     if (tr.samples == 1U) {
         tr.score = effect;
     } else {
@@ -623,15 +644,26 @@ void CausalVerifier::finalize_trial(
     dirty_ = true;
 
     const CausalState prev_state = tr.state;
-    // Hysteresis: a domain already proven VerifiedEffective on this hardware only demotes to
-    // BypassedIneffective on sustained strictly-negative evidence (<= -0.02 across >= 8 samples),
-    // never because a few noisy trials nudge a positive score slightly below +0.02.
-    const bool bypass_triggered = (prev_state == CausalState::VerifiedEffective)
-        ? (tr.samples >= 8U && tr.score <= -0.02)
-        : (tr.samples >= kMinSamplesForBypass && tr.score <= kBypassScoreThreshold);
+    // Hysteresis & mixed-evidence protection:
+    //  1) VerifiedEffective only demotes on sustained strictly-negative evidence (<= -0.02 across >= 8 trials).
+    //  2) Probing with mixed evidence (has already shown >= 1 genuinely positive trial >= +3%) requires
+    //     >= 10 trials AND strictly non-positive score (<= 0.0) so a noisy afternoon never bypasses it prematurely.
+    //  3) Consistently zero/negative stubbed no-op kernels (0 positive trials) still bypass cleanly in 5 trials.
+    bool bypass_triggered = false;
+    if (prev_state == CausalState::VerifiedEffective) {
+        bypass_triggered = (tr.samples >= 8U && tr.score <= -0.02);
+    } else if (tr.positive_trials > 0U) {
+        bypass_triggered = (tr.samples >= kMinSamplesForMixedBypass && tr.score <= 0.0);
+    } else {
+        bypass_triggered = (tr.samples >= kMinSamplesForBypass && tr.score <= kBypassScoreThreshold);
+    }
     if (bypass_triggered) {
         tr.state = CausalState::BypassedIneffective;
         if (prev_state != CausalState::BypassedIneffective) {
+            tr.bypassed_at_ms = clock_ms;
+            if (tr.bypass_epochs < kMaxAutoBypassEpochs) {
+                ++tr.bypass_epochs;
+            }
             result.newly_bypassed_mask |= bit;
             significant_dirty_ = true;
         }
@@ -651,13 +683,43 @@ void CausalVerifier::finalize_trial(
 
 CausalObserveResult CausalVerifier::observe(const CausalObservation& obs) noexcept {
     CausalObserveResult result{};
+    const uint64_t clock_ms = (obs.wall_epoch_ms > 0U) ? obs.wall_epoch_ms : obs.now_ms;
+
+    // 24-hour Self-Healing Re-Probe: a domain bypassed once (e.g. during noisy light usage)
+    // automatically re-enters Probing after 24h for a fresh high-SNR verification epoch.
+    // Capped at kMaxAutoBypassEpochs (2) per kernel/ROM so truly stubbed kernels never oscillate.
+    if (!obs.screen_off && !obs.boot_settle && !obs.observing && !obs.inspection_mode && clock_ms > 0U) {
+        for (size_t i = 0U; i < kDomainCount; ++i) {
+            auto& tr = trackers_[i];
+            if (tr.state != CausalState::BypassedIneffective) continue;
+            if (tr.bypass_epochs >= kMaxAutoBypassEpochs) continue;
+            if (tr.bypassed_at_ms == 0U || clock_ms < tr.bypassed_at_ms) {
+                // Re-anchor cleanly on monotonic reboot or backward NTP step (zero underflow).
+                tr.bypassed_at_ms = clock_ms;
+                continue;
+            }
+            if ((clock_ms - tr.bypassed_at_ms) >= kBypassReprobeCooldownMs) {
+                tr.state = CausalState::Probing;
+                tr.samples = 0U;
+                tr.positive_trials = 0U;
+                tr.score = 0.0;
+                tr.confidence = 0U;
+                tr.in_trial = false;
+                tr.pre_samples = 0U;
+                tr.latched_until_inactive = false;
+                dirty_ = true;
+                significant_dirty_ = true;
+                result.newly_reprobed_mask |= (1U << static_cast<uint32_t>(i));
+            }
+        }
+    }
 
     const bool bad_dt = !std::isfinite(obs.dt_sec) || obs.dt_sec <= 0.0 || obs.dt_sec > kMaxGapResetSec;
-    if (bad_dt || obs.screen_off || obs.boot_settle || obs.inspection_mode || obs.thermal_guard) {
+    if (bad_dt || obs.screen_off || obs.boot_settle || obs.observing || obs.inspection_mode || obs.thermal_guard) {
         for (auto& tr : trackers_) {
             tr.in_trial = false;
             tr.pre_samples = 0U;
-            if (obs.screen_off || obs.boot_settle || bad_dt) {
+            if (obs.screen_off || obs.boot_settle || obs.observing || bad_dt) {
                 tr.latched_until_inactive = false;
             }
         }
@@ -667,6 +729,16 @@ CausalObserveResult CausalVerifier::observe(const CausalObservation& obs) noexce
     for (size_t i = 0U; i < kDomainCount; ++i) {
         const auto domain = static_cast<CausalDomain>(i);
         auto& tr = trackers_[i];
+
+        // LaunchBurst confounder guard: cold app-open spikes I/O, page-faults, and CPU/GPU power
+        // simultaneously with actuator activation; never blame StorageMemoryTuning or SemanticBoost!
+        if (obs.launch_burst_active &&
+            (domain == CausalDomain::StorageMemoryTuning || domain == CausalDomain::SemanticCpuGpuBoost)) {
+            tr.in_trial = false;
+            tr.pre_samples = 0U;
+            continue;
+        }
+
         const bool active = domain_is_active(domain, obs);
 
         if (active) {
@@ -683,7 +755,7 @@ CausalObserveResult CausalVerifier::observe(const CausalObservation& obs) noexce
                     tr.post_elapsed_sec += obs.dt_sec;
                     accumulate_post(tr, obs);
                     if (tr.post_elapsed_sec >= kPostWindowTargetSec && tr.post_samples >= 8U) {
-                        finalize_trial(domain, tr, result);
+                        finalize_trial(domain, tr, clock_ms, result);
                         tr.in_trial = false;
                         tr.latched_until_inactive = true;
                     }
@@ -692,7 +764,7 @@ CausalObserveResult CausalVerifier::observe(const CausalObservation& obs) noexce
         } else {
             if (tr.in_trial) {
                 if (tr.post_samples >= kMinPostSamplesShort) {
-                    finalize_trial(domain, tr, result);
+                    finalize_trial(domain, tr, clock_ms, result);
                 }
                 tr.in_trial = false;
             }
@@ -725,9 +797,9 @@ void CausalVerifier::load_locked() noexcept {
     if (!header.empty() && header.back() == '\r') header.pop_back();
 
     const std::string expected_header =
-        "CFEM2\t" + kernel_release_ + "\t" + rom_fingerprint_;
+        "CFEM3\t" + kernel_release_ + "\t" + rom_fingerprint_;
     if (header != expected_header) {
-        // Schema bump (e.g. CFEM1 -> CFEM2) or Kernel/ROM updated -> auto-reset effectiveness map.
+        // Schema bump (e.g. CFEM1/CFEM2 -> CFEM3) or Kernel/ROM updated -> auto-reset effectiveness map.
         (void)::unlink(map_path_.c_str());
         return;
     }
@@ -765,11 +837,30 @@ void CausalVerifier::load_locked() noexcept {
         const unsigned long conf_ul = std::strtoul(conf_tok.c_str(), &end_c, 10);
         if (end_c == conf_tok.c_str() || *end_c != '\0') continue;
 
+        uint8_t epochs = (st == CausalState::BypassedIneffective) ? 1U : 0U;
+        uint64_t bypassed_at = 0U;
+        std::string epochs_tok, bypassed_tok;
+        if (std::getline(ls, epochs_tok, '\t') && std::getline(ls, bypassed_tok, '\t')) {
+            char* end_e = nullptr;
+            const unsigned long ep_ul = std::strtoul(epochs_tok.c_str(), &end_e, 10);
+            if (end_e != epochs_tok.c_str() && *end_e == '\0') {
+                epochs = static_cast<uint8_t>(std::min<unsigned long>(ep_ul, kMaxAutoBypassEpochs));
+            }
+            char* end_b = nullptr;
+            const unsigned long long bp_ull = std::strtoull(bypassed_tok.c_str(), &end_b, 10);
+            if (end_b != bypassed_tok.c_str() && *end_b == '\0') {
+                bypassed_at = static_cast<uint64_t>(bp_ull);
+            }
+        }
+
         auto& tr = trackers_[static_cast<size_t>(dom)];
         tr.state = st;
         tr.samples = static_cast<uint32_t>(std::min<unsigned long>(samples_ul, 100000UL));
         tr.score = std::clamp(score_d, -1.0, 1.0);
+        tr.positive_trials = (st == CausalState::Probing && tr.samples > 0U && tr.score >= kPositiveTrialEffectFloor) ? 1U : 0U;
         tr.confidence = static_cast<uint32_t>(std::min<unsigned long>(conf_ul, 100UL));
+        tr.bypass_epochs = epochs;
+        tr.bypassed_at_ms = bypassed_at;
         tr.persisted_state = tr.state;
         tr.persisted_score = tr.score;
     }
@@ -785,17 +876,19 @@ bool CausalVerifier::persist_locked() noexcept {
         return false;
     }
 
-    std::string payload = "CFEM2\t" + kernel_release_ + "\t" + rom_fingerprint_ + "\n";
-    char line_buf[160];
+    std::string payload = "CFEM3\t" + kernel_release_ + "\t" + rom_fingerprint_ + "\n";
+    char line_buf[200];
     for (size_t i = 0U; i < kDomainCount; ++i) {
         const auto dom = static_cast<CausalDomain>(i);
         const auto& tr = trackers_[i];
         const int n = std::snprintf(
-            line_buf, sizeof(line_buf), "%s\t%s\t%u\t%.4f\t%u\n",
+            line_buf, sizeof(line_buf), "%s\t%s\t%u\t%.4f\t%u\t%u\t%llu\n",
             domain_key(dom), state_name(tr.state),
             static_cast<unsigned>(tr.samples),
             std::isfinite(tr.score) ? tr.score : 0.0,
-            static_cast<unsigned>(tr.confidence));
+            static_cast<unsigned>(tr.confidence),
+            static_cast<unsigned>(tr.bypass_epochs),
+            static_cast<unsigned long long>(tr.bypassed_at_ms));
         if (n > 0 && static_cast<size_t>(n) < sizeof(line_buf)) {
             payload.append(line_buf, static_cast<size_t>(n));
         }

@@ -2,6 +2,26 @@
 
 # CFAE System Framework Release History
 
+## v6.2.4 — 9-Brain SynapticCortex, Sovereign Multi-Domain Tuning, Brain 7 Degraded-Cell Guardian, Non-Root Shizuku/AxManager & Nothing Monochrome UI
+- **9-Brain `SynapticCortex` Cognitive Architecture (`CFEM3` + Bayesian Context + Cross-Brain Vetoes):**
+  - Replaced scattered heuristic gating with a unified **Central Cortex (Brain 0) + 8 Specialized Ganglia** (Context, Thermal, Graphics/GPU, Scheduler, Memory/ZRAM, Storage I/O, Power/Battery, and Tamper/Integrity) sharing an excitatory/inhibitory consensus bus and strict cross-brain veto algebra (`kThermalGuard`, `kThermalEmergency`, `kUnplugged`, `kScreenOff`, `kCellDegraded`, etc.).
+  - Deeply integrated the 24–48 h `SystemObservationLearner` and **App DNA v3 (`CFDNA3`)** (learned `naturalFpsCap`, positive heating `thermalSensitivityCpm`, and transition launch counts) directly into cortex consensus and actuators, alongside **Causal Verification v3 (`CFEM3`)** with `LaunchBurst` confounder guarding.
+- **Sovereign Multi-Domain Kernel Tuning & Active TamperGuard:**
+  - Expanded coupled physics tuning across CPU governors/schedutil/WALT, GPU devfreq, VM/ZRAM swappiness & compression, UFS/block storage queues, and network congestion control (automatic **TCP BBR** when supported by the kernel) while strictly preserving OEM baseline capture and 100% reversible rollback.
+  - Upgraded **TamperGuard** to actively guard managed kernel paths (`guardedNodes` / `guardedPaths`) against external drift and tampering, exposing live guard status and recovery actions in both WebUI and Android Companion.
+- **Brain 7 — Battery Health & Degraded-Cell Guardian (`VoltageSagGuard`):**
+  - Probes real `/sys/class/power_supply/battery/` telemetry (`charge_full / charge_full_design` SoH %, `cycle_count`, kernel `health`), estimates online dynamic internal resistance (`R_int = |dV| / |dI|`), and detects real-time UVLO voltage sag (`< 3550 mV` at `>= 20%` SOC), discharging SOC cliffs, and vertical plug-in SOC rebounds.
+  - When `degradedCellShield` activates (`degraded` / `critical`), Brain 7 + Brain 0 veto `performance` governors and speculative boosts, cap peak current headroom (`0.70x` sag / `0.78x` degraded), enforce gentle `<= 1.2 A` charging (`cell_shield_gentle`), apply a protective automatic `80%` ceiling (`cell_shield_80`) when no user cap is set, raise the bypass SOC floor to `30%/35%`, and display an honest physical battery replacement safety warning across WebUI, Companion App, and high-priority notifications.
+- **Unified Non-Root Mode via Shizuku & AxManager 3.0+ (`UID 2000`):**
+  - Added `ShizukuBridge` (`dev.rikka.shizuku:api:13.1.5` + `provider:13.1.5`, AIDL `ICoreFlowShellService` + `CoreFlowShellUserService`) with verified `UID 2000` validation and asynchronous 8-second timeout isolation.
+  - Added `NonRootAutonomousEngine`: honest `UID 2000` live telemetry, full Brain 7 degraded-cell detection parity (`dumpsys battery` / `BatteryManager`), baseline-captured reversible Android 13+ `cmd game mode` adaptation (automatically locking to `battery` mode when `degradedCellShield` is active), per-app ART `speed-profile` compilation, standby bucket hygiene, and automatic AxManager `UID 2000` WebUI fallback (`coreflow-api.js`).
+- **Real-Device Field Hardening (PARROTPRO / HyperOS):**
+  - Filtered MIUI/HyperOS search & speech overlays (`com.android.quicksearchbox`, `com.miui.securityadd.home`, `com.xiaomi.mibrain.speech`) and added a 6-second per-package `LaunchBurst` anti-flap cooldown to eliminate rapid overlay focus ping-pong spikes and inflated launch counts.
+  - Added a **Zero-Starvation UI Guard** in `FramePacingSensor` and tightened `is_jank_corroborated` so static-UI tap decay and non-starved transitions (`gpuBusy < 10%`, `runqueueDelay < 1 ms`) never emit false `FrameJankRescue` events or saturate `AppDNA` `uclampBias` at `1.18`.
+- **Nothing Phone Monochrome Industrial Design, Smart Charging 2.0 & Packaging Polish:**
+  - Restyled both the Android Companion App and WebUI in a clean matte monochrome industrial aesthetic (flat stroke-free cards, crisp contrast, green active switches, monochrome hardware glyphs) with bilingual Indonesian/English support.
+  - Added **Smart Charging 2.0** (`chargingHeatRateCpm` adaptive thermal taper + independent `night_trickle_charge` 23:00–06:00 window), extracted `ControlLoopOrchestrator` (Stage 5 modularization), cleaned up the module display name (`CoreFlow Engine`), and modernized `customize.sh` (`versionCode = 65000`).
+
 ## v6.2.3 — Multi-SoC Fairness (Exynos / Tensor / MediaTek / Mali), Closed-Loop Self-Evaluation & Daemon Modularization
 - **Multi-SoC Fairness Across Chipset Vendors:**
   - **Unified CPU `rate_limit_us` (`schedutil` / `sched_pixel`):** `HardwareProbe` and `ThermalEnvelopeActuator` now probe and adaptively tune unified `rate_limit_us` on Google Tensor (`sched_pixel`), Samsung Exynos, and generic GKI `schedutil` governors when split `up_rate_limit_us` is absent.

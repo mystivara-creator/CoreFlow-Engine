@@ -130,6 +130,29 @@ void test_p99_deadline_estimation_trim_rescue_and_cadence_switch() {
         fs::remove_all(mtmp, mec);
     }
 
+    // MediaTek /sys/kernel/fpsgo/fstb/fpsgo_status tabular output with hex bufID ("0x...")
+    {
+        const fs::path ftmp = make_temp_dir("mtk_fpsgo_status");
+        const fs::path fsys = ftmp / "sys";
+        const fs::path fproc = ftmp / "proc";
+        write_text(fsys / "kernel/fpsgo/fstb/fpsgo_status",
+                   "tid     bufID           name            currentFPS      targetFPS       self_time\n"
+                   "19204   0x0000007b12a0  RenderThread    59              60              16600\n"
+                   "19288   0x0000007b12ff  SurfaceView     0               60              0\n");
+        FramePacingSensor fsensor;
+        fsensor.discover(fsys.string(), fproc.string());
+        uint64_t t_ms = 10000ULL;
+        FramePacingSample fs_out{};
+        for (int i = 0; i < 4; ++i) {
+            t_ms += 1000ULL;
+            fs_out = fsensor.sample(60U, t_ms, true, nullptr, false, 0.2, 0.50);
+        }
+        assert(fs_out.available && fs_out.measured_fps >= 58.0 && fs_out.measured_fps <= 60.0);
+        assert(fs_out.p99_available);
+        std::error_code fec;
+        fs::remove_all(ftmp, fec);
+    }
+
     std::error_code ec;
     fs::remove_all(tmp, ec);
     std::cout << "[PASS] Per-frame p99 deadline estimation, proportional trim/rescue, cadence shift & multi-CRTC\n";
@@ -230,6 +253,15 @@ void test_p99_anti_false_boost_static_ltpo_and_non_ltpo_fail_closed() {
 
         const auto s_heavy = sensor.sample(60U, 3000ULL, true, nullptr, false, 0.50, 0.55);
         assert(s_heavy.available && s_heavy.jank_ratio >= 0.30);
+
+        // Zero-Starvation UI Guard (PARROTPRO v6.2.2 diag): GPU 0% + rq 0.10ms + render_load 0.45
+        // during static reading / UI transition -> must stay neutral (-1.0) so uclampBias stays clean.
+        const auto s_zero_starv = sensor.sample(60U, 4000ULL, true, nullptr, false, 0.10, 0.45, 0.0);
+        assert(s_zero_starv.available && s_zero_starv.jank_ratio < 0.0);
+
+        // Same render_load with active GPU workload (42%) -> genuine jank still detected!
+        const auto s_gpu_loaded = sensor.sample(60U, 5000ULL, true, nullptr, false, 0.10, 0.45, 42.0);
+        assert(s_gpu_loaded.available && s_gpu_loaded.jank_ratio >= 0.30);
 
         std::error_code ec;
         fs::remove_all(tmp, ec);

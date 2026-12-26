@@ -206,6 +206,10 @@ object AppPreferences {
     }
 
     private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed_v6"
+    private const val KEY_NOTIF_GAMING = "notif_channel_gaming"
+    private const val KEY_NOTIF_SECURITY = "notif_channel_security"
+    private const val KEY_NOTIF_THERMAL = "notif_channel_thermal"
+    private const val KEY_NOTIF_LEARNING = "notif_channel_learning"
 
     fun isOnboardingCompleted(context: Context): Boolean =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -215,6 +219,50 @@ object AppPreferences {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_ONBOARDING_COMPLETED, completed)
+            .apply()
+    }
+
+    fun isNotifGamingEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIF_GAMING, true)
+
+    fun setNotifGamingEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIF_GAMING, enabled)
+            .apply()
+    }
+
+    fun isNotifSecurityEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIF_SECURITY, true)
+
+    fun setNotifSecurityEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIF_SECURITY, enabled)
+            .apply()
+    }
+
+    fun isNotifThermalEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIF_THERMAL, true)
+
+    fun setNotifThermalEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIF_THERMAL, enabled)
+            .apply()
+    }
+
+    fun isNotifLearningEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIF_LEARNING, true)
+
+    fun setNotifLearningEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIF_LEARNING, enabled)
             .apply()
     }
 }

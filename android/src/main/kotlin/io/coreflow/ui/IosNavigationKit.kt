@@ -248,21 +248,26 @@ internal fun IosPrimaryButton(
         label = "iosPrimaryBtnScale",
     )
     val shape = RoundedCornerShape(999.dp)
-    val bgColor = IosPalette.blue(dark)
-    val fgColor = Color.White
-    val rimColor = Color.White.copy(alpha = 0.24f)
+    val bgColor = if (enabled) {
+        IosPalette.blue(dark)
+    } else {
+        if (dark) Color(0xFF242424) else Color(0xFFE0E0E0)
+    }
+    val fgColor = if (enabled) {
+        if (dark) Color(0xFF0A0A0A) else Color.White
+    } else {
+        if (dark) Color(0xFF8E8E93) else Color(0xFF7A7A7A)
+    }
 
     Box(
         modifier = modifier
             .height(height)
-            .alpha(if (enabled) 1f else 0.42f)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .clip(shape)
             .background(bgColor)
-            .border(0.75.dp, rimColor, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

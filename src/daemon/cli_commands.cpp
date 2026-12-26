@@ -31,9 +31,24 @@ namespace coreflow::daemon {
 namespace {
 
 constexpr const char* kCliUsage =
-    "Usage: coreflowd [--daemon|--status|--capabilities|--atlas|--episodes|--journal|--diag|--recover-only|--stop|--rollback-baseline|--learning-skip|--learning-restart|--set-config key=value ...|--resolve-tamper <node> <RESYNC|ENFORCE>]\n";
+    "Usage: coreflowd [--daemon|--status|--capabilities|--atlas|--episodes|--journal|--diag|--recover-only|--stop|--rollback-baseline|--learning-skip|--learning-restart|--set-config key=value ...|--resolve-tamper <node> <RESYNC|ENFORCE>|--disable-conflict <module_id>]\n";
 
 } // namespace
+
+int handle_disable_conflict_cli(std::string_view module_id) {
+    if (!disable_conflicting_module(module_id)) {
+        std::cerr << "Unable to disable conflicting module (invalid id or not found): " << module_id << "\n";
+        return 1;
+    }
+    const pid_t pid = daemon_pid();
+    bool signaled = false;
+    if (pid > 0) {
+        signaled = (::kill(pid, SIGHUP) == 0);
+    }
+    std::cout << "{\"ok\":true,\"moduleId\":" << json_str(module_id)
+              << ",\"rebootRequired\":true,\"daemonSignaled\":" << (signaled ? "true" : "false") << "}\n" << std::flush;
+    return 0;
+}
 
 int handle_resolve_tamper_cli(std::string_view node_path, std::string_view code) {
     if (node_path.empty() || node_path.size() > 512U) {
@@ -201,6 +216,17 @@ CliDispatchResult dispatch_cli_command(int argc, char* argv[]) {
             return res;
         }
         res.exit_code = handle_resolve_tamper_cli(argv[2], argv[3]);
+        return res;
+    }
+
+    if (argc >= 2 && std::string_view(argv[1]) == "--disable-conflict") {
+        res.handled = true;
+        if (argc != 3) {
+            std::cerr << "Usage: coreflowd --disable-conflict <module_id>\n";
+            res.exit_code = 2;
+            return res;
+        }
+        res.exit_code = handle_disable_conflict_cli(argv[2]);
         return res;
     }
 

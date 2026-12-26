@@ -291,6 +291,7 @@ int main(int argc, char* argv[]) {
         "/proc/sys/kernel/sysrq",
         "/proc/sys/kernel/core_pattern",
         "/proc/sys/net/ipv4/ip_forward",
+        "/proc/sys/net/ipv4/tcp_syncookies",
         "/dev/block/sda1",
     };
     for (const char* bad_path : kDisallowedPaths) {
@@ -298,7 +299,42 @@ int main(int argc, char* argv[]) {
         assert(!store.apply_mutation(bad_path, "1"));
     }
 
+    // T3 (Titik #2): The 3 security-audited TCP congestion/pacing sysctls pass allowlist capture
+    // on Linux hosts while all other /proc/sys/net/* nodes remain strictly denied.
+    const char* const kAllowedTcpSysctls[] = {
+        "/proc/sys/net/ipv4/tcp_congestion_control",
+        "/proc/sys/net/core/default_qdisc",
+        "/proc/sys/net/ipv4/tcp_fastopen",
+    };
+    for (const char* tcp_path : kAllowedTcpSysctls) {
+        if (::access(tcp_path, R_OK) == 0) {
+            assert(store.capture(tcp_path));
+        }
+    }
+
+    // T4 (Titik #2): Honest Sovereign guarded_node_count() / sorted guarded_node_paths() lifecycle
+    // across lock_node_readonly -> unlock_node_permission -> rollback -> rollback_all.
+    assert(store.capture(a));
+    assert(store.capture(b));
+    assert(store.guarded_node_count() == 0U);
+    assert(store.lock_node_readonly(b));
+    assert(store.lock_node_readonly(a));
+    assert(store.guarded_node_count() == 2U);
+    const auto gpaths = store.guarded_node_paths();
+    assert(gpaths.size() == 2U);
+    assert(gpaths[0] == a && gpaths[1] == b); // Deterministic ascending sort
+    assert(store.unlock_node_permission(a));
+    assert(store.guarded_node_count() == 1U);
+    assert(store.rollback(b));
+    assert(store.guarded_node_count() == 0U);
+    assert(store.lock_node_readonly(a));
+    assert(store.lock_node_readonly(b));
+    assert(store.guarded_node_count() == 2U);
+    (void)store.rollback_all();
+    assert(store.guarded_node_count() == 0U);
+    assert(store.locked_node_count() == 0U);
+
     std::filesystem::remove_all(state_dir);
-    std::cout << "[CoreFlow] Baseline + crash-recovery + boot_epoch + inode + allowlist + state-path symlink invariants PASS\n";
+    std::cout << "[CoreFlow] Baseline + crash-recovery + boot_epoch + inode + allowlist + guarded-nodes invariants PASS\n";
     return 0;
 }

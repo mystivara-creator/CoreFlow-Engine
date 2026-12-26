@@ -149,15 +149,17 @@ import kotlin.math.roundToInt
  * ============================================================================ */
 
 internal object IosPalette {
-    fun blue(dark: Boolean) = if (dark) Color(0xFF0A84FF) else Color(0xFF007AFF)
-    fun green(dark: Boolean) = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
-    fun indigo(dark: Boolean) = if (dark) Color(0xFF5E5CE6) else Color(0xFF5856D6)
-    fun orange(dark: Boolean) = if (dark) Color(0xFFFF9F0A) else Color(0xFFFF9500)
-    fun red(dark: Boolean) = if (dark) Color(0xFFFF453A) else Color(0xFFFF3B30)
-    fun teal(dark: Boolean) = if (dark) Color(0xFF40C8E0) else Color(0xFF30B0C7)
-    fun purple(dark: Boolean) = if (dark) Color(0xFFBF5AF2) else Color(0xFFAF52DE)
-    fun pink(dark: Boolean) = if (dark) Color(0xFFFF375F) else Color(0xFFFF2D55)
-    fun gray(dark: Boolean) = if (dark) Color(0xFF636366) else Color(0xFF8E8E93)
+    val nothingRed = Color(0xFFD71921)
+
+    fun blue(dark: Boolean) = if (dark) Color(0xFFF2F2F2) else Color(0xFF141414)
+    fun green(dark: Boolean) = if (dark) Color(0xFFDCDCDC) else Color(0xFF262626)
+    fun indigo(dark: Boolean) = if (dark) Color(0xFFC8C8C8) else Color(0xFF3A3A3A)
+    fun orange(dark: Boolean) = if (dark) Color(0xFFC4A56D) else Color(0xFF8A6A2F)
+    fun red(dark: Boolean) = nothingRed
+    fun teal(dark: Boolean) = if (dark) Color(0xFFB5B5B5) else Color(0xFF4C4C4C)
+    fun purple(dark: Boolean) = if (dark) Color(0xFFD0D0D0) else Color(0xFF2E2E2E)
+    fun pink(dark: Boolean) = nothingRed
+    fun gray(dark: Boolean) = if (dark) Color(0xFF787878) else Color(0xFF757575)
 }
 
 /**
@@ -1645,7 +1647,7 @@ internal fun IosLiquidGlassSwitch(
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val resolvedSurfaceBg = surfaceColor
         ?: LocalLiquidGlassSurfaceColor.current
-        ?: if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+        ?: if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
 
     val currentChecked by rememberUpdatedState(checked)
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
@@ -1691,8 +1693,9 @@ internal fun IosLiquidGlassSwitch(
         label = "iosSwitchLiquidMorph",
     )
 
-    val activeGreen = IosPalette.green(dark)
-    val offTrack = if (dark) Color(0xFF39393D) else Color(0xFFE5E5EA)
+    // Classic crisp green active switch track
+    val activeGreen = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
+    val offTrack = if (dark) Color(0xFF2C2C2E) else Color(0xFFD6D6D6)
     val isOnAmountState: State<Float> = animateFloatAsState(
         targetValue = if (targetIsOn) 1f else 0f,
         animationSpec = tween(170),
@@ -2232,26 +2235,25 @@ internal fun IosSectionFooter(
 @Composable
 internal fun IosGroupedCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 26.dp,
+    cornerRadius: Dp = 20.dp,
     insideMargin: PaddingValues = PaddingValues(0.dp),
     containerColor: Color? = null,
     borderColor: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredBorder = borderColor
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val shape = RoundedCornerShape(cornerRadius)
-    val cardBg = containerColor ?: if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val rimColor = borderColor ?: if (dark) Color.White.copy(alpha = 0.085f) else Color.Black.copy(alpha = 0.055f)
-    val rimWidth = if (borderColor != null) 0.95.dp else 0.65.dp
+    val cardBg = containerColor ?: if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)
 
     CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides cardBg) {
         if (onClick != null) {
             Card(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .border(rimWidth, rimColor, shape),
+                    .clip(shape),
                 colors = CardDefaults.defaultColors(color = cardBg),
                 cornerRadius = cornerRadius,
                 insideMargin = insideMargin,
@@ -2263,8 +2265,7 @@ internal fun IosGroupedCard(
             Card(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(shape)
-                    .border(rimWidth, rimColor, shape),
+                    .clip(shape),
                 colors = CardDefaults.defaultColors(color = cardBg),
                 cornerRadius = cornerRadius,
                 insideMargin = insideMargin,
@@ -2276,7 +2277,7 @@ internal fun IosGroupedCard(
 }
 
 /**
- * Apple iOS 26/27 Inset Hairline Divider (never touches outer card edges; aligns cleanly with text start).
+ * Inset Hairline Divider (matte monochrome industrial precision).
  */
 @Composable
 internal fun IosInsetDivider(
@@ -2288,14 +2289,15 @@ internal fun IosInsetDivider(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = startIndent, end = endIndent)
-            .height(0.55.dp)
-            .background(if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.07f)),
+            .height(0.65.dp)
+            .background(if (dark) Color(0xFF242424) else Color(0xFFE5E5E5)),
     )
 }
 
 /**
- * Authentic Apple iOS 26/27 Settings solid squircle icon badge (30.dp, 8.dp corners)
- * with subtle vertical studio sheen + crisp white glyph inside.
+ * Nothing Phone Monochrome Hardware Glyph Badge (30.dp, 8.dp corners):
+ * Clean borderless matte squircle with high-contrast monochrome glyph;
+ * preserves signature Nothing Red (#D71921) strictly when explicitly requested for alerts/red accents.
  */
 @Composable
 internal fun IosIconBadge(
@@ -2304,27 +2306,29 @@ internal fun IosIconBadge(
     modifier: Modifier = Modifier,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val baseBg = tint ?: IosPalette.blue(dark)
+    val isNothingRed = tint == IosPalette.nothingRed
     val shape = RoundedCornerShape(8.dp)
+    val bgColor = when {
+        isNothingRed -> IosPalette.nothingRed
+        dark -> Color(0xFF1F1F1F)
+        else -> Color(0xFFEDEDED)
+    }
+    val iconColor = when {
+        isNothingRed -> Color.White
+        dark -> Color(0xFFF2F2F2)
+        else -> Color(0xFF141414)
+    }
     Box(
         modifier = modifier
             .size(30.dp)
             .clip(shape)
-            .background(baseBg)
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.White.copy(alpha = if (dark) 0.16f else 0.24f),
-                    0.48f to Color.Transparent,
-                    1.0f to Color.Black.copy(alpha = 0.08f),
-                ),
-            )
-            .border(0.55.dp, Color.White.copy(alpha = if (dark) 0.16f else 0.28f), shape),
+            .background(bgColor),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White,
+            tint = iconColor,
             modifier = Modifier.size(16.dp),
         )
     }

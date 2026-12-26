@@ -341,6 +341,50 @@ int main() {
         assert(etopo.memory_bus_nodes.size() == 3U);
     }
 
+    // 7. MediaTek Mali devfreq (e.g. MT6769 13040000.mali) without devfreq-local load/utilization
+    //    must still attach GED gpu_utilization busy sensor while preserving devfreq OPPs.
+    {
+        const fs::path mtk_root = root / "mtk_mali_ged_hybrid";
+        const fs::path msys = mtk_root / "sys";
+        const fs::path mproc = mtk_root / "proc";
+        fs::create_directories(mproc);
+        const fs::path mali_df = msys / "class/devfreq/13040000.mali";
+        write_file(mali_df / "available_frequencies", "300000000 500000000 750000000 1000000000\n");
+        write_file(mali_df / "max_freq", "1000000000\n");
+        write_file(mali_df / "min_freq", "300000000\n");
+        write_file(msys / "kernel/ged/hal/gpu_utilization", "63 37 0\n");
+
+        HardwareProbe mprobe(msys.string(), mproc.string());
+        const HardwareTopology mtopo = mprobe.discover();
+        assert(mtopo.gpu.available);
+        assert(!mtopo.gpu.is_kgsl);
+        assert(mtopo.gpu.is_mtk_ged);
+        assert(mtopo.gpu.model == "13040000.mali");
+        assert(mtopo.gpu.devfreq_opps_hz.size() == 4U);
+        assert(!mtopo.gpu.busy_path.empty());
+        const auto busy = mprobe.read_gpu_busy_pct(mtopo);
+        assert(busy.has_value() && std::abs(*busy - 63.0) < 0.1);
+    }
+
+    // 8. Read-only CPUIdle topology discovery (driver, governor, C-state count)
+    {
+        const fs::path idle_root = root / "cpuidle_test";
+        const fs::path isys = idle_root / "sys";
+        const fs::path iproc = idle_root / "proc";
+        fs::create_directories(iproc);
+        write_file(isys / "devices/system/cpu/cpuidle/current_driver", "psci_idle\n");
+        write_file(isys / "devices/system/cpu/cpuidle/current_governor", "menu\n");
+        write_file(isys / "devices/system/cpu/cpu0/cpuidle/state0/name", "WFI\n");
+        write_file(isys / "devices/system/cpu/cpu0/cpuidle/state1/name", "cpu-sleep\n");
+        write_file(isys / "devices/system/cpu/cpu0/cpuidle/state2/name", "cluster-sleep\n");
+
+        HardwareProbe iprobe(isys.string(), iproc.string());
+        const HardwareTopology itopo = iprobe.discover();
+        assert(itopo.cpuidle.driver == "psci_idle");
+        assert(itopo.cpuidle.governor == "menu");
+        assert(itopo.cpuidle.state_count == 3U);
+    }
+
     fs::remove_all(root);
     std::cout << "v5 HardwareProbe tests passed\n";
     return 0;

@@ -737,12 +737,101 @@ fun ControlHubTab(
                         IosInsetDivider()
                     }
 
+                    val rootOnly = status?.isNonRootShizuku == true
+                    val smartSummary = when {
+                        rootOnly -> if (strings.isIndonesian) "Memerlukan Root (sysfs power_supply)" else "Root Only (kernel power_supply sysfs)"
+                        batt.smartChargingState == "cell_shield_gentle" ->
+                            if (strings.isIndonesian) "Degraded-Cell Shield · Arus cas dibatasi lembut (≤1.2A)" else "Degraded-Cell Shield · Gentle charging active (≤1.2A)"
+                        batt.smartChargingState == "night_trickle" ->
+                            if (strings.isIndonesian) "Night Trickle aktif (23:00–06:00)" else "Night Trickle active (23:00–06:00)"
+                        batt.thermalStepActive ->
+                            String.format(Locale.US, "Thermal taper active (+%.2f°C/min)", batt.chargingHeatRateCpm)
+                        batt.charging && batt.chargingHeatRateCpm > 0.05f ->
+                            String.format(Locale.US, "Smart Charging 2.0 · +%.2f°C/min", batt.chargingHeatRateCpm)
+                        else ->
+                            if (strings.isIndonesian) "Smart Charging 2.0 · Lindungi baterai dari panas & lonjakan arus" else "Smart Charging 2.0 · Protects battery from heat-rate spikes"
+                    }
+                    if (batt.available) {
+                        val cellColor = when (batt.cellHealthGrade) {
+                            "critical" -> redInk
+                            "degraded" -> orangeInk
+                            "aging" -> orangeInk
+                            else -> greenInk
+                        }
+                        val cellBadge = if (batt.degradedCellShield) {
+                            "${batt.cellHealthGrade.uppercase(Locale.US)} · SHIELD"
+                        } else {
+                            batt.cellHealthGrade.uppercase(Locale.US)
+                        }
+                        val cellMetrics = buildString {
+                            if (batt.voltageMv > 0f) append("${batt.voltageMv.toInt()} mV") else append("-- mV")
+                            batt.sohPct?.let { append(" · SoH ${it.toInt()}%") }
+                            batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()} mΩ") }
+                            batt.cycleCount?.let { append(" · $it cyc") }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (strings.isIndonesian) "Kesehatan Sel (Brain 7)" else "Battery Cell Health (Brain 7)",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                BadgeTag(cellBadge, cellColor)
+                            }
+                            Text(
+                                text = cellMetrics,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            if (batt.degradedCellShield) {
+                                Text(
+                                    text = if (strings.isIndonesian) {
+                                        "Degraded-Cell Shield aktif (${batt.cellHealthReason.replace('_', ' ')}): CoreFlow menahan lonjakan arus, pengisian cepat, dan batas 80% untuk mencegah mati mendadak. Software tidak dapat memperbaiki sel baterai yang kembung secara fisik — segera ganti baterai."
+                                    } else {
+                                        "Degraded-Cell Shield active (${batt.cellHealthReason.replace('_', ' ')}): CoreFlow limits peak current spikes, fast charging, and caps at 80% to prevent sudden shutdowns. Software cannot repair a physically swollen cell — please replace the battery."
+                                    },
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = redInk,
+                                )
+                            }
+                        }
+                        IosInsetDivider()
+                    }
                     IosSwitchRow(
                         checked = features.batteryStepCharging,
-                        onCheckedChange = { onToggleFeature("enable_battery_step_charging", "Thermal Step Charging", it) },
-                        title = "Thermal Step Charging Guard",
-                        summary = if (batt.thermalStepActive) "Stepped down due to battery heat" else "Protects battery longevity during hot fast-charging",
-                        enabled = !busy,
+                        onCheckedChange = { onToggleFeature("enable_battery_step_charging", "Smart Charging 2.0", it) },
+                        title = "Smart Charging 2.0 Guard",
+                        summary = smartSummary,
+                        enabled = !busy && !rootOnly,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = powerCfg.nightTrickleCharge,
+                        onCheckedChange = {
+                            onSetPowerControl(
+                                "night_trickle_charge",
+                                if (it) "true" else "false",
+                                if (it) "Night Trickle Charge (23:00–06:00) enabled" else "Night Trickle Charge disabled",
+                            )
+                        },
+                        title = if (strings.isIndonesian) "Pengisian Malam Lembut (23:00–06:00)" else "Night Trickle Charge (23:00–06:00)",
+                        summary = if (rootOnly) {
+                            if (strings.isIndonesian) "Memerlukan Root" else "Root Only"
+                        } else if (strings.isIndonesian) {
+                            "Turunkan arus pengisian otomatis saat tidur untuk umur baterai lebih panjang"
+                        } else {
+                            "Gently steps down charging current overnight to reduce Li-Ion wear"
+                        },
+                        enabled = !busy && !rootOnly,
                     )
                 }
             }

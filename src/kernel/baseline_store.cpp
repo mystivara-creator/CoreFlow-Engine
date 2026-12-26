@@ -6,6 +6,7 @@
 #include "coreflow/baseline_store.hpp"
 #include "coreflow/config.hpp"
 #include "coreflow/unique_fd.hpp"
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -184,13 +185,18 @@ bool is_allowed_sysfs_write_path(const std::string& path) noexcept {
 }
 
 bool is_allowed_proc_sysctl_write_path(const std::string& path) noexcept {
-    // Allow only VM, WALT, and scheduler sysctl knobs. Explicitly excludes
-    // /proc/sys/kernel/{sysrq,core_pattern,modprobe,hotplug,panic}, /proc/sys/net/,
-    // and /proc/<pid>/task/<tid>/cgroup (task migration is disabled).
+    // Allow only VM, WALT, scheduler sysctl knobs, and the 3 audited TCP congestion/pacing
+    // endpoints. Explicitly excludes /proc/sys/kernel/{sysrq,core_pattern,modprobe,hotplug,panic},
+    // routing/security /proc/sys/net/* (e.g. ip_forward), and /proc/<pid>/task/<tid>/cgroup.
     if (path.rfind("/proc/sys/vm/", 0) == 0) return true;
     if (path.rfind("/proc/sys/walt/", 0) == 0) return true;
     if (path.rfind("/proc/sys/kernel/sched_", 0) == 0) return true;
     if (path == "/proc/sys/kernel/context_burst_count") return true;
+    if (path == "/proc/sys/net/ipv4/tcp_congestion_control" ||
+        path == "/proc/sys/net/core/default_qdisc" ||
+        path == "/proc/sys/net/ipv4/tcp_fastopen") {
+        return true;
+    }
     return false;
 }
 
@@ -877,6 +883,7 @@ bool BaselineStore::rollback_path_locked(const std::string& path) {
         (void)::chmod(path.c_str(), restore_mode);
         snap.permission_locked = false;
     }
+    snap.tamper_guarded = false;
     if (!snap.is_modified) return true;
 
     uint64_t cur_dev = 0;
@@ -925,6 +932,7 @@ size_t BaselineStore::rollback_locked() {
             (void)::chmod(path.c_str(), restore_mode);
             snap.permission_locked = false;
         }
+        snap.tamper_guarded = false;
     }
     // A clamp pair can require the other member to be restored first.
     for (int pass = 0; pass < 2; ++pass) {
@@ -1055,6 +1063,9 @@ bool BaselineStore::lock_node_readonly(const std::string& path) noexcept {
     if (!path_writable(path)) return false;
     auto it = store_.find(path);
     if (it == store_.end()) return false;
+    // Always mark active Sovereign ActiveTamperGuard protection even on procfs or
+    // system:system-owned sysfs nodes where 0444 chmod is skipped or unsupported by kernel.
+    it->second.tamper_guarded = true;
     if (it->second.permission_locked) return true;
 
     struct stat st{};
@@ -1078,7 +1089,9 @@ bool BaselineStore::unlock_node_permission(const std::string& path) noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!path_writable(path)) return false;
     auto it = store_.find(path);
-    if (it == store_.end() || !it->second.permission_locked) return true;
+    if (it == store_.end()) return true;
+    it->second.tamper_guarded = false;
+    if (!it->second.permission_locked) return true;
 
     const mode_t restore_mode = it->second.original_mode != 0U
         ? static_cast<mode_t>(it->second.original_mode & 0777U)
@@ -1132,9 +1145,43 @@ size_t BaselineStore::locked_node_count() const noexcept {
     return count;
 }
 
+size_t BaselineStore::guarded_node_count() const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    size_t count = 0U;
+    for (const auto& [_, snap] : store_) {
+        if (snap.tamper_guarded || snap.permission_locked) ++count;
+    }
+    return count;
+}
+
+std::vector<std::string> BaselineStore::guarded_node_paths() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::string> out;
+    out.reserve(store_.size());
+    for (const auto& [path, snap] : store_) {
+        if (snap.tamper_guarded || snap.permission_locked) {
+            out.push_back(path);
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 bool BaselineStore::rollback(const std::string& path) {
     std::lock_guard<std::mutex> lock(mutex_);
     return rollback_path_locked(path);
+}
+
+bool BaselineStore::retire_vanished_node(const std::string& path) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = store_.find(path);
+    if (it == store_.end()) return true;
+    struct stat st{};
+    if (::lstat(path.c_str(), &st) == 0 || errno != ENOENT) {
+        return false;
+    }
+    store_.erase(it);
+    return persist_locked();
 }
 
 size_t BaselineStore::rollback_all() {

@@ -1,6 +1,6 @@
-# CFAE System Framework / CoreFlow Engine v6.2.3 Security Model
+# CFAE System Framework / CoreFlow Engine v6.2.4 Security Model
 
-CoreFlow Engine (`coreflowd`, C++23 + Rust) is a privileged Android 13+ (API 33+) daemon. It operates strictly on allowlisted, verified kernel interfaces.
+CoreFlow Engine (`coreflowd`, C++23 + Rust) is a privileged Android 13+ (API 33+) daemon. It operates strictly on allowlisted, verified kernel interfaces. In non-root mode (Shizuku / AxManager 3.0+), the companion app operates strictly within `UID 2000` shell boundaries with zero fake kernel writes.
 
 - The daemon is single-instance and checks operator `DISABLE`, `SAFE_MODE`, and the module `disable` marker. When any safety marker is active, `service.sh` invokes `coreflowd --recover-only` before exiting so pending same-boot CFJ4 journal entries are replayed even when the daemon does not start.
 - Any supported mutation must pass `BaselineStore`'s explicit write allowlist (managed `sysfs`, `vm`/`walt`/`sched` `sysctl`, and ABI-verified `cpu.uclamp.*` / `io.weight` cgroup leaves only — raw `/dev/block/*`, `/sys/firmware/*`, `/sys/power/*`, `/sys/kernel/debug/*`, `/sys/fs/selinux/*`, and `/proc/<pid>/task/<tid>/cgroup` writes are rejected), be journaled (`CFJ4`) before writing, and be verified via `fstat` dev/inode identity and read-back.

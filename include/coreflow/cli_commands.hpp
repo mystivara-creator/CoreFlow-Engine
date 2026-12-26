@@ -36,6 +36,7 @@ struct CliDispatchResult {
 };
 
 [[nodiscard]] int handle_resolve_tamper_cli(std::string_view node_path, std::string_view code);
+[[nodiscard]] int handle_disable_conflict_cli(std::string_view module_id);
 [[nodiscard]] int stop_daemon();
 [[nodiscard]] CliDispatchResult dispatch_cli_command(int argc, char* argv[]);
 

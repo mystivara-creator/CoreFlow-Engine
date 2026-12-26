@@ -58,7 +58,7 @@ test('buildSafeSetConfigArg allowlists only safe keys and single-quoted values',
 test('parseV5Status parses live daemon payload and rejects malformed schema', () => {
   const sample = createPreviewStatus();
   const parsed = parseV5Status(sample);
-  assert.equal(parsed.version, '6.2.3');
+  assert.equal(parsed.version, '6.2.4');
   assert.equal(parsed.profile, 'autonomous');
   assert.equal(parsed.effectiveProfile, 'autonomous');
   assert.equal(parsed.autonomousRegime, 'interactive_scroll');
@@ -171,3 +171,121 @@ test('computeHealthScore, computePillarReadiness, formatDuration, and stepPrevie
   const emergency = { ...state, mode: 'THERMAL_EMERGENCY' as const, thermalGuard: true };
   assert.ok(computeHealthScore(emergency) < computeHealthScore(state));
 });
+
+test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths accurately', () => {
+  const parsed = parseV5Status({
+    version: '6.2.4',
+    running: true,
+    pid: 1234,
+    mode: 'GAMING',
+    features: {},
+    apps: {},
+    actuators: {},
+    hardware: {},
+    batteryPower: {},
+    tamperGuard: {
+      enabled: true,
+      lockedNodes: 2,
+      guardedNodes: 4,
+      guardedPaths: ['/proc/sys/vm/swappiness', '/proc/sys/net/ipv4/tcp_congestion_control'],
+      quarantinedNodes: 0,
+      totalEvents: 1,
+    },
+    synapticCortex: {
+      tickCount: 42,
+      dominantIntent: 'gaming_3d',
+      bottleneck: 'gpu_bound',
+      vetoMask: 16,
+      activeVetoes: ['unplugged'],
+      consensus: {
+        netExcitation: 0.78,
+        netInhibition: 0.12,
+        coherenceScore: 0.96,
+        recommendedHeadroom: 0.94,
+        allowGaming: true,
+        allowPerformanceGov: true,
+        allowAutoBypass: false,
+        allowSpeculativeBoost: true,
+        allowMemoryPrefetch: true,
+      },
+      contextBelief: {
+        gamingProb: 0.91,
+        interactiveProb: 0.15,
+        mediaProb: 0.0,
+        cameraProb: 0.0,
+        idleProb: 0.09,
+        gamingLatched: true,
+      },
+      ganglia: {
+        context: { excitatory: 0.91, inhibitory: 0.05, confidence: 0.92, vetoMask: 0 },
+        thermal: { excitatory: 0.0, inhibitory: 0.12, confidence: 0.95, vetoMask: 0 },
+        graphics: { excitatory: 0.84, inhibitory: 0.0, confidence: 0.9, vetoMask: 0 },
+        power: { excitatory: 0.0, inhibitory: 0.0, confidence: 0.98, vetoMask: 16 },
+      },
+    },
+  });
+  assert.equal(parsed.tamperGuard.guardedNodes, 4);
+  assert.deepEqual(parsed.tamperGuard.guardedPaths, [
+    '/proc/sys/vm/swappiness',
+    '/proc/sys/net/ipv4/tcp_congestion_control',
+  ]);
+  assert.ok(parsed.synapticCortex);
+  assert.equal(parsed.synapticCortex.dominantIntent, 'gaming_3d');
+  assert.equal(parsed.synapticCortex.bottleneck, 'gpu_bound');
+  assert.deepEqual(parsed.synapticCortex.activeVetoes, ['unplugged']);
+  assert.equal(parsed.synapticCortex.consensus.allowAutoBypass, false);
+  assert.equal(parsed.synapticCortex.contextBelief.gamingLatched, true);
+  assert.equal(parsed.synapticCortex.ganglia.length, 8);
+});
+
+test('parseV5Status parses Brain 7 battery cell health and degraded-cell shield telemetry', () => {
+  const parsed = parseV5Status({
+    version: '6.2.4',
+    running: true,
+    pid: 2048,
+    mode: 'EFFICIENCY',
+    features: {},
+    apps: {},
+    actuators: {},
+    hardware: {},
+    batteryPower: {
+      available: true,
+      charging: false,
+      capacityPct: 42,
+      temperatureCelsius: 36.2,
+      voltageMv: 3480,
+      currentMa: -920,
+      powerMw: 3201,
+      status: 'Discharging',
+      smartChargingState: 'cell_shield_gentle',
+      sohPct: 71.5,
+      cycleCount: 612,
+      kernelHealth: 'Good',
+      internalResistanceMohm: 385.0,
+      voltageSagActive: true,
+      socCliffDetected: true,
+      degradedCellShield: true,
+      cellHealthGrade: 'critical',
+      cellHealthReason: 'voltage_sag+soc_cliff+high_rint',
+    },
+    synapticCortex: {
+      tickCount: 88,
+      dominantIntent: 'low_battery_eco',
+      bottleneck: 'power_bound',
+      vetoMask: 512,
+      activeVetoes: ['cell_degraded'],
+    },
+  });
+  assert.equal(parsed.batteryPower.smartChargingState, 'cell_shield_gentle');
+  assert.equal(parsed.batteryPower.sohPct, 71.5);
+  assert.equal(parsed.batteryPower.cycleCount, 612);
+  assert.equal(parsed.batteryPower.kernelHealth, 'Good');
+  assert.equal(parsed.batteryPower.internalResistanceMohm, 385.0);
+  assert.equal(parsed.batteryPower.voltageSagActive, true);
+  assert.equal(parsed.batteryPower.socCliffDetected, true);
+  assert.equal(parsed.batteryPower.degradedCellShield, true);
+  assert.equal(parsed.batteryPower.cellHealthGrade, 'critical');
+  assert.equal(parsed.batteryPower.cellHealthReason, 'voltage_sag+soc_cliff+high_rint');
+  assert.deepEqual(parsed.synapticCortex?.activeVetoes, ['cell_degraded']);
+});
+

@@ -294,7 +294,8 @@ int main() {
         assert(no_volt_probe.current_ma >= 14.5 && no_volt_probe.current_ma <= 15.5);
 
         coreflow::HardwareLongevityManager mgr4(coord2, no_volt_sys.string(), (root / "proc").string());
-        mgr4.initialize({false, false, 41.5f, 1500, 800, 50});
+        mgr4.initialize({false, false, 41.5f, 1500, 800, 50, true});
+        assert(!mgr4.battery_node_path().empty()); // Night Trickle has an independent actuator prerequisite.
         const auto no_volt_sample = mgr4.sample_battery_telemetry();
         assert(no_volt_sample.available);
         assert(!no_volt_sample.fast_charging);
@@ -321,6 +322,284 @@ int main() {
         assert(!mgr5.is_bypass_active());
         assert(get(usb_bp_usb / "input_suspend") == "0");
         assert(coord2.active_leases().empty());
+
+        // 8. Reject non-microampere enum/register values (e.g. "8" on Huaqin/MediaTek hq_chg_manager)
+        const fs::path hq_sys = root / "sys_hq_enum";
+        const fs::path hq_bat = hq_sys / "class" / "power_supply" / "battery";
+        put(hq_bat / "type", "Battery");
+        put(hq_bat / "temp", "350");
+        put(hq_bat / "status", "Discharging");
+        put(hq_bat / "capacity", "66");
+        put(hq_bat / "constant_charge_current_max", "8");
+
+        coreflow::HardwareLongevityManager mgr6(coord2, hq_sys.string(), (root / "proc").string());
+        mgr6.initialize({true, false, 41.5f, 1500, 800, 50});
+        const auto tel = mgr6.sample_battery_telemetry();
+        assert(tel.oem_baseline_ua == 0U);
+        assert(tel.charge_limit_ua == 0U);
+        const auto probed = coreflow::HardwareLongevityManager::probe_battery_telemetry(hq_sys.string());
+        assert(probed.charge_limit_ua == 0U);
+
+        // 9. Gaming Thermal-Safety Auto-Bypass (>= 39.5 C latches gaming_thermal, holds at 38.5 C, releases < 37.5 C)
+        const auto gt_sys = root / "sys_gaming_thermal_bp";
+        const auto gt_bat = gt_sys / "class" / "power_supply" / "battery";
+        put(gt_bat / "type", "Battery");
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "capacity", "65");
+        put(gt_bat / "temp", "380"); // 38.0 C -> below 39.5 C, should NOT engage
+        put(gt_bat / "input_suspend", "0");
+
+        coreflow::HardwareLongevityManager mgr7(coord2, gt_sys.string(), (root / "proc").string());
+        mgr7.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(mgr7.is_bypass_supported());
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+
+        // Cross 39.5 C while Gaming + Charging -> latches gaming_thermal bypass
+        put(gt_bat / "temp", "396");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "1");
+        assert(mgr7.sample_battery_telemetry().bypass_reason == "gaming_thermal");
+
+        // Hysteresis hold at 38.5 C (>= 37.5 C) -> remains latched
+        put(gt_bat / "temp", "385");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "1");
+
+        // Cools below 37.5 C -> releases cleanly
+        put(gt_bat / "temp", "372");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+        assert(coord2.active_leases().empty());
+
+        // 9b. Unplugged ("Discharging") at 40.2 C during Gaming MUST NEVER engage gaming_thermal bypass!
+        put(gt_bat / "status", "Discharging");
+        put(gt_bat / "temp", "402");
+        assert(mgr7.apply_power_control(false, true, false, 0, true));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+        assert(mgr7.sample_battery_telemetry().bypass_reason == "off");
+        assert(coord2.active_leases().empty());
+
+        // 10a. Titik #4 High-Ambient Outdoor Shift on gaming_thermal bypass (shift=1.5C -> engage>=38.0C, release<36.0C)
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "temp", "382"); // 38.2 C: below 39.5C indoors, above 38.0C under 40C outdoor shift!
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 0.0));
+        assert(!mgr7.is_bypass_active());
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 1.5));
+        assert(mgr7.is_bypass_active());
+        assert(mgr7.sample_battery_telemetry().bypass_reason == "gaming_thermal");
+        put(gt_bat / "temp", "365"); // Inside outdoor hysteresis band (>= 36.0 C) -> holds
+        put(gt_bat / "status", "Not charging");
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 1.5));
+        assert(mgr7.is_bypass_active());
+        put(gt_bat / "temp", "358"); // Below 36.0 C -> releases cleanly
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 1.5));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+
+        // 10b. Titik #4 Unplugged charge_limit_pct PMIC hygiene: ceiling 80% latches while plugged
+        //      and releases input_suspend=0 immediately when unplugged ("Discharging") even at 82% SOC!
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "capacity", "82");
+        put(gt_bat / "temp", "340");
+        assert(mgr7.apply_power_control(false, false, false, 80, false));
+        assert(mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "1");
+        put(gt_bat / "status", "Discharging");
+        assert(mgr7.apply_power_control(false, false, false, 80, false));
+        assert(!mgr7.is_bypass_active());
+        assert(get(gt_bat / "input_suspend") == "0");
+        assert(coord2.active_leases().empty());
+
+        // 10c. Titik #4 Millidegree battery/temp normalization (39600 -> 39.6 C)
+        put(gt_bat / "status", "Charging");
+        put(gt_bat / "capacity", "65");
+        put(gt_bat / "temp", "39600");
+        const auto milli_tel = mgr7.sample_battery_telemetry();
+        assert(milli_tel.available);
+        assert(milli_tel.temperature_celsius >= 39.5 && milli_tel.temperature_celsius <= 39.7);
+        assert(mgr7.apply_power_control(false, true, false, 0, true, 0.0));
+        assert(mgr7.is_bypass_active());
+        assert(mgr7.apply_power_control(false, false, false, 0, false, 0.0));
+        assert(!mgr7.is_bypass_active());
+
+        // 10d. Titik #4 Quantization-proof charging heat-rate estimator:
+        //      1C integer jump after 180s steady must NOT falsely spike >= 0.45 C/min!
+        double last_c = -100.0;
+        double unchanged_s = 0.0;
+        double rate_cpm = 0.0;
+        (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(38.0, 0.0, last_c, unchanged_s, rate_cpm);
+        for (int i = 0; i < 90; ++i) {
+            (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(38.0, 2.0, last_c, unchanged_s, rate_cpm);
+        }
+        const double after_1c_tick = coreflow::HardwareLongevityManager::step_charging_heat_rate(
+            39.0, 2.0, last_c, unchanged_s, rate_cpm);
+        assert(after_1c_tick > 0.05 && after_1c_tick < 0.25); // True rate is 0.33 C/min, EWMA ~0.12 (never +2.4 C/min!)
+
+        // Genuine fast-charge heating (+1.0 C every 45s = 1.33 C/min) DOES cross >= 0.45 C/min!
+        for (int step = 1; step <= 4; ++step) {
+            for (int t = 0; t < 22; ++t) {
+                (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(
+                    39.0 + static_cast<double>(step - 1), 2.0, last_c, unchanged_s, rate_cpm);
+            }
+            (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(
+                39.0 + static_cast<double>(step), 1.0, last_c, unchanged_s, rate_cpm);
+        }
+        assert(rate_cpm >= 0.65);
+
+        // Steady flat temperature for 4 minutes smoothly decays heat-rate back near 0
+        for (int t = 0; t < 120; ++t) {
+            (void)coreflow::HardwareLongevityManager::step_charging_heat_rate(43.0, 2.0, last_c, unchanged_s, rate_cpm);
+        }
+        assert(rate_cpm < 0.20);
+    }
+
+    // 11. Brain 7 Degraded-Cell & Voltage-Sag Guardian (SoH, R_int, Voltage Sag, SOC Cliff, Gentle Charging, 80% Ceiling)
+    {
+        // 11a. Healthy cell must stay healthy with zero false triggers
+        coreflow::CellHealthTrackerState st{};
+        coreflow::BatteryPowerTelemetry healthy{};
+        healthy.available = true;
+        healthy.status = "Discharging";
+        healthy.charging = false;
+        healthy.battery_capacity_pct = 72;
+        healthy.voltage_mv = 3980.0;
+        healthy.current_ma = -450.0;
+        healthy.soh_pct = 94.0;
+        healthy.cycle_count = 120;
+        healthy.kernel_health = "Good";
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(healthy, 1000ULL, st);
+        assert(!healthy.degraded_cell_shield);
+        assert(healthy.cell_health_grade == "healthy");
+        assert(healthy.cell_health_reason == "none");
+
+        // 11b. Dynamic R_int estimator (~480 mOhm worn cell): 3 current-step transitions confirm high resistance
+        coreflow::CellHealthTrackerState rint_st{};
+        for (int i = 0; i < 4; ++i) {
+            const uint64_t t0 = 10000ULL + static_cast<uint64_t>(i) * 20000ULL;
+            coreflow::BatteryPowerTelemetry low_load{};
+            low_load.available = true;
+            low_load.status = "Discharging";
+            low_load.charging = false;
+            low_load.battery_capacity_pct = 65;
+            low_load.voltage_mv = 3960.0;
+            low_load.current_ma = -300.0;
+            coreflow::HardwareLongevityManager::evaluate_cell_health_step(low_load, t0, rint_st);
+
+            coreflow::BatteryPowerTelemetry hi_load = low_load;
+            hi_load.voltage_mv = 3672.0; // dV = 288 mV for dI = 600 mA -> 480 mOhm!
+            hi_load.current_ma = -900.0;
+            coreflow::HardwareLongevityManager::evaluate_cell_health_step(hi_load, t0 + 4000ULL, rint_st);
+            if (i >= 2) {
+                assert(hi_load.internal_resistance_mohm >= 450.0);
+                assert(hi_load.degraded_cell_shield);
+                assert(hi_load.cell_health_grade == "critical");
+                assert(hi_load.cell_health_reason == "high_resistance");
+            }
+        }
+
+        // 11c. Under-Voltage Sag (< 3550 mV at >= 20% SOC) + 170 mV hysteresis release (>= 3720 mV)
+        coreflow::CellHealthTrackerState sag_st{};
+        coreflow::BatteryPowerTelemetry sag{};
+        sag.available = true;
+        sag.status = "Discharging";
+        sag.charging = false;
+        sag.battery_capacity_pct = 38;
+        sag.voltage_mv = 3480.0;
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(sag, 5000ULL, sag_st);
+        assert(sag.voltage_sag_active);
+        assert(sag.degraded_cell_shield);
+        assert(sag.cell_health_grade == "critical");
+        assert(sag.cell_health_reason == "voltage_sag");
+        // Still latched at 3650 mV (< 3720 mV hysteresis release)
+        sag.voltage_mv = 3650.0;
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(sag, 6000ULL, sag_st);
+        assert(sag.voltage_sag_active);
+        // Cleanly releases at 3760 mV
+        sag.voltage_mv = 3760.0;
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(sag, 7000ULL, sag_st);
+        assert(!sag.voltage_sag_active);
+        assert(!sag.degraded_cell_shield);
+
+        // 11d. Vertical SOC plug-in rebound (35% -> 72% within 60s) latches SOC cliff for 30 min
+        coreflow::CellHealthTrackerState cliff_st{};
+        coreflow::BatteryPowerTelemetry pre_plug{};
+        pre_plug.available = true;
+        pre_plug.status = "Discharging";
+        pre_plug.charging = false;
+        pre_plug.battery_capacity_pct = 35;
+        pre_plug.voltage_mv = 3620.0;
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(pre_plug, 10000ULL, cliff_st);
+        assert(!pre_plug.soc_cliff_detected);
+
+        coreflow::BatteryPowerTelemetry plugged = pre_plug;
+        plugged.status = "Charging";
+        plugged.charging = true;
+        plugged.battery_capacity_pct = 36;
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(plugged, 15000ULL, cliff_st);
+
+        plugged.battery_capacity_pct = 72; // +37% vertical jump in 45s -> classic high-R_int OCV rebound!
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(plugged, 60000ULL, cliff_st);
+        assert(plugged.soc_cliff_detected);
+        assert(plugged.degraded_cell_shield);
+        assert(plugged.cell_health_reason == "soc_cliff");
+
+        // 11e. End-to-end HardwareLongevityManager: low SoH (62%) triggers gentle <= 1200 mA charging,
+        //      protective 80% charge ceiling ("cell_shield_80"), and raised 30%/35% SOC floor!
+        const auto worn_root = root / "sys_worn_cell";
+        const auto worn_bat = worn_root / "class/power_supply/battery";
+        put(worn_bat / "type", "Battery");
+        put(worn_bat / "status", "Charging");
+        put(worn_bat / "temp", "320"); // 32.0 C (normally too cool to step-charge, but worn cell forces gentle <= 1200mA!)
+        put(worn_bat / "capacity", "82");
+        put(worn_bat / "voltage_now", "4250000");
+        put(worn_bat / "current_now", "2500000");
+        put(worn_bat / "constant_charge_current_max", "4000000");
+        put(worn_bat / "charge_full", "3100000");
+        put(worn_bat / "charge_full_design", "5000000"); // 62% SoH -> critical degraded_cell_shield
+        put(worn_bat / "cycle_count", "920");
+        put(worn_bat / "health", "Good");
+        put(worn_bat / "input_suspend", "0");
+
+        coreflow::HardwareLongevityManager mgr_worn(coordinator, worn_root.string(), proc.string());
+        coreflow::LongevityConfig worn_cfg{};
+        worn_cfg.enable_battery_step_charging = true;
+        worn_cfg.battery_step_temp_threshold = 41.5f;
+        worn_cfg.stepped_charge_current_ma = 1500U;
+        mgr_worn.initialize(worn_cfg);
+
+        const auto worn_tel = mgr_worn.sample_and_update_cell_health(1000ULL);
+        assert(worn_tel.soh_pct >= 61.9 && worn_tel.soh_pct <= 62.1);
+        assert(worn_tel.cycle_count == 920);
+        assert(worn_tel.degraded_cell_shield);
+        assert(worn_tel.cell_health_grade == "critical");
+        assert(worn_tel.cell_health_reason == "low_soh");
+        assert(mgr_worn.is_degraded_cell_shield_active());
+
+        // Gentle charging caps constant_charge_current_max to 1200 mA even at 32.0 C!
+        assert(mgr_worn.monitor_battery_thermals(45.0f));
+        assert(get(worn_bat / "constant_charge_current_max") == "1200000");
+        assert(mgr_worn.sample_battery_telemetry().smart_charging_state == "cell_shield_gentle");
+
+        // Protective 80% charge ceiling engages automatically at 82% SOC even with user charge_limit_pct == 0!
+        assert(mgr_worn.apply_power_control(false, false, false, 0, false, 0.0));
+        assert(mgr_worn.is_bypass_active());
+        assert(mgr_worn.sample_battery_telemetry().bypass_reason == "cell_shield_80");
+
+        // Raised 30% SOC floor releases bypass at 28% (healthy floor would allow 28%)!
+        put(worn_bat / "capacity", "28");
+        assert(!mgr_worn.apply_power_control(true, false, false, 0, false, 0.0));
+        assert(!mgr_worn.is_bypass_active());
+        assert(mgr_worn.sample_battery_telemetry().bypass_reason == "soc_floor");
+
+        mgr_worn.restore_oem_baseline();
+        assert(get(worn_bat / "constant_charge_current_max") == "4000000");
+        assert(get(worn_bat / "input_suspend") == "0");
     }
 
     fs::remove_all(root);
