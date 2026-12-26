@@ -422,7 +422,10 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.android.phone" ||
            lower == "com.android.permissioncontroller" ||
            lower == "com.android.networkstack" ||
+           lower == "com.android.quicksearchbox" ||
            lower == "com.miui.securityadd" ||
+           lower == "com.miui.securityadd.home" ||
+           lower == "com.xiaomi.mibrain.speech" ||
            lower == "com.miui.cit" ||
            lower == "com.xiaomi.otrpbroker" ||
            lower == "com.xiaomi.bluetooth" ||
@@ -569,6 +572,8 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
     out.effective_profile = eff_profile;
 
     // Detect foreground app switch -> trigger LaunchBurst (except for excluded apps or screen-off)
+    // with per-package anti-flap cooldown so MIUI/Android search/overlay focus ping-pong
+    // never fires consecutive LaunchBursts in a few seconds.
     const bool fg_changed =
         !input.foreground_package.empty() &&
         (input.foreground_package != last_fg_package_ ||
@@ -581,11 +586,24 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
         gpu_low_streak_ = 0;
         last_gaming_eval_ms_ = 0;
         if (!input.screen_off && !out.app_excluded) {
-            const uint64_t burst_ms = is_cam ? 2400ULL :
-                input.low_battery_eco ? 1200ULL :
-                input.has_game_thread ? 2000ULL : 1600ULL;
-            launch_burst_until_ms_ = input.now_ms + burst_ms;
-            out.newly_launched_app = true;
+            constexpr uint64_t kNormalBurstCooldownMs = 6000ULL;
+            constexpr uint64_t kCameraBurstCooldownMs = 2000ULL;
+            const uint64_t cooldown_ms = is_cam ? kCameraBurstCooldownMs : kNormalBurstCooldownMs;
+            auto it = last_burst_ms_by_pkg_.find(pkg_lower);
+            const bool cooled_down = (it == last_burst_ms_by_pkg_.end()) ||
+                                     (input.now_ms < it->second) ||
+                                     ((input.now_ms - it->second) >= cooldown_ms);
+            if (cooled_down) {
+                if (last_burst_ms_by_pkg_.size() >= 64U && it == last_burst_ms_by_pkg_.end()) {
+                    last_burst_ms_by_pkg_.clear();
+                }
+                last_burst_ms_by_pkg_[pkg_lower] = input.now_ms;
+                const uint64_t burst_ms = is_cam ? 2400ULL :
+                    input.low_battery_eco ? 1200ULL :
+                    input.has_game_thread ? 2000ULL : 1600ULL;
+                launch_burst_until_ms_ = input.now_ms + burst_ms;
+                out.newly_launched_app = true;
+            }
         }
     }
 

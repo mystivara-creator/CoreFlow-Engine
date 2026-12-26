@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -147,6 +148,7 @@ private:
 
     uint64_t last_touch_ms_{0};
     uint64_t launch_burst_until_ms_{0};
+    std::unordered_map<std::string, uint64_t> last_burst_ms_by_pkg_;
     int32_t last_fg_pid_{0};
     std::string last_fg_package_;
     bool gaming_latched_{false};

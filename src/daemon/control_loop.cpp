@@ -392,13 +392,26 @@ int ControlLoopOrchestrator::run() {
         if (live_status.ctx.mode == ContextMode::Gaming || last_fg.has_game_thread) {
             return true;
         }
+        const double gpu_pct = live_status.gpu_busy_pct.value_or(0.0);
+        // During LaunchBurst layout inflation, measured_fps dips naturally; only corroborate
+        // when real CPU/GPU starvation is present.
+        if (live_status.ctx.mode == ContextMode::LaunchBurst) {
+            return gpu_pct >= 35.0 ||
+                   live_status.runqueue_delay_ms >= 3.0 ||
+                   live_status.starvation_pressure >= 0.20;
+        }
         const bool recent_touch = (last_touch_event_ms > 0U && now_ms >= last_touch_event_ms &&
-                                   (now_ms - last_touch_event_ms) <= 2500ULL);
-        return recent_touch ||
-               live_status.gpu_busy_pct.value_or(0.0) >= 25.0 ||
-               live_status.cpu_util_pct >= 35.0 ||
+                                   (now_ms - last_touch_event_ms) <= 1500ULL);
+        const bool touch_with_demand = recent_touch && (
+            gpu_pct >= 10.0 ||
+            live_status.cpu_util_pct >= 30.0 ||
+            live_status.runqueue_delay_ms >= 1.2 ||
+            live_status.starvation_pressure >= 0.08);
+        return touch_with_demand ||
+               gpu_pct >= 25.0 ||
                live_status.runqueue_delay_ms >= 2.0 ||
-               live_status.starvation_pressure >= 0.15;
+               live_status.starvation_pressure >= 0.15 ||
+               (live_status.cpu_util_pct >= 55.0 && live_status.runqueue_delay_ms >= 0.8);
     };
 
     (void)frame_bridge.start([&](const FrameEvent& ev) {
@@ -1901,7 +1914,7 @@ int ControlLoopOrchestrator::run() {
                 0.0, 1.0);
             const auto fps_sample = frame_pacing.sample(
                 topo.refresh_hz, now_ms, active_workload, &frame_bridge, screen_idle_hint,
-                live_status.runqueue_delay_ms, render_load_ratio);
+                live_status.runqueue_delay_ms, render_load_ratio, gpu_busy.value_or(-1.0));
             // If display mode sysfs fell back to 60Hz (common on Xiaomi/HyperOS DRM panels)
             // yet verified Tier-A measured_fps exceeds current refresh_hz (e.g. 119.8 fps on a
             // 120Hz panel), auto-upgrade refresh_hz to the matching standard panel tier so p99

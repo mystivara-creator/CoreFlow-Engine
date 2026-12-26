@@ -254,6 +254,15 @@ void test_p99_anti_false_boost_static_ltpo_and_non_ltpo_fail_closed() {
         const auto s_heavy = sensor.sample(60U, 3000ULL, true, nullptr, false, 0.50, 0.55);
         assert(s_heavy.available && s_heavy.jank_ratio >= 0.30);
 
+        // Zero-Starvation UI Guard (PARROTPRO v6.2.2 diag): GPU 0% + rq 0.10ms + render_load 0.45
+        // during static reading / UI transition -> must stay neutral (-1.0) so uclampBias stays clean.
+        const auto s_zero_starv = sensor.sample(60U, 4000ULL, true, nullptr, false, 0.10, 0.45, 0.0);
+        assert(s_zero_starv.available && s_zero_starv.jank_ratio < 0.0);
+
+        // Same render_load with active GPU workload (42%) -> genuine jank still detected!
+        const auto s_gpu_loaded = sensor.sample(60U, 5000ULL, true, nullptr, false, 0.10, 0.45, 42.0);
+        assert(s_gpu_loaded.available && s_gpu_loaded.jank_ratio >= 0.30);
+
         std::error_code ec;
         fs::remove_all(tmp, ec);
     }

@@ -82,7 +82,8 @@ public:
         AndroidFrameEventBridge* bridge = nullptr,
         bool screen_idle_hint = false,
         double runqueue_delay_ms = 0.0,
-        double render_load_ratio = -1.0) noexcept;
+        double render_load_ratio = -1.0,
+        double gpu_busy_pct = -1.0) noexcept;
 
     // Resets transient EWMA / IRQ / p99 ring baselines (preserves per-boot Tier-B verification/quarantine state).
     void reset() noexcept;

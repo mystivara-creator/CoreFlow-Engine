@@ -417,7 +417,8 @@ FramePacingSample FramePacingSensor::sample(
     AndroidFrameEventBridge* bridge,
     bool screen_idle_hint,
     double runqueue_delay_ms,
-    double render_load_ratio) noexcept {
+    double render_load_ratio,
+    double gpu_busy_pct) noexcept {
     const double target_hz = static_cast<double>(std::clamp(target_refresh_hz, 30U, 240U));
     FramePacingSample out{};
     out.target_fps = target_hz;
@@ -596,16 +597,21 @@ FramePacingSample FramePacingSensor::sample(
     const double frame_budget_ms = 1000.0 / std::max(cadence_target, 1.0);
     out.frame_budget_ms = frame_budget_ms;
 
-    // Demand-Gated LTPO / Slow-Scroll Idle Guard (PARROTPRO v6.1.2 field fix):
-    // When measured_fps dips below cadence_target while live silicon demand is light
-    // (render_load_ratio < 22% AND runqueue_delay_ms < 2 ms), the lower frame rate is
-    // content-driven / variable refresh (scroll coasting or reading), NOT CPU/GPU starvation.
+    // Demand-Gated LTPO / Slow-Scroll & Zero-Starvation UI Guard (PARROTPRO field fix):
+    // When measured_fps dips below cadence_target while live silicon is not starved
+    // (either light overall demand: render_load_ratio < 22% && rq_delay < 2 ms, OR
+    // static/transition UI with idle GPU < 10% && rq_delay < 1 ms && render_load < 60%),
+    // the lower frame rate is content-driven / variable refresh, NOT CPU/GPU starvation.
     // Keep jank_ratio neutral (-1.0) so AppDnaStore uclampBias is never inflated to 1.18.
     const bool live_demand_known = std::isfinite(render_load_ratio) && render_load_ratio >= 0.0;
     const double rq_ms_check = (std::isfinite(runqueue_delay_ms) && runqueue_delay_ms > 0.0)
         ? runqueue_delay_ms : 0.0;
-    if (live_demand_known && measured < cadence_target * 0.92 &&
-        render_load_ratio < 0.22 && rq_ms_check < 2.0) {
+    const bool gpu_idle_known = std::isfinite(gpu_busy_pct) && gpu_busy_pct >= 0.0 && gpu_busy_pct < 10.0;
+    const bool content_driven_idle_dip =
+        live_demand_known && measured < cadence_target * 0.92 &&
+        ((render_load_ratio < 0.22 && rq_ms_check < 2.0) ||
+         (gpu_idle_known && rq_ms_check < 1.0 && render_load_ratio < 0.60));
+    if (content_driven_idle_dip) {
         stutter_streak_ = 0U;
         prev_measured_fps_ = measured;
         out.jank_ratio = -1.0;

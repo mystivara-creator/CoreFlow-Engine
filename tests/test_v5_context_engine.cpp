@@ -448,7 +448,50 @@ int main() {
     assert(ContextEngine::is_background_system_service("com.milink.runtime"));
     assert(ContextEngine::is_background_system_service("com.miui.screenshot"));
     assert(ContextEngine::is_background_system_service("com.google.android.packageinstaller"));
+    assert(ContextEngine::is_background_system_service("com.android.quicksearchbox"));
+    assert(ContextEngine::is_background_system_service("com.miui.securityadd.home"));
+    assert(ContextEngine::is_background_system_service("com.xiaomi.mibrain.speech"));
     assert(!ContextEngine::is_background_system_service("com.google.android.gm"));
+
+    // 19. Per-package LaunchBurst anti-flap cooldown (PARROTPRO v6.2.2 field fix):
+    //     Rapid focus ping-pong A -> B -> A within < 6000ms must NOT re-fire LaunchBurst for A,
+    //     preventing 7-in-8s CPU spikes and inflated launch counts.
+    {
+        ContextEngine flap_engine(proc.string());
+        ContextSignalInput s{};
+        s.foreground_pid = 7101;
+        s.foreground_package = "tw.nekomimi.nekogram";
+        s.now_ms = 500000ULL;
+        const auto d1 = flap_engine.evaluate(s);
+        assert(d1.mode == ContextMode::LaunchBurst && d1.newly_launched_app);
+
+        // Bounce to another app 1.0s later -> fires once for B
+        s.foreground_pid = 7102;
+        s.foreground_package = "io.coreflow.companion";
+        s.now_ms = 501000ULL;
+        const auto d2 = flap_engine.evaluate(s);
+        assert(d2.mode == ContextMode::LaunchBurst && d2.newly_launched_app);
+
+        // Bounce back to A 2.0s after A's burst -> cooldown active, must NOT re-trigger LaunchBurst
+        s.foreground_pid = 7101;
+        s.foreground_package = "tw.nekomimi.nekogram";
+        s.now_ms = 502000ULL;
+        const auto d3 = flap_engine.evaluate(s);
+        assert(!d3.newly_launched_app);
+
+        // Wait until >= 6000ms after A's initial burst, switch B -> A -> LaunchBurst fires cleanly again
+        s.foreground_pid = 7102;
+        s.foreground_package = "io.coreflow.companion";
+        s.now_ms = 507500ULL;
+        const auto d4 = flap_engine.evaluate(s);
+        assert(d4.mode == ContextMode::LaunchBurst && d4.newly_launched_app);
+
+        s.foreground_pid = 7101;
+        s.foreground_package = "tw.nekomimi.nekogram";
+        s.now_ms = 508500ULL;
+        const auto d5 = flap_engine.evaluate(s);
+        assert(d5.mode == ContextMode::LaunchBurst && d5.newly_launched_app);
+    }
 
     fs::remove_all(root);
     std::cout << "v5 ContextEngine tests passed\n";
