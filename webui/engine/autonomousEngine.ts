@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.2.4 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.2.5 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -725,7 +725,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.2.4',
+    version: typeof raw.version === 'string' ? raw.version : '6.2.5',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -1058,7 +1058,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         phase: sl.phase === 'observing' ? 'observing' : 'active_self_evaluating',
         trigger: typeof sl.trigger === 'string' ? sl.trigger : 'completed',
         previousVersion: typeof sl.previousVersion === 'string' ? sl.previousVersion : '',
-        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.4'),
+        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.5'),
         startedEpochMs: isFiniteNum(sl.startedEpochMs) ? sl.startedEpochMs : 0,
         elapsedSec: isFiniteNum(sl.elapsedSec) ? Math.max(0, Math.round(sl.elapsedSec)) : 0,
         activeObservedSec: isFiniteNum(sl.activeObservedSec) ? Math.max(0, Math.round(sl.activeObservedSec)) : 0,
@@ -1192,7 +1192,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.2.4',
+    version: '6.2.5',
     running: true,
     pid: 1428,
     profile: 'autonomous',
@@ -1400,7 +1400,7 @@ export function createPreviewStatus(): CoreFlowV5Status {
       phase: 'active_self_evaluating',
       trigger: 'completed',
       previousVersion: '',
-      currentVersion: '6.2.4',
+      currentVersion: '6.2.5',
       startedEpochMs: now - 36 * 3600 * 1000,
       elapsedSec: 36 * 3600,
       activeObservedSec: 8 * 3600,

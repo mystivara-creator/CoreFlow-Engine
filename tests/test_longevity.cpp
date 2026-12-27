@@ -602,6 +602,37 @@ int main() {
         assert(get(worn_bat / "input_suspend") == "0");
     }
 
+    // 12. Qualcomm SM6475 / PARROTPRO qti_battery_charger (/sys/class/qcom-battery/input_suspend)
+    {
+        coreflow::CentralMutationCoordinator qcom_coord;
+        const auto qcom_bp_sys = root / "v6_qcom_battery_sys";
+        const auto qcom_bp_bat = qcom_bp_sys / "class/power_supply/battery";
+        const auto qcom_bp_dev = qcom_bp_sys / "devices/platform/qcom-battery";
+        put(qcom_bp_bat / "type", "Battery");
+        put(qcom_bp_bat / "temp", "350");
+        put(qcom_bp_bat / "status", "Charging");
+        put(qcom_bp_bat / "capacity", "72");
+        put(qcom_bp_dev / "input_suspend", "0");
+        fs::create_directories(qcom_bp_sys / "class");
+        fs::create_directory_symlink(qcom_bp_dev, qcom_bp_sys / "class/qcom-battery");
+
+        const auto qcom_ro = coreflow::HardwareLongevityManager::probe_battery_telemetry(qcom_bp_sys.string());
+        assert(qcom_ro.available);
+        assert(qcom_ro.bypass_supported);
+        assert(qcom_ro.bypass_node_path == (qcom_bp_dev / "input_suspend").string());
+
+        coreflow::HardwareLongevityManager mgr_qcom(qcom_coord, qcom_bp_sys.string(), (root / "proc").string());
+        mgr_qcom.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(mgr_qcom.is_bypass_supported());
+        assert(mgr_qcom.apply_power_control(true, false, false, 0));
+        assert(mgr_qcom.is_bypass_active());
+        assert(get(qcom_bp_dev / "input_suspend") == "1");
+        assert(mgr_qcom.apply_power_control(false, false, false, 0));
+        assert(!mgr_qcom.is_bypass_active());
+        assert(get(qcom_bp_dev / "input_suspend") == "0");
+        assert(qcom_coord.active_leases().empty());
+    }
+
     fs::remove_all(root);
 }
 

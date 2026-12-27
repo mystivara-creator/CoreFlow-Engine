@@ -58,7 +58,7 @@ test('buildSafeSetConfigArg allowlists only safe keys and single-quoted values',
 test('parseV5Status parses live daemon payload and rejects malformed schema', () => {
   const sample = createPreviewStatus();
   const parsed = parseV5Status(sample);
-  assert.equal(parsed.version, '6.2.4');
+  assert.equal(parsed.version, '6.2.5');
   assert.equal(parsed.profile, 'autonomous');
   assert.equal(parsed.effectiveProfile, 'autonomous');
   assert.equal(parsed.autonomousRegime, 'interactive_scroll');
@@ -174,7 +174,7 @@ test('computeHealthScore, computePillarReadiness, formatDuration, and stepPrevie
 
 test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths accurately', () => {
   const parsed = parseV5Status({
-    version: '6.2.4',
+    version: '6.2.5',
     running: true,
     pid: 1234,
     mode: 'GAMING',
@@ -240,7 +240,7 @@ test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths 
 
 test('parseV5Status parses Brain 7 battery cell health and degraded-cell shield telemetry', () => {
   const parsed = parseV5Status({
-    version: '6.2.4',
+    version: '6.2.5',
     running: true,
     pid: 2048,
     mode: 'EFFICIENCY',

@@ -385,6 +385,44 @@ int main() {
         assert(itopo.cpuidle.state_count == 3U);
     }
 
+    // 9. Qualcomm SM6475 / PARROTPRO bus_dcvs DDR & LLCC memory bus discovery
+    {
+        const fs::path dcvs_root = root / "qcom_bus_dcvs";
+        const fs::path dsys = dcvs_root / "sys";
+        const fs::path dproc = dcvs_root / "proc";
+        fs::create_directories(dproc);
+
+        const fs::path ddr = dsys / "devices/system/cpu/bus_dcvs/DDR";
+        write_file(ddr / "available_frequencies", "547000 768000 1017000 1555000 2092000\n");
+        write_file(ddr / "soc:qcom,memlat:ddr:silver/min_freq", "547000\n");
+        write_file(ddr / "thermal_ddr/min_freq", "547000\n");
+
+        const fs::path llcc = dsys / "devices/system/cpu/bus_dcvs/LLCC";
+        write_file(llcc / "available_frequencies", "300000 600000 806400 1065600\n");
+        write_file(llcc / "min_freq", "300000\n");
+
+        // Unrelated domain (L3) must be skipped by DDR/LLCC allowlist
+        const fs::path l3 = dsys / "devices/system/cpu/bus_dcvs/L3";
+        write_file(l3 / "available_frequencies", "300000 600000\n");
+        write_file(l3 / "min_freq", "300000\n");
+
+        HardwareProbe qprobe(dsys.string(), dproc.string());
+        const HardwareTopology qtopo = qprobe.discover();
+        assert(qtopo.memory_bus_nodes.size() == 2U);
+        bool saw_ddr = false;
+        bool saw_llcc = false;
+        for (const auto& b : qtopo.memory_bus_nodes) {
+            if (b.name == "bus_dcvs/DDR/soc:qcom,memlat:ddr:silver") {
+                assert(b.opps_hz.size() == 5U && b.opps_hz.front() == 547000U);
+                saw_ddr = true;
+            } else if (b.name == "bus_dcvs/LLCC") {
+                assert(b.opps_hz.size() == 4U && b.opps_hz.front() == 300000U);
+                saw_llcc = true;
+            }
+        }
+        assert(saw_ddr && saw_llcc);
+    }
+
     fs::remove_all(root);
     std::cout << "v5 HardwareProbe tests passed\n";
     return 0;

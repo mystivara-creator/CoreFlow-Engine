@@ -1,7 +1,7 @@
 id=cfae_framework
 name=CoreFlow Engine
-version=v6.2.4
-versionCode=65000
+version=v6.2.5
+versionCode=65100
 author=mystivara-creator
 description=Autonomous Android performance, thermal, and memory optimizer that learns your device and daily habits before tuning the system smoothly and safely.
 updateJson=https://github.com/mystivara-creator/CoreFlow-Engine/releases/latest/download/update.json

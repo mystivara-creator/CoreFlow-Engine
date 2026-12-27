@@ -445,9 +445,13 @@ impl ThermalModelEstimator {
         let tau = -STEP_S / a.ln();
         let r_theta = b / one_minus_a;
         let ambient = self.t0 + c / one_minus_a;
+        // Smartphone physical envelope: R_theta spans ~2.5 C/W (Peltier/vapor-chamber) to ~13 C/W
+        // (thick case). Simultaneous cold ambient (<16 C) + high R_theta (>10.5 C/W) is a collinearity
+        // artifact under narrow power excitation (real coolers / cold air LOWER R_theta, never raise it).
         if !(60.0..=3600.0).contains(&tau)
-            || !(0.5..=30.0).contains(&r_theta)
+            || !(1.0..=14.0).contains(&r_theta)
             || !(5.0..=45.0).contains(&ambient)
+            || (ambient < 16.0 && r_theta > 10.5)
         {
             return invalid(self.steps, self.avg_power_w);
         }
@@ -889,7 +893,7 @@ mod tests {
             let r = est.push_sample(ts, tc, pw, 38.0);
             assert!(r.avg_power_w.is_finite());
             if r.valid {
-                assert!(r.r_theta_c_per_w.is_finite() && (0.5..=30.0).contains(&r.r_theta_c_per_w));
+                assert!(r.r_theta_c_per_w.is_finite() && (1.0..=14.0).contains(&r.r_theta_c_per_w));
                 assert!(r.tau_s.is_finite() && (60.0..=3600.0).contains(&r.tau_s));
                 assert!(r.ambient_c.is_finite() && (5.0..=45.0).contains(&r.ambient_c));
             }
@@ -908,5 +912,33 @@ mod tests {
             last.valid,
             last.steps
         );
+    }
+
+    #[test]
+    fn rejects_cold_ambient_high_r_theta_collinearity_drift() {
+        let mut est = new_thermal_model_estimator();
+        est.steps = 120;
+        est.ring_len = RING;
+        est.info_std_p = 0.6;
+        est.info_span = 2.0;
+        est.t0 = 35.0;
+        est.avg_power_w = 1.3;
+        // Synthesize a = exp(-10 / 1850) ~ 0.99461, R_theta = 17.06 C/W, Ta = 11.89 C
+        let a = (-STEP_S / 1850.0).exp();
+        let one_minus_a = 1.0 - a;
+        est.theta = [a, 17.06 * one_minus_a, (11.89 - est.t0) * one_minus_a];
+        let snap = est.snapshot(38.0);
+        assert!(!snap.valid, "collinearity drift (R=17.06, Ta=11.89) must fail closed");
+
+        // Also reject moderate R=12.0 combined with cold Ta=12.0 (physically impossible)
+        est.theta = [a, 12.0 * one_minus_a, (12.0 - est.t0) * one_minus_a];
+        assert!(!est.snapshot(38.0).valid);
+
+        // Genuine Peltier cooler (R=3.5, Ta=14.0) MUST remain valid
+        let a_cool = (-STEP_S / 240.0).exp();
+        let oma_cool = 1.0 - a_cool;
+        est.theta = [a_cool, 3.5 * oma_cool, (14.0 - est.t0) * oma_cool];
+        let peltier = est.snapshot(38.0);
+        assert!(peltier.valid, "real Peltier cooler (R=3.5, Ta=14.0) must stay valid");
     }
 }
