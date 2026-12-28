@@ -18,6 +18,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
+#include <filesystem>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -337,6 +338,13 @@ CliDispatchResult dispatch_cli_command(int argc, char* argv[]) {
         if (cmd == "--learning-restart") {
             res.handled = true;
             (void)ensure_secure_state_dir();
+            std::error_code rec;
+            std::filesystem::remove(std::string(kStateDir) + "/app_dna.map", rec);
+            std::filesystem::remove(std::string(kStateDir) + "/silicon_edp.map", rec);
+            std::filesystem::remove(std::string(kStateDir) + "/device_effectiveness.map", rec);
+            std::filesystem::remove(std::string(kStateDir) + "/app_dna.dat", rec);
+            std::filesystem::remove(std::string(kStateDir) + "/silicon_edp.dat", rec);
+            std::filesystem::remove(std::string(kStateDir) + "/causal_memory.dat", rec);
             v5::HardwareProbe probe_cli;
             const auto topo_cli = probe_cli.discover();
             const std::string rom_cli = v6::OemCollaborationMap::discover_rom_fingerprint("/proc");

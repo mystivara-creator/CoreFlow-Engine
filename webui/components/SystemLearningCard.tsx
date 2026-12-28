@@ -171,18 +171,18 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
                   {formatTrigger(learning.trigger, learning.previousVersion, isId)}
                 </span>
                 <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                  {isId ? 'Mode Aman (Tanpa Mutasi)' : 'Safe Observe-Only'}
+                  {isId ? 'Aktif · Kalibrasi & Koreksi' : 'Active · Self-Calibrating'}
                 </span>
               </div>
               <h3 className="mt-1.5 text-sm font-bold leading-snug">
                 {isId
-                  ? 'Daemon sedang mengamati dan mempelajari bagaimana sistem Anda bekerja'
-                  : 'Daemon is observing and learning how your system works'}
+                  ? 'CoreFlow aktif sambil mengamati & mengkoreksi sistem Anda'
+                  : 'CoreFlow is active while observing & self-correcting your system'}
               </h3>
               <p className="mt-1 text-xs opacity-75">
                 {isId
-                  ? 'CoreFlow mengamati karakteristik perangkat dan pola pemakaian Anda selama 1–2 hari penuh sebelum mulai mengatur sistem secara otonom.'
-                  : 'CoreFlow observes your device characteristics and daily usage for 1–2 full days before taking autonomous control.'}
+                  ? 'Optimasi dan proteksi sudah berjalan sejak awal. Selama 1–2 hari ke depan, daemon mengamati hasil nyata untuk mengkalibrasi dan mengkoreksi keputusan secara mandiri.'
+                  : 'Optimization and protection are active immediately. Over the next 1–2 days, the daemon observes real outcomes to calibrate and self-correct autonomously.'}
               </p>
             </div>
           </div>

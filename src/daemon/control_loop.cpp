@@ -433,7 +433,7 @@ int ControlLoopOrchestrator::run() {
     };
 
     (void)frame_bridge.start([&](const FrameEvent& ev) {
-        if (boot_dec.boot_settle_active || system_learner.is_observing() || config.inspection_mode) {
+        if (boot_dec.boot_settle_active || config.inspection_mode) {
             return;
         }
         if (ev.kind != FrameEventKind::FrameTimelineWindow || ev.frame_count == 0U || ev.missed_frames == 0U) {
@@ -798,14 +798,11 @@ int ControlLoopOrchestrator::run() {
                                           bool fire_fg_now, bool fire_thermal_now,
                                           bool awake_idle_cool = false) {
         if (sim_mode) return;
-        const bool obs_mode = system_learner.is_observing();
         const uint32_t base_ms = std::clamp(config.temp_monitor_interval_ms, 1000u, 60000u);
         const uint32_t target_thermal_ms = is_screen_off
             ? std::max(base_ms, charging_or_warm ? 4000u : 10000u)
-            : (awake_idle_cool
-                   ? std::max(base_ms, 3000u)
-                   : (obs_mode ? std::max(base_ms, 2000u) : base_ms));
-        const bool target_fg_idle_cool = !is_screen_off && (awake_idle_cool || obs_mode);
+            : (awake_idle_cool ? std::max(base_ms, 3000u) : base_ms);
+        const bool target_fg_idle_cool = !is_screen_off && awake_idle_cool;
         live_status.awake_cadence_hz = target_thermal_ms > 0u
             ? (1000.0 / static_cast<double>(target_thermal_ms))
             : 1.0;
@@ -821,18 +818,11 @@ int ControlLoopOrchestrator::run() {
         if (fg_timer_fd >= 0) {
             itimerspec fts{};
             if (!is_screen_off) {
-                if (obs_mode) {
-                    fts.it_interval.tv_sec = 1;
-                    fts.it_interval.tv_nsec = 0;
-                    fts.it_value.tv_sec = fire_fg_now ? 0 : 1;
-                    fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : 0;
-                } else {
-                    const long fg_ns = awake_idle_cool ? 500'000'000L : 200'000'000L;
-                    fts.it_interval.tv_sec = 0;
-                    fts.it_interval.tv_nsec = fg_ns;
-                    fts.it_value.tv_sec = 0;
-                    fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : fg_ns;
-                }
+                const long fg_ns = awake_idle_cool ? 500'000'000L : 200'000'000L;
+                fts.it_interval.tv_sec = 0;
+                fts.it_interval.tv_nsec = fg_ns;
+                fts.it_value.tv_sec = 0;
+                fts.it_value.tv_nsec = fire_fg_now ? 50'000'000L : fg_ns;
             }
             (void)::timerfd_settime(fg_timer_fd, 0, &fts, nullptr);
         }
@@ -868,9 +858,6 @@ int ControlLoopOrchestrator::run() {
         feedforward_freeze_until_ms = std::max<uint64_t>(feedforward_freeze_until_ms, now_ms + uint64_t{700});
         last_touch_event_ms = now_ms;
         context_engine.notify_touch(now_ms);
-        if (system_learner.is_observing()) {
-            return;
-        }
         if (boot_dec.boot_settle_active) {
             // Touch-Aware Soft Bypass during BOOT_SETTLE: light per-TID UI/SF UClamp ONLY for real apps
             // (never system launchers), keeping 0 sysfs writes and 0 storage preread.
@@ -950,9 +937,18 @@ int ControlLoopOrchestrator::run() {
         live_status.oem_yielded_paths = oem_map.permanently_yielded_paths();
         system_learner.reload_from_disk(kVersion, topo.kernel_version, rom_fp, clock_epoch_ms());
         live_status.system_learning = system_learner.snapshot();
-        if (system_learner.is_observing()) {
-            thread_scheduler.reset_all();
-            (void)baseline.rollback_all();
+        if (!sim_mode && live_status.system_learning.active &&
+            live_status.system_learning.trigger == "manual_restart" &&
+            live_status.system_learning.active_observed_sec == 0U) {
+            app_dna.initialize(state_dir);
+            edp_calibrator.initialize(state_dir, topo.kernel_version, rom_fp);
+            causal_verifier.initialize(state_dir, topo.kernel_version, rom_fp);
+            live_status.app_dna_learned = app_dna.learned_count();
+            live_status.app_dna_entries = app_dna.snapshot_entries();
+            live_status.silicon_edp = edp_calibrator.snapshot();
+            live_status.causal_domains = causal_verifier.snapshot_all();
+            live_status.causal_effective_count = causal_verifier.effective_count();
+            live_status.causal_bypassed_count = causal_verifier.bypassed_count();
         }
         if (!sim_mode && config.auto_disable_conflicts) {
             for (const auto& mod_id : detect_active_conflicting_modules()) {
@@ -1709,7 +1705,7 @@ int ControlLoopOrchestrator::run() {
                 live_status.capacity_scale,
                 effective_thermal_guard,
                 live_status.starvation_pressure});
-            const bool symbiotic_actuation_allowed = !system_learner.is_observing() && !config.inspection_mode;
+            const bool symbiotic_actuation_allowed = !config.inspection_mode;
             if (symbiotic_actuation_allowed &&
                 symbiotic_plan.regime != 0U && symbiotic_plan.regime != prev_symbiotic_regime &&
                 (last_symbiotic_episode_ms == 0U || now_ms >= last_symbiotic_episode_ms + 30'000ULL)) {
@@ -1737,7 +1733,7 @@ int ControlLoopOrchestrator::run() {
         v6::CortexSensorFrame cortex_frame{};
         cortex_frame.now_ms = now_ms;
         cortex_frame.screen_off = screen_off;
-        cortex_frame.observing_or_paused = config.inspection_mode || boot_dec.boot_settle_active || system_learner.is_observing();
+        cortex_frame.observing_or_paused = config.inspection_mode || boot_dec.boot_settle_active;
         cortex_frame.app_excluded = !screen_off && context_engine.is_app_excluded(last_fg.package_name);
         cortex_frame.launch_burst_active = (live_status.ctx.launch_burst_remaining_ms > 0U);
         cortex_frame.foreground_pid = screen_off ? 0 : last_fg.pid;
@@ -2036,14 +2032,12 @@ int ControlLoopOrchestrator::run() {
 
         bool battery_sampled_this_tick = false;
         if (!config.inspection_mode) {
-            if (boot_dec.boot_settle_active || system_learner.is_observing()) {
-                // Phase 1 (BOOT_SETTLE) or Multi-Day System Observation Learning Sanctuary:
-                // 0 sysfs mutations, 0 LaunchBurst/preread I/O, 0 boost UClamp so the daemon observes
-                // the device's true OEM behavior and user habits before taking active control.
-                // Exception 1: Touch-Aware Soft Bypass on real non-launcher apps (BOOT_SETTLE only).
+            if (boot_dec.boot_settle_active) {
+                // Phase 1 (BOOT_SETTLE, first 30s post-boot):
+                // 0 sysfs mutations, 0 LaunchBurst/preread I/O so Android boot finishes cleanly.
+                // Exception 1: Touch-Aware Soft Bypass on real non-launcher apps.
                 // Exception 2: Emergency thermal guard cooling path remains active if device overheats.
-                if (boot_dec.boot_settle_active && !system_learner.is_observing() &&
-                    boot_dec.allow_touch_soft_uclamp && !live_status.ctx.app_excluded) {
+                if (boot_dec.allow_touch_soft_uclamp && !live_status.ctx.app_excluded) {
                     const auto& sf_tids = sf_tids_tick;
                     ThreadDemandContext soft_demand = build_thread_demand(now_ms);
                     soft_demand.symbiotic_cpu_scale = 0.88;
@@ -2233,7 +2227,7 @@ int ControlLoopOrchestrator::run() {
             cobs.dt_sec = elapsed;
             cobs.screen_off = screen_off;
             cobs.boot_settle = boot_dec.boot_settle_active;
-            cobs.observing = system_learner.is_observing();
+            cobs.observing = false;
             cobs.thermal_guard = effective_thermal_guard;
             cobs.inspection_mode = config.inspection_mode;
             cobs.launch_burst_active = (live_status.ctx.mode == ContextMode::LaunchBurst);
@@ -2483,8 +2477,8 @@ int ControlLoopOrchestrator::run() {
                 live_status.synaptic_cortex = synaptic_cortex.snapshot();
             }
             last_fg = fg;
-            if (boot_dec.boot_settle_active || system_learner.is_observing()) {
-                // Phase 1 (BOOT_SETTLE) or System Observation phase: observe foreground package only; 0 sysfs writes.
+            if (boot_dec.boot_settle_active) {
+                // Phase 1 (BOOT_SETTLE): observe foreground package only; 0 sysfs writes.
                 live_status.ctx.foreground_pid = fg.pid;
                 live_status.ctx.foreground_package = fg.package_name;
                 return;

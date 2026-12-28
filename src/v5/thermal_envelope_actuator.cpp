@@ -612,7 +612,11 @@ void ThermalEnvelopeActuator::apply(
                 }
                 const double effective_tier = std::clamp(mode_demand * profile_bias * effective_scale, 0.25, 0.82);
                 uint64_t freq = select_opp(cluster.opps_khz, effective_tier);
-                if (mode == ContextMode::Interactive && effective_scale < 0.94) {
+                const bool cap_at_oem_baseline =
+                    thermal_guard ||
+                    mode == ContextMode::ScreenOff ||
+                    (mode != ContextMode::Gaming && mode != ContextMode::LaunchBurst && effective_scale < 0.94);
+                if (cap_at_oem_baseline) {
                     const auto bit = baseline_hispeed_khz_.find(cluster.hispeed_freq_path);
                     if (bit != baseline_hispeed_khz_.end() && bit->second > 0U && freq > bit->second) {
                         freq = bit->second;

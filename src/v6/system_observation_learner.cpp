@@ -472,8 +472,14 @@ bool SystemObservationLearner::restart_observation(uint64_t now_epoch_ms, const 
     active_observed_sec_ = 0ULL;
     mem_samples_ = 0ULL;
     time_buckets_mask_ = 0U;
+    baseline_avg_mem_health_ = 80.0;
+    baseline_reclaim_storm_rate_ = 0.0;
+    storm_ticks_window_ = 0ULL;
+    eval_ticks_window_ = 0ULL;
+    thermal_guard_ticks_window_ = 0ULL;
+    mem_health_sum_window_ = 0.0;
     self_eval_ = SelfEvaluationSnapshot{};
-    self_eval_.summary = "Re-observing system (1-2 day calibration cycle)";
+    self_eval_.summary = "Active calibration & self-correction overlay (1-2 day cycle)";
     refresh_snapshot(nullptr, now_epoch_ms);
     return persist_state_file();
 }
@@ -660,7 +666,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
                 ? LearningStepStatus::InProgress
                 : LearningStepStatus::Pending;
             st.progress_pct = static_cast<uint32_t>(std::clamp(std::lround(time_p * 95.0), 0L, 95L));
-            st.detail = "Activating after 24-48h full-cycle observation (" + format_hours(s.remaining_sec) + " left)";
+            st.detail = "Engine active now · self-correction calibration (" + format_hours(s.remaining_sec) + " left)";
         }
     }
 

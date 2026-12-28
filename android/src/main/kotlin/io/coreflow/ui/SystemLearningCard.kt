@@ -146,7 +146,7 @@ fun SystemLearningCard(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = if (isIndonesian) "Mode Aman (Tanpa Mutasi)" else "Safe Observe-Only",
+                        text = if (isIndonesian) "Aktif · Kalibrasi & Koreksi" else "Active · Self-Calibrating",
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
                         color = greenInk,
@@ -158,9 +158,9 @@ fun SystemLearningCard(
 
             Text(
                 text = if (isIndonesian) {
-                    "Daemon sedang mengamati dan mempelajari bagaimana sistem Anda bekerja"
+                    "CoreFlow aktif sambil mengamati & mengkoreksi sistem Anda"
                 } else {
-                    "Daemon is observing and learning how your system works"
+                    "CoreFlow is active while observing & self-correcting your system"
                 },
                 style = MiuixTheme.textStyles.headline2,
                 fontWeight = FontWeight.Bold,
@@ -171,9 +171,9 @@ fun SystemLearningCard(
 
             Text(
                 text = if (isIndonesian) {
-                    "CoreFlow mengamati karakteristik perangkat dan pola pemakaian Anda selama 1–2 hari penuh sebelum mulai mengatur sistem secara otonom."
+                    "Optimasi dan proteksi sudah berjalan sejak awal. Selama 1–2 hari ke depan, daemon mengamati hasil nyata untuk mengkalibrasi dan mengkoreksi keputusan secara mandiri."
                 } else {
-                    "CoreFlow observes your device characteristics and daily usage for 1–2 full days before taking autonomous control."
+                    "Optimization and protection are active immediately. Over the next 1–2 days, the daemon observes real outcomes to calibrate and self-correct autonomously."
                 },
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,

@@ -61,7 +61,6 @@ std::string compute_autonomous_regime(const RuntimeStatusData& s) {
     if (s.thermal_emergency) return "thermal_emergency";
     if (s.thermal_guard) return "thermal_guard";
     if (s.boot_settle_active) return "boot_settle";
-    if (s.system_learning.active) return "system_learning";
     if (s.ctx.mode == ContextMode::Excluded) return "excluded_oem";
     if (s.ctx.mode == ContextMode::ScreenOff) return "screen_off";
     if (s.ctx.mode == ContextMode::Gaming) return "gaming_3d";
@@ -238,7 +237,6 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"mode\":" << json_str(s.thermal_emergency ? "THERMAL_EMERGENCY"
                                     : s.thermal_guard ? "THERMAL_GUARD"
                                     : s.boot_settle_active ? "BOOT_SETTLE"
-                                    : s.system_learning.active ? "LEARNING"
                                     : ContextEngine::mode_name(s.ctx.mode))
         << ",\"bootSettleActive\":" << (s.boot_settle_active ? "true" : "false")
         << ",\"bootSettleDurationSec\":" << safe_num(s.boot_settle_duration_sec)
