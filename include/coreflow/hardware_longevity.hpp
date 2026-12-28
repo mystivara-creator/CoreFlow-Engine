@@ -149,6 +149,7 @@ private:
     LongevityConfig config_;
     std::string battery_dir_;
     std::string battery_node_;
+    std::string restrict_chg_node_;
     std::string battery_temp_node_;
     std::string battery_status_node_;
     std::string battery_current_node_;
@@ -157,6 +158,7 @@ private:
     std::string bypass_node_;
     std::string bypass_enable_val_;
     std::string bypass_disable_val_;
+    std::string typec_mode_node_;
     bool battery_stepped_{false};
     bool bypass_active_{false};
     bool ceiling_latched_{false};

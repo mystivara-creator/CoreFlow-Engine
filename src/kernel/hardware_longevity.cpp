@@ -67,10 +67,13 @@ struct DiscoveredBatteryPaths {
     std::string current_node;
     std::string voltage_node;
     std::string charge_max_node;
+    std::string restrict_chg_node;
+    std::string restrict_cur_node;
     std::string capacity_node;
     std::string bypass_node;
     std::string bypass_enable_val;
     std::string bypass_disable_val;
+    std::string typec_mode_node;
     bool valid{false};
 };
 
@@ -120,17 +123,46 @@ void probe_sibling_usb_bypass_node(const fs::path& supply_root,
 
 void probe_qcom_battery_bypass_node(const fs::path& sys_root,
                                     DiscoveredBatteryPaths& item) {
-    if (!item.bypass_node.empty()) return;
     const auto resolved = canonical_under(sys_root / "class/qcom-battery", sys_root);
     if (resolved.empty()) return;
-    const fs::path p = resolved / "input_suspend";
-    if (!regular_non_symlink(p)) return;
-    if (::access(p.c_str(), R_OK | W_OK) != 0) return;
-    const std::string val = line(p.string());
-    if (val != "0" && val != "1") return;
-    item.bypass_node = p.string();
-    item.bypass_enable_val = "1";
-    item.bypass_disable_val = "0";
+
+    if (item.bypass_node.empty()) {
+        const fs::path p = resolved / "input_suspend";
+        if (regular_non_symlink(p) && ::access(p.c_str(), R_OK | W_OK) == 0) {
+            const std::string val = line(p.string());
+            if (val == "0" || val == "1") {
+                item.bypass_node = p.string();
+                item.bypass_enable_val = "1";
+                item.bypass_disable_val = "0";
+            }
+        }
+    }
+
+    if (item.typec_mode_node.empty()) {
+        const fs::path tc = resolved / "typec_mode";
+        if (regular_non_symlink(tc) && ::access(tc.c_str(), R_OK) == 0) {
+            item.typec_mode_node = tc.string();
+        }
+    }
+
+    // Qualcomm PM7250b / qti_battery_charger current cap fallback (restrict_chg + restrict_cur in uA)
+    // when standard power_supply/battery/constant_charge_current_max is absent.
+    if (item.charge_max_node.empty() && item.restrict_chg_node.empty()) {
+        const fs::path r_chg = resolved / "restrict_chg";
+        const fs::path r_cur = resolved / "restrict_cur";
+        if (regular_non_symlink(r_chg) && regular_non_symlink(r_cur) &&
+            ::access(r_chg.c_str(), R_OK | W_OK) == 0 &&
+            ::access(r_cur.c_str(), R_OK | W_OK) == 0) {
+            const std::string chg_val = line(r_chg.string());
+            uint64_t cur_val = 0;
+            if ((chg_val == "0" || chg_val == "1") &&
+                positive(line(r_cur.string()), cur_val) &&
+                cur_val >= 100000U && cur_val <= 20000000U) {
+                item.restrict_chg_node = r_chg.string();
+                item.restrict_cur_node = r_cur.string();
+            }
+        }
+    }
 }
 
 DiscoveredBatteryPaths find_unambiguous_battery_supply(const fs::path& sys_root) {
@@ -424,6 +456,14 @@ bool HardwareLongevityManager::rollback_battery_locked(
     if (battery_node_.empty()) return false;
 
     auto& store = BaselineStore::instance();
+    if (!restrict_chg_node_.empty()) {
+        if (!store.rollback(restrict_chg_node_)) return false;
+        const auto chg_audit = store.get_audit_trail();
+        const auto* chg_snap = find_snapshot(chg_audit, restrict_chg_node_);
+        if (!chg_snap || chg_snap->is_modified || line(restrict_chg_node_) != chg_snap->factory_value) {
+            return false;
+        }
+    }
     if (!store.rollback(battery_node_)) return false;
     const auto audit = store.get_audit_trail();
     const auto* snapshot = find_snapshot(audit, battery_node_);
@@ -528,6 +568,7 @@ void HardwareLongevityManager::initialize(const LongevityConfig& config) {
 void HardwareLongevityManager::discover_battery_node() {
     battery_dir_.clear();
     battery_node_.clear();
+    restrict_chg_node_.clear();
     battery_temp_node_.clear();
     battery_status_node_.clear();
     battery_current_node_.clear();
@@ -536,10 +577,11 @@ void HardwareLongevityManager::discover_battery_node() {
     bypass_node_.clear();
     bypass_enable_val_.clear();
     bypass_disable_val_.clear();
+    typec_mode_node_.clear();
 
     // Enumerate power-supply devices and select by the power_supply type ABI,
-    // never by a vendor device-directory name. Only the standardized charging
-    // current control is promoted to an actuator.
+    // never by a vendor device-directory name. Standardized constant_charge_current_max
+    // is preferred, with read-back-verified Qualcomm qcom-battery restrict_chg/restrict_cur fallback.
     const auto discovered = find_unambiguous_battery_supply(fs::path(root_));
     if (!discovered.valid) return;
 
@@ -552,23 +594,43 @@ void HardwareLongevityManager::discover_battery_node() {
     bypass_node_ = discovered.bypass_node;
     bypass_enable_val_ = discovered.bypass_enable_val;
     bypass_disable_val_ = discovered.bypass_disable_val;
+    typec_mode_node_ = discovered.typec_mode_node;
 
-    if ((config_.enable_battery_step_charging || config_.night_trickle_charge) &&
-        !discovered.charge_max_node.empty()) {
-        const std::string& candidate = discovered.charge_max_node;
-        uint64_t current = 0;
+    if (config_.enable_battery_step_charging || config_.night_trickle_charge) {
         auto& store = BaselineStore::instance();
-        // Standard Linux power_supply constant_charge_current_max is in microamperes (100 mA..20 A).
-        // Reject tiny non-uA enum/register values (e.g. "8" on Huaqin/MediaTek hq_chg_manager).
-        if (::access(candidate.c_str(), R_OK | W_OK) == 0 &&
-            positive(line(candidate), current) && current >= 100000U && current <= 20000000U &&
-            store.capture(candidate)) {
-            const auto audit = store.get_audit_trail();
-            const auto* snapshot = find_snapshot(audit, candidate);
-            if (snapshot && !snapshot->is_modified) {
-                battery_node_ = candidate;
-                charge_baseline_ua_ = current;
-                last_charge_ua_ = current;
+        if (!discovered.charge_max_node.empty()) {
+            const std::string& candidate = discovered.charge_max_node;
+            uint64_t current = 0;
+            // Standard Linux power_supply constant_charge_current_max is in microamperes (100 mA..20 A).
+            // Reject tiny non-uA enum/register values (e.g. "8" on Huaqin/MediaTek hq_chg_manager).
+            if (::access(candidate.c_str(), R_OK | W_OK) == 0 &&
+                positive(line(candidate), current) && current >= 100000U && current <= 20000000U &&
+                store.capture(candidate)) {
+                const auto audit = store.get_audit_trail();
+                const auto* snapshot = find_snapshot(audit, candidate);
+                if (snapshot && !snapshot->is_modified) {
+                    battery_node_ = candidate;
+                    charge_baseline_ua_ = current;
+                    last_charge_ua_ = current;
+                }
+            }
+        } else if (!discovered.restrict_chg_node.empty() && !discovered.restrict_cur_node.empty()) {
+            uint64_t cur_val = 0;
+            const std::string chg_val = line(discovered.restrict_chg_node);
+            if (chg_val == "0" &&
+                positive(line(discovered.restrict_cur_node), cur_val) &&
+                cur_val >= 100000U && cur_val <= 20000000U &&
+                store.capture(discovered.restrict_chg_node) &&
+                store.capture(discovered.restrict_cur_node)) {
+                const auto audit = store.get_audit_trail();
+                const auto* chg_snap = find_snapshot(audit, discovered.restrict_chg_node);
+                const auto* cur_snap = find_snapshot(audit, discovered.restrict_cur_node);
+                if (chg_snap && !chg_snap->is_modified && cur_snap && !cur_snap->is_modified) {
+                    restrict_chg_node_ = discovered.restrict_chg_node;
+                    battery_node_ = discovered.restrict_cur_node;
+                    charge_baseline_ua_ = cur_val;
+                    last_charge_ua_ = cur_val;
+                }
             }
         }
     }
@@ -778,11 +840,17 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
         auto& store = BaselineStore::instance();
         const auto battery_audit = store.get_audit_trail();
         const auto* battery_snapshot = find_snapshot(battery_audit, battery_node_);
+        const auto* restrict_snapshot = restrict_chg_node_.empty()
+            ? nullptr
+            : find_snapshot(battery_audit, restrict_chg_node_);
         if (!battery_snapshot ||
-            (battery_snapshot->is_modified && !battery_mutation_active_)) {
+            (battery_snapshot->is_modified && !battery_mutation_active_) ||
+            (!restrict_chg_node_.empty() &&
+             (!restrict_snapshot || (restrict_snapshot->is_modified && !battery_mutation_active_)))) {
             // A journaled charging mutation not owned by this manager must never be
             // treated as its OEM baseline, even if the current value looks familiar.
             battery_node_.clear();
+            restrict_chg_node_.clear();
             battery_stepped_ = false;
             return false;
         }
@@ -790,14 +858,18 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
         if (!positive(line(battery_node_), current)) {
             if (battery_mutation_active_) (void)rollback_battery_locked(releases);
             battery_node_.clear();
+            restrict_chg_node_.clear();
             battery_stepped_ = false;
             goto finish;
         }
-        if (current != last_charge_ua_) {
+        const bool restrict_state_changed = !restrict_chg_node_.empty() &&
+            (line(restrict_chg_node_) != (battery_stepped_ ? "1" : "0"));
+        if (current != last_charge_ua_ || restrict_state_changed) {
             // An OEM/thermal service changed the limit. Relinquish only after the
             // journal confirms ownership loss and the current value is preserved.
             if (battery_mutation_active_ && !rollback_battery_locked(releases)) goto finish;
             battery_node_.clear();
+            restrict_chg_node_.clear();
             battery_stepped_ = false;
             goto finish;
         }
@@ -852,10 +924,18 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
             const uint32_t safe_ma = cell_shield_gentle
                 ? std::min<uint32_t>(config_.stepped_charge_current_ma, 1200U)
                 : config_.stepped_charge_current_ma;
-            target = std::min<uint64_t>(
-                charge_baseline_ua_,
-                static_cast<uint64_t>(safe_ma) * uint64_t{1000});
-            if (target >= current) goto finish; // Never raise an OEM charging limit.
+            if (restrict_chg_node_.empty()) {
+                target = std::min<uint64_t>(
+                    charge_baseline_ua_,
+                    static_cast<uint64_t>(safe_ma) * uint64_t{1000});
+                if (target >= current) goto finish; // Never raise an OEM charging limit.
+            } else {
+                // qcom-battery restrict_cur is an active cap register gated by restrict_chg=1.
+                target = std::clamp<uint64_t>(
+                    static_cast<uint64_t>(safe_ma) * uint64_t{1000},
+                    uint64_t{300000},
+                    uint64_t{3000000});
+            }
             tx_id = battery_transaction_id_.empty()
                 ? ("battery-charge-" + std::to_string(++transaction_generation_))
                 : battery_transaction_id_;
@@ -900,16 +980,16 @@ finish:
         } else {
             if (battery_transaction_id_.empty()) battery_transaction_id_ = tx_id;
             auto& store = BaselineStore::instance();
-            const bool applied = store.apply_mutation(battery_node_, std::to_string(target));
+            const bool cur_applied = (target == charge_baseline_ua_ && !restrict_chg_node_.empty())
+                ? true
+                : store.apply_mutation(battery_node_, std::to_string(target));
             uint64_t readback = 0;
-            if (!positive(line(battery_node_), readback) || readback != target) {
-                battery_mutation_active_ = readback != charge_baseline_ua_;
-                if (battery_mutation_active_) {
-                    (void)rollback_battery_locked(releases);
-                } else {
-                    queue_power_release_if_idle_locked(releases);
-                }
-            } else if (!applied) {
+            const bool cur_ok = cur_applied && positive(line(battery_node_), readback) && readback == target;
+            bool chg_ok = true;
+            if (cur_ok && !restrict_chg_node_.empty()) {
+                chg_ok = store.apply_mutation(restrict_chg_node_, "1") && (line(restrict_chg_node_) == "1");
+            }
+            if (!cur_ok || !chg_ok) {
                 battery_mutation_active_ = true;
                 (void)rollback_battery_locked(releases);
             } else {
@@ -1101,13 +1181,24 @@ bool HardwareLongevityManager::apply_power_control(
 
         // Read live charger connection state so automatic gaming / thermal / charge-limit bypass
         // NEVER holds input_suspend=1 while running unplugged on battery ("Discharging").
-        // Note: once input_suspend=1 is written while plugged in, kernels report "Not charging" —
-        // keep an existing latch until unplugged ("Discharging"), cooled, or game exit.
+        // Note: standard power-path kernels report "Not charging" under input_suspend=1, whereas
+        // Qualcomm PM7250b VBUS-cut kernels report "Discharging" + usb/online=0 while USB-C CC
+        // (/sys/class/qcom-battery/typec_mode) still reports "Source attached...". When typec_mode
+        // is present, use physical CC attachment to prevent 1Hz ping-pong while still releasing
+        // immediately on physical cable unplug ("Nothing attached").
         const std::string batt_st = (!battery_status_node_.empty() && regular_non_symlink(battery_status_node_))
             ? line(battery_status_node_)
             : std::string{};
         const bool charger_active = (batt_st == "Charging" || batt_st == "Full");
-        const bool unplugged_discharging = (batt_st == "Discharging");
+        bool unplugged_discharging = (batt_st == "Discharging");
+        if (!typec_mode_node_.empty() && regular_non_symlink(typec_mode_node_)) {
+            const std::string tc = line(typec_mode_node_);
+            if (tc.rfind("Nothing attached", 0) == 0) {
+                unplugged_discharging = true;
+            } else if (bypass_active_ && tc.rfind("Source attached", 0) == 0) {
+                unplugged_discharging = false;
+            }
+        }
 
         // Charge ceiling hysteresis (3% band); automatically releases if cable is unplugged ("Discharging").
         // When Degraded-Cell Shield is active and user did not configure a custom limit, enforce a

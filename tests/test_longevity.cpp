@@ -631,6 +631,51 @@ int main() {
         assert(!mgr_qcom.is_bypass_active());
         assert(get(qcom_bp_dev / "input_suspend") == "0");
         assert(qcom_coord.active_leases().empty());
+
+        // 12b. PM7250b real-hardware behavior:
+        //      - typec_mode="Source attached (medium current)" prevents 1Hz ping-pong when
+        //        input_suspend=1 flips battery/status to "Discharging" at 85% charge limit,
+        //        and releases immediately when cable is physically unplugged ("Nothing attached").
+        //      - restrict_chg + restrict_cur enables Smart Charging 2.0 step-charging when
+        //        constant_charge_current_max is absent, with full readback & rollback.
+        put(qcom_bp_bat / "status", "Charging");
+        put(qcom_bp_bat / "capacity", "86");
+        put(qcom_bp_bat / "temp", "425");
+        put(qcom_bp_dev / "typec_mode", "Source attached (medium current)");
+        put(qcom_bp_dev / "restrict_chg", "0");
+        put(qcom_bp_dev / "restrict_cur", "1000000");
+
+        coreflow::HardwareLongevityManager mgr_pm7250(qcom_coord, qcom_bp_sys.string(), (root / "proc").string());
+        mgr_pm7250.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(!mgr_pm7250.battery_node_path().empty());
+        assert(mgr_pm7250.monitor_battery_thermals(45.0f));
+        assert(mgr_pm7250.is_battery_guarded());
+        assert(get(qcom_bp_dev / "restrict_chg") == "1");
+        assert(get(qcom_bp_dev / "restrict_cur") == "1500000");
+
+        // Cool down -> rolls back restrict_chg=0 and restrict_cur=1000000 cleanly
+        put(qcom_bp_bat / "temp", "370");
+        assert(mgr_pm7250.monitor_battery_thermals(38.0f));
+        assert(!mgr_pm7250.is_battery_guarded());
+        assert(get(qcom_bp_dev / "restrict_chg") == "0");
+        assert(get(qcom_bp_dev / "restrict_cur") == "1000000");
+
+        // Charge limit 85% engages at 86%; PM7250b flips status to "Discharging" under input_suspend=1
+        // -> MUST stay latched while typec_mode says "Source attached...", then release on "Nothing attached"
+        assert(mgr_pm7250.apply_power_control(false, false, false, 85, false));
+        assert(mgr_pm7250.is_bypass_active());
+        assert(get(qcom_bp_dev / "input_suspend") == "1");
+
+        put(qcom_bp_bat / "status", "Discharging");
+        assert(mgr_pm7250.apply_power_control(false, false, false, 85, false));
+        assert(mgr_pm7250.is_bypass_active()); // NO ping-pong while cable still attached!
+        assert(get(qcom_bp_dev / "input_suspend") == "1");
+
+        put(qcom_bp_dev / "typec_mode", "Nothing attached");
+        assert(mgr_pm7250.apply_power_control(false, false, false, 85, false));
+        assert(!mgr_pm7250.is_bypass_active()); // Released IMMEDIATELY on physical cable unplug!
+        assert(get(qcom_bp_dev / "input_suspend") == "0");
+        assert(qcom_coord.active_leases().empty());
     }
 
     fs::remove_all(root);
