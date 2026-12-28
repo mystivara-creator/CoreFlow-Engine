@@ -1,7 +1,6 @@
 package io.coreflow.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.coreflow.CoreFlowManager
@@ -82,26 +82,26 @@ private val LEARNING_STEP_COPY = mapOf(
 private fun formatTriggerLabel(trigger: String, prevVersion: String, isId: Boolean): String = when (trigger) {
     "fresh_install" -> if (isId) "Instalasi Baru" else "Fresh Install"
     "version_upgrade" -> if (prevVersion.isNotBlank()) {
-        if (isId) "Pembaruan dari v$prevVersion" else "Upgraded from v$prevVersion"
+        if (isId) "Upgrade v$prevVersion" else "From v$prevVersion"
     } else {
-        if (isId) "Pembaruan Versi" else "Version Upgrade"
+        if (isId) "Pembaruan" else "Upgraded"
     }
-    "kernel_changed" -> if (isId) "Perubahan Kernel" else "Kernel Changed"
-    "rom_changed" -> if (isId) "Pembaruan ROM" else "ROM Updated"
-    "manual_restart" -> if (isId) "Kalibrasi Ulang" else "Re-Calibrating"
-    else -> if (isId) "Kalibrasi Sistem" else "System Calibration"
+    "kernel_changed" -> if (isId) "Kernel Baru" else "Kernel Changed"
+    "rom_changed" -> if (isId) "ROM Baru" else "ROM Updated"
+    "manual_restart" -> if (isId) "Kalibrasi Ulang" else "Recalibrating"
+    else -> if (isId) "Kalibrasi" else "Calibration"
 }
 
 private fun formatRemainingText(remainingSec: Long, isId: Boolean): String {
     if (remainingSec <= 0L) {
-        return if (isId) "Menyelesaikan validasi akhir..." else "Finalizing readiness check..."
+        return if (isId) "Finalisasi..." else "Finalizing..."
     }
     val hours = remainingSec / 3600L
     val mins = (remainingSec % 3600L) / 60L
     return if (hours > 0L) {
-        if (isId) "~${hours}j ${mins}m tersisa (24–48 jam)" else "~${hours}h ${mins}m left (24–48h window)"
+        if (isId) "~${hours}j ${mins}m tersisa" else "~${hours}h ${mins}m left"
     } else {
-        if (isId) "~${mins.coerceAtLeast(1L)} menit tersisa" else "~${mins.coerceAtLeast(1L)} min left"
+        if (isId) "~${mins.coerceAtLeast(1L)}m tersisa" else "~${mins.coerceAtLeast(1L)}m left"
     }
 }
 
@@ -117,50 +117,70 @@ fun SystemLearningCard(
     val blueInk = IosPalette.blue(dark)
     val greenInk = IosPalette.green(dark)
     val orangeInk = IosPalette.orange(dark)
-    var expanded by remember(learning.active) { mutableStateOf(learning.active) }
+    var expanded by remember(learning.active) { mutableStateOf(false) }
 
     if (learning.active) {
-        IosGroupedCard(insideMargin = PaddingValues(16.dp)) {
+        val currentStep = learning.steps.firstOrNull { it.id == learning.currentStepId }
+            ?: learning.steps.firstOrNull { it.status == "in_progress" }
+        val currentCopy = currentStep?.let { LEARNING_STEP_COPY[it.id] }
+        val currentTitle = currentCopy?.let { if (isIndonesian) it.titleId else it.titleEn }
+            ?: currentStep?.id.orEmpty()
+
+        IosGroupedCard(
+            insideMargin = PaddingValues(16.dp),
+            onClick = { expanded = !expanded },
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))
-                        .background(blueInk.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .background(blueInk.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = formatTriggerLabel(learning.trigger, learning.previousVersion, isIndonesian),
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
                         color = blueInk,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(99.dp))
-                        .background(greenInk.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .background(greenInk.copy(alpha = 0.14f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = if (isIndonesian) "Aktif · Kalibrasi & Koreksi" else "Active · Self-Calibrating",
+                        text = if (isIndonesian) "Aktif · Kalibrasi" else "Active · Calibrating",
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
                         color = greenInk,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = if (expanded) "▲" else "▼",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
             }
 
             Spacer(Modifier.height(10.dp))
 
             Text(
                 text = if (isIndonesian) {
-                    "CoreFlow aktif sambil mengamati & mengkoreksi sistem Anda"
+                    "Kalibrasi & Koreksi Mandiri Aktif"
                 } else {
-                    "CoreFlow is active while observing & self-correcting your system"
+                    "Active Calibration & Self-Correction"
                 },
                 style = MiuixTheme.textStyles.headline2,
                 fontWeight = FontWeight.Bold,
@@ -171,9 +191,9 @@ fun SystemLearningCard(
 
             Text(
                 text = if (isIndonesian) {
-                    "Optimasi dan proteksi sudah berjalan sejak awal. Selama 1–2 hari ke depan, daemon mengamati hasil nyata untuk mengkalibrasi dan mengkoreksi keputusan secara mandiri."
+                    "Optimasi sudah bekerja sejak awal. Kalibrasi 24–48 jam berjalan di latar untuk memperhalus koreksi otomatis."
                 } else {
-                    "Optimization and protection are active immediately. Over the next 1–2 days, the daemon observes real outcomes to calibrate and self-correct autonomously."
+                    "Optimization is already live. 24–48h background calibration continuously sharpens self-correction."
                 },
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -183,23 +203,28 @@ fun SystemLearningCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = if (isIndonesian) {
-                        "Langkah ${learning.completedSteps}/${learning.totalSteps} selesai (${learning.overallProgressPct}%)"
+                        "${learning.completedSteps}/${learning.totalSteps} langkah · ${learning.overallProgressPct}%"
                     } else {
-                        "${learning.completedSteps}/${learning.totalSteps} steps done (${learning.overallProgressPct}%)"
+                        "${learning.completedSteps}/${learning.totalSteps} steps · ${learning.overallProgressPct}%"
                     },
                     style = MiuixTheme.textStyles.footnote1,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = formatRemainingText(learning.remainingSec, isIndonesian),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
 
@@ -209,29 +234,67 @@ fun SystemLearningCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(7.dp)
+                    .height(6.dp)
                     .clip(RoundedCornerShape(99.dp))
                     .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progressFraction)
-                        .height(7.dp)
+                        .height(6.dp)
                         .clip(RoundedCornerShape(99.dp))
                         .background(blueInk),
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                learning.steps.forEach { step ->
-                    LearningStepRow(
-                        step = step,
-                        isIndonesian = isIndonesian,
-                        blueInk = blueInk,
-                        greenInk = greenInk,
+            if (!expanded && currentStep != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.045f))
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(blueInk),
                     )
+                    Text(
+                        text = currentTitle,
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${currentStep.progressPct}%",
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.SemiBold,
+                        color = blueInk,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+
+            if (expanded && learning.steps.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    learning.steps.forEach { step ->
+                        LearningStepRow(
+                            step = step,
+                            isIndonesian = isIndonesian,
+                            blueInk = blueInk,
+                            greenInk = greenInk,
+                        )
+                    }
                 }
             }
 
@@ -239,34 +302,44 @@ fun SystemLearningCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (isIndonesian) {
-                        "Sudah aktif · 24–48j untuk koreksi presisi."
-                    } else {
-                        "Already active · 24–48h sharpens calibration."
-                    },
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .border(
-                            width = 1.dp,
-                            color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(10.dp),
-                        )
-                        .clickable(enabled = !busy, onClick = onSkip)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
                 ) {
                     Text(
-                        text = if (isIndonesian) "Selesaikan Kalibrasi" else "Finish Calibration",
+                        text = if (expanded) {
+                            if (isIndonesian) "Sembunyikan" else "Hide Steps"
+                        } else {
+                            if (isIndonesian) "Detail (${learning.totalSteps})" else "Details (${learning.totalSteps})"
+                        },
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.09f))
+                        .clickable(enabled = !busy, onClick = onSkip)
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = if (isIndonesian) "Selesaikan" else "Finish",
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -298,6 +371,9 @@ fun SystemLearningCard(
                             style = MiuixTheme.textStyles.body2,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         Box(
                             modifier = Modifier
@@ -310,6 +386,8 @@ fun SystemLearningCard(
                                 style = MiuixTheme.textStyles.footnote1,
                                 fontWeight = FontWeight.Bold,
                                 color = accent,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -377,34 +455,35 @@ fun SystemLearningCard(
                 Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = if (isIndonesian) {
-                            "Jejak langkah (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount}x evaluasi"
+                            "Jejak (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount}x eval"
                         } else {
-                            "Learning trail (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount} evals"
+                            "Trail (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount} evals"
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .border(
-                                width = 1.dp,
-                                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.18f),
-                                shape = RoundedCornerShape(8.dp),
-                            )
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                             .clickable(enabled = !busy, onClick = onRestart)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = if (isIndonesian) "Amati Ulang" else "Re-Observe",
+                            text = if (isIndonesian) "Kalibrasi Ulang" else "Recalibrate",
                             style = MiuixTheme.textStyles.footnote1,
                             fontWeight = FontWeight.SemiBold,
                             color = blueInk,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -447,10 +526,10 @@ private fun LearningStepRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isCurrent) blueInk.copy(alpha = 0.10f)
+                if (isCurrent) blueInk.copy(alpha = 0.09f)
                 else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.04f),
             )
-            .padding(11.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -459,7 +538,7 @@ private fun LearningStepRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(9.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
                     .background(dotColor),
             )
@@ -479,6 +558,8 @@ private fun LearningStepRow(
                 style = MiuixTheme.textStyles.footnote1,
                 fontWeight = FontWeight.SemiBold,
                 color = if (isDone) greenInk else if (isCurrent) blueInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                softWrap = false,
             )
         }
         if (desc.isNotBlank()) {
@@ -497,7 +578,8 @@ private fun LearningStepRow(
                 style = MiuixTheme.textStyles.footnote1,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f),
+                lineHeight = 15.sp,
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.80f),
             )
         }
     }

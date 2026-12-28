@@ -975,7 +975,7 @@ int ControlLoopOrchestrator::run() {
             clock_epoch_ms(), "context", "ConfigReload",
             config.inspection_mode ? "Paused (OEM A/B inspection mode)"
                                    : (std::string("Zero-Profile Autonomous") +
-                                      (config.bypass_charging ? " · Bypass ON" : "")),
+                                      (config.bypass_charging ? " | Bypass ON" : "")),
             "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
         live_status.episodes = decision_journal.recent(16U);
         if (!sim_mode) {
@@ -2439,8 +2439,8 @@ int ControlLoopOrchestrator::run() {
                                     decision_journal.record(
                                         epoch_now_ms(), "sovereign", "TamperResync",
                                         "Perintah " + action + " pada " + node +
-                                            (resynced ? " · Sinkronisasi & kunci 0444 dipulihkan"
-                                                      : " · Karantina dibersihkan"),
+                                            (resynced ? " | Sinkronisasi & kunci 0444 dipulihkan"
+                                                      : " | Karantina dibersihkan"),
                                         "verified", live_status.soc_temp, live_status.render_pressure,
                                         live_status.capacity_scale);
                                     live_status.locked_nodes = baseline.locked_node_count();

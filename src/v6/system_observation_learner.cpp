@@ -600,7 +600,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
             st.status = done ? LearningStepStatus::Completed
                              : (s.steps[0].status == LearningStepStatus::Completed ? LearningStepStatus::InProgress : LearningStepStatus::Pending);
             st.progress_pct = done ? 100U : static_cast<uint32_t>(std::clamp(std::lround(std::max(bin_p, time_p) * 100.0), 5L, 99L));
-            st.detail = std::to_string(bins) + "/6 V/f bins populated (" + std::to_string(conf) + "% conf)";
+            st.detail = std::to_string(bins) + "/8 V/f bins populated (" + std::to_string(conf) + "% conf)";
         }
     }
 
@@ -666,7 +666,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
                 ? LearningStepStatus::InProgress
                 : LearningStepStatus::Pending;
             st.progress_pct = static_cast<uint32_t>(std::clamp(std::lround(time_p * 95.0), 0L, 95L));
-            st.detail = "Engine active now · self-correction calibration (" + format_hours(s.remaining_sec) + " left)";
+            st.detail = "Engine active now | self-correction calibration (" + format_hours(s.remaining_sec) + " left)";
         }
     }
 
