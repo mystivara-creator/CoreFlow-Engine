@@ -701,10 +701,14 @@ fun HomeTab(
                         IosInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
                         Spacer(Modifier.height(11.dp))
 
+                        val isChargePauseMode = status?.batteryPower?.bypassMode == "charge_pause"
                         LiteProtectionRow(
                             title = if (strings.isIndonesian) "Efisiensi Daya & Baterai" else "Battery & Power Efficiency",
                             detail = when {
                                 !isActive -> if (strings.isIndonesian) "Penghematan otonom tidak aktif" else "Autonomous power saving inactive"
+                                isBypassNow && isChargePauseMode ->
+                                    if (strings.isIndonesian) "Jeda Cas (VBUS Cut) aktif · Pengisian ditahan sementara"
+                                    else "Charge Pause (VBUS Cut) active · Charging paused"
                                 isBypassNow -> if (strings.isIndonesian) "Bypass Charging aktif · Baterai tetap dingin" else "Bypass Charging active · Battery stays cool"
                                 pwrW != null -> if (strings.isIndonesian) "Konsumsi ${String.format(Locale.US, "%.1f W", pwrW)} · Otomatis hemat saat diam" else "Drawing ${String.format(Locale.US, "%.1f W", pwrW)} · Auto-saving when idle"
                                 else -> if (strings.isIndonesian) "Menyesuaikan daya secara otomatis" else "Balancing power draw automatically"

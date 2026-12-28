@@ -6,7 +6,7 @@ Dokumen ini satu-satunya "peta" cara CoreFlow berpikir dan bekerja. Isinya dibag
 
 ## 1. Satu kalimat
 
-> CoreFlow adalah **pengendali umpan-balik tertutup**: ia mengukur kondisi fisik dan beban perangkat, mempelajari karakteristik sistem selama 1–2 hari (tanpa mutasi), memutuskan **berapa banyak daya yang boleh dipakai sekarang** (satu skalar `capacity_scale`), lalu menerjemahkannya ke batas-batas kernel yang aman, adil lintas-SoC (Qualcomm / Exynos / Tensor / MediaTek), bisa di-rollback, dan tidak melawan OEM.
+> CoreFlow adalah **pengendali umpan-balik tertutup**: ia mengukur kondisi fisik dan beban perangkat, langsung mengoptimasi secara otonom pasca-boot sambil menjalankan overlay kalibrasi & koreksi mandiri 1–2 hari, memutuskan **berapa banyak daya yang boleh dipakai sekarang** (satu skalar `capacity_scale`), lalu menerjemahkannya ke batas-batas kernel yang aman, adil lintas-SoC (Qualcomm / Exynos / Tensor / MediaTek), bisa di-rollback, dan tidak melawan OEM.
 
 Tidak ada profil, mode manual, atau per-app preset. Perilaku muncul dari fisika dan telemetri.
 
@@ -24,10 +24,10 @@ flowchart TD
       CE["ContextEngine<br/>sentuhan, foreground, launch, game, media"]
       BP["BatteryPower<br/>arus, tegangan, mW, %"]
     end
-    subgraph U["2. UNDERSTAND (estimasi & observasi)"]
+    subgraph U["2. UNDERSTAND (estimasi & kalibrasi)"]
       TT["ThermalTrend + ThermalModel (Rust)<br/>EWMA tau=15s, velocity, Adaptive-RLS RC<br/>(R_theta, tau, T_amb, P_budget)"]
       AI["Prediktor beban<br/>RLS / CFW2 / ONNX, jank risk"]
-      DNA["AppDnaStore + SystemObservationLearner<br/>bias per-app + observasi 1-2 hari & self-eval 6j/15m"]
+      DNA["AppDnaStore + SystemObservationLearner<br/>bias per-app + overlay kalibrasi 1-2 hari & self-eval 6j/15m"]
       OR["Orchestrator (Rust)<br/>regime: GPU-bound, CPU-draw, IO-starved, hotspot"]
     end
     subgraph D["3. DECIDE (hukum kendali)"]
@@ -43,7 +43,7 @@ flowchart TD
       MC["MutationCoordinator<br/>satu jalur tulis & karantina anti-tamper"]
       BS["BaselineStore CFJ4<br/>nilai pabrik + rollback"]
       OEM["OEM Collaboration Map<br/>yield saat OEM menulis node yang sama"]
-      HS["Hard cutoff + Tamper Guard + Boot Calm + Observation Sanctuary"]
+      HS["Hard cutoff + Tamper Guard + Boot Calm + Calibration Overlay"]
     end
     subgraph O["6. OBSERVE"]
       DJ["DecisionJournal (episodes)"]

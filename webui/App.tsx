@@ -743,8 +743,8 @@ export const App: React.FC = () => {
       }
       setFeedback(
         isId
-          ? 'Observasi dilewati. Optimasi otonom & evaluasi mandiri kini aktif.'
-          : 'Observation skipped. Autonomous optimization & self-evaluation active.'
+          ? 'Kalibrasi awal diselesaikan · evaluasi & koreksi mandiri berkala 6 jam aktif.'
+          : 'Initial calibration finalized · continuous 6-hour self-evaluation active.'
       );
     } catch (err) {
       setErrorMsg(`Learning skip failed: ${String(err)}`);
@@ -775,8 +775,8 @@ export const App: React.FC = () => {
       }
       setFeedback(
         isId
-          ? 'Daemon mulai mengamati ulang sistem Anda selama 1–2 hari penuh.'
-          : 'Daemon restarted 1–2 day zero-mutation system observation.'
+          ? 'Kalibrasi & koreksi mandiri 1–2 hari dimulai ulang (optimasi tetap aktif).'
+          : 'Restarted 1–2 day active calibration & self-correction overlay.'
       );
     } catch (err) {
       setErrorMsg(`Learning restart failed: ${String(err)}`);

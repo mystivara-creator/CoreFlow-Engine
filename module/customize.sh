@@ -492,7 +492,7 @@ elif [ -f "$DEFAULT_CONF" ] && [ ! -L "$DEFAULT_CONF" ]; then
 fi
 
 if [ -z "$PREV_VERSION" ] || [ "$PREV_VERSION" != "$MODULE_VERSION" ]; then
-    log_item "LEARN" "24–48h zero-mutation observation will calibrate to your device before active tuning"
+    log_item "LEARN" "Active tuning starts right after boot; 24–48h calibration overlay will self-correct continuously"
 fi
 
 # Persist read-only preflight log

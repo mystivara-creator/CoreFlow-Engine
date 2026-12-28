@@ -610,7 +610,7 @@ object CoreFlowManager {
             "thermal_emergency" -> if (isIndonesian) "Darurat Termal" else "Thermal Emergency"
             "thermal_guard" -> "Thermal Guard"
             "boot_settle" -> if (isIndonesian) "Tenang Pasca-Boot" else "Boot Settle"
-            "system_learning" -> if (isIndonesian) "Mengamati Sistem (1-2 Hari)" else "Observing System (1-2 Days)"
+            "system_learning" -> if (isIndonesian) "Kalibrasi Aktif (1-2 Hari)" else "Active Calibration (1-2 Days)"
             "excluded_oem" -> if (isIndonesian) "Stock OEM (Dikecualikan)" else "Stock OEM (Excluded)"
             "screen_off" -> if (isIndonesian) "Layar Mati" else "Screen Off"
             "gaming_3d" -> if (isIndonesian) "3D Gaming Otomatis" else "Auto 3D Gaming"

@@ -2317,7 +2317,7 @@ int ControlLoopOrchestrator::run() {
             if (system_learner.observe_tick(obs_in)) {
                 decision_journal.record(
                     obs_in.now_epoch_ms, "learning", "SystemLearningComplete",
-                    "Completed multi-day observation phase; activating autonomous optimization & continuous self-evaluation",
+                    "Completed 24-48h calibration overlay; continuous 6h self-evaluation & drift correction active",
                     "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
             }
             live_status.system_learning = system_learner.snapshot();

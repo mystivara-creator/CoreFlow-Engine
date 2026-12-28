@@ -2,12 +2,12 @@
  * @file system_observation_learner.hpp
  * @brief CoreFlow v6.2+: Multi-Day System Observation & Continuous Self-Evaluation Engine.
  *
- * On fresh install, version upgrade, or kernel/ROM change, CoreFlow enters a zero-mutation
- * 24-48 hour observation sanctuary so the daemon learns the user's real usage patterns,
- * thermal envelope, silicon EDP curve, memory/ZRAM baseline, and App DNA before actively
- * mutating kernel/sysfs parameters.
+ * On fresh install, version upgrade, or kernel/ROM change, CoreFlow runs a non-blocking
+ * 24-48 hour active calibration & self-correction overlay while the autonomous daemon
+ * protects and tunes the device immediately after BOOT_SETTLE. During this window, it
+ * calibrates the thermal RC model, silicon EDP knee, memory/ZRAM baseline, and App DNA.
  *
- * After graduating to autonomous operation, the engine continues periodic independent
+ * After graduating from initial calibration, the engine continues periodic independent
  * self-evaluation (health scoring, baseline drift detection, and causal effectiveness checks).
  *
  * @license Apache-2.0

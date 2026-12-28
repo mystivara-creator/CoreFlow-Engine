@@ -442,11 +442,11 @@ fun SystemTab(
                     IosSwitchRow(
                         checked = notifLearningEnabled,
                         onCheckedChange = onToggleNotifLearning,
-                        title = if (strings.isIndonesian) "Observasi & Evaluasi Mandiri" else "Observation & Self-Evaluation",
+                        title = if (strings.isIndonesian) "Kalibrasi & Evaluasi Mandiri" else "Calibration & Self-Evaluation",
                         summary = if (strings.isIndonesian) {
-                            "Status selesai observasi 24–48 jam dan deteksi drift sistem"
+                            "Status selesai kalibrasi 24–48 jam dan deteksi drift sistem"
                         } else {
-                            "24–48h observation completion and self-evaluation drift alerts"
+                            "24–48h calibration completion and self-evaluation drift alerts"
                         },
                         leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                     )

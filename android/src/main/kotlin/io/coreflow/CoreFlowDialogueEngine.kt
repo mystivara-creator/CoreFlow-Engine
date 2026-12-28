@@ -179,13 +179,17 @@ object CoreFlowDialogueEngine {
                 val tempStr = formatTemp(status?.socTempCelsius ?: -1f)
                 val scalePct = ((status?.capacityScale ?: 1f) * 100f).toInt().coerceIn(0, 100)
                 val busNodes = status?.coupledOrchestration?.memoryBusNodes ?: 0
-                val bypassNote = if (status?.batteryPower?.bypassSupported == true) {
+                val bypassNote = if (status?.batteryPower?.bypassSupported == true &&
+                    status.batteryPower.bypassHardwareVerified
+                ) {
+                    val labelId = if (status.batteryPower.bypassMode == "charge_pause") "Jeda Cas (VBUS Cut)" else "Bypass Charging"
+                    val labelEn = if (status.batteryPower.bypassMode == "charge_pause") "Charge Pause (VBUS Cut)" else "Bypass Charging"
                     if (isIndonesian) {
-                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · Bypass Charging siap/aktif"
-                        else " · Bypass Charging tersedia di tab Sistem"
+                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · $labelId siap/aktif"
+                        else " · $labelId tersedia di tab Kontrol"
                     } else {
-                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · Bypass Charging armed/active"
-                        else " · Bypass Charging available in System tab"
+                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · $labelEn armed/active"
+                        else " · $labelEn available in Control tab"
                     }
                 } else ""
                 val reply = if (isIndonesian) {

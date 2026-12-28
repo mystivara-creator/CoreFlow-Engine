@@ -1321,14 +1321,13 @@ bool HardwareLongevityManager::apply_power_control(
             ceiling_latched_ = false;
             gaming_thermal_bypass_latched_ = false;
             soc_floor_latched_ = false;
-            const bool want_any = manual_bypass || (bypass_on_gaming && gaming_mode) ||
-                                  (auto_gaming_thermal_bypass && gaming_mode) ||
-                                  (sanitized_limit > 0U);
+            const bool explicit_user_request =
+                manual_bypass || (bypass_on_gaming && gaming_mode) || (sanitized_limit > 0U);
             const bool released = !bypass_active_ || rollback_bypass_locked(releases);
             if (!bypass_active_) {
-                bypass_reason_ = want_any ? "unverified_device" : "off";
+                bypass_reason_ = explicit_user_request ? "unverified_device" : "off";
             }
-            immediate_result = want_any ? false : released;
+            immediate_result = explicit_user_request ? false : released;
             goto finish;
         }
 

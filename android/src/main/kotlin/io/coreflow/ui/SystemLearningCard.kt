@@ -44,14 +44,14 @@ private val LEARNING_STEP_COPY = mapOf(
     "hardware_baseline" to LearningStepCopy(
         titleId = "1. Pemetaan Hardware & Baseline OEM",
         titleEn = "1. Hardware & OEM Baseline Mapping",
-        descId = "Membaca SoC, kernel (termasuk Umbrella Kernel), CPU/GPU, ZRAM, serta nilai bawaan swappiness & MGLRU pabrikan tanpa mengubah sistem.",
-        descEn = "Reads SoC, kernel (including Umbrella Kernel), CPU/GPU, ZRAM, and factory swappiness & MGLRU baselines without mutating the system.",
+        descId = "Membaca SoC, kernel (termasuk Umbrella Kernel), CPU/GPU, ZRAM, serta mengunci baseline swappiness & MGLRU pabrikan agar rollback selalu 100% utuh.",
+        descEn = "Reads SoC, kernel (including Umbrella Kernel), CPU/GPU, ZRAM, and snapshots factory swappiness & MGLRU baselines for 100% lossless rollback.",
     ),
     "thermal_characterization" to LearningStepCopy(
         titleId = "2. Karakterisasi Termal & Daya Sasis",
         titleEn = "2. Thermal & Chassis Power Characterization",
-        descId = "Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) agar pengendalian suhu kelak akurat.",
-        descEn = "Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) for accurate future thermal pacing.",
+        descId = "Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) untuk memperhalus pengendalian suhu secara mandiri.",
+        descEn = "Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) to sharpen live thermal pacing.",
     ),
     "silicon_edp_profiling" to LearningStepCopy(
         titleId = "3. Pemetaan Kurva Efisiensi Silikon (EDP)",
@@ -62,8 +62,8 @@ private val LEARNING_STEP_COPY = mapOf(
     "memory_storage_baseline" to LearningStepCopy(
         titleId = "4. Observasi Pola Memori, ZRAM & Storage",
         titleEn = "4. Memory, ZRAM & Storage Pattern Observation",
-        descId = "Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM bawaan agar penyesuaian memori tidak pernah memicu thrashing.",
-        descEn = "Records baseline RAM pressure, file refaults, direct reclaim, and ZRAM usage so future VM tuning never triggers thrashing.",
+        descId = "Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM agar koreksi memori otomatis mencegah thrashing.",
+        descEn = "Records live RAM pressure, file refaults, direct reclaim, and ZRAM patterns so self-correcting VM tuning prevents thrashing.",
     ),
     "usage_app_dna" to LearningStepCopy(
         titleId = "5. Pembelajaran Kebiasaan & App DNA Pengguna",
@@ -72,10 +72,10 @@ private val LEARNING_STEP_COPY = mapOf(
         descEn = "Learns frequently used apps across daily periods, interactive vs gaming habits, and natural display frame cadence.",
     ),
     "autonomous_readiness" to LearningStepCopy(
-        titleId = "6. Validasi Kesiapan & Aktivasi Otonom",
-        titleEn = "6. Autonomous Readiness & Activation",
-        descId = "Memastikan observasi penuh 24–48 jam terpenuhi, lalu mengaktifkan optimasi otonom dengan evaluasi mandiri berkala setiap 6 jam.",
-        descEn = "Verifies the full 24–48h observation cycle, then activates autonomous optimization with continuous 6-hour self-evaluation.",
+        titleId = "6. Validasi Kalibrasi & Evaluasi Mandiri 6 Jam",
+        titleEn = "6. Calibration Validation & 6h Self-Evaluation",
+        descId = "CoreFlow sudah aktif mengoptimasi sejak awal; setelah 24–48 jam kalibrasi selesai, daemon beralih ke audit & koreksi drift otomatis setiap 6 jam.",
+        descEn = "CoreFlow is already actively tuning; once 24–48h calibration completes, it graduates to continuous 6-hour drift self-correction.",
     ),
 )
 
@@ -88,8 +88,8 @@ private fun formatTriggerLabel(trigger: String, prevVersion: String, isId: Boole
     }
     "kernel_changed" -> if (isId) "Perubahan Kernel" else "Kernel Changed"
     "rom_changed" -> if (isId) "Pembaruan ROM" else "ROM Updated"
-    "manual_restart" -> if (isId) "Kalibrasi Ulang" else "Re-Observing"
-    else -> if (isId) "Observasi Sistem" else "System Observation"
+    "manual_restart" -> if (isId) "Kalibrasi Ulang" else "Re-Calibrating"
+    else -> if (isId) "Kalibrasi Sistem" else "System Calibration"
 }
 
 private fun formatRemainingText(remainingSec: Long, isId: Boolean): String {
@@ -244,9 +244,9 @@ fun SystemLearningCard(
             ) {
                 Text(
                     text = if (isIndonesian) {
-                        "Disarankan tunggu 24–48 jam."
+                        "Sudah aktif · 24–48j untuk koreksi presisi."
                     } else {
-                        "24–48h wait recommended."
+                        "Already active · 24–48h sharpens calibration."
                     },
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -263,7 +263,7 @@ fun SystemLearningCard(
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = if (isIndonesian) "Lewati & Aktifkan" else "Skip & Activate",
+                        text = if (isIndonesian) "Selesaikan Kalibrasi" else "Finish Calibration",
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface,
@@ -316,9 +316,9 @@ fun SystemLearningCard(
                     Text(
                         text = learning.selfEvaluation.summary.ifBlank {
                             if (isIndonesian) {
-                                "Observasi selesai · evaluasi berkala setiap 6 jam"
+                                "Kalibrasi selesai · evaluasi & koreksi berkala setiap 6 jam"
                             } else {
-                                "Observation complete · self-evaluating every 6h"
+                                "Calibration complete · self-evaluating every 6h"
                             }
                         },
                         style = MiuixTheme.textStyles.footnote1,

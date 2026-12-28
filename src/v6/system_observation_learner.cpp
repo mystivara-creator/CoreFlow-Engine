@@ -274,19 +274,19 @@ void SystemObservationLearner::initialize(const std::string& state_dir,
         reset_fresh_observation_state();
         trigger_ = "version_upgrade";
         previous_version_ = stored_engine;
-        self_eval_.summary = "Re-observing system after upgrade from v" + stored_engine;
+        self_eval_.summary = "Active calibration overlay after upgrade from v" + stored_engine;
         (void)persist_state_file();
     } else if (!stored_kernel.empty() && !kernel_version.empty() && stored_kernel != kernel_version) {
         reset_fresh_observation_state();
         trigger_ = "kernel_changed";
         previous_version_ = stored_engine;
-        self_eval_.summary = "Re-observing system after kernel change";
+        self_eval_.summary = "Active calibration overlay after kernel change";
         (void)persist_state_file();
     } else if (!stored_rom.empty() && !rom_fingerprint.empty() && stored_rom != rom_fingerprint) {
         reset_fresh_observation_state();
         trigger_ = "rom_changed";
         previous_version_ = stored_engine;
-        self_eval_.summary = "Re-observing system after ROM update";
+        self_eval_.summary = "Active calibration overlay after ROM update";
         (void)persist_state_file();
     } else {
         if (started_epoch_ms_ == 0ULL) started_epoch_ms_ = now_epoch_ms;

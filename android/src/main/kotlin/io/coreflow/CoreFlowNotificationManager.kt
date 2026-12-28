@@ -111,13 +111,13 @@ object CoreFlowNotificationManager {
             },
             NotificationChannel(
                 CHANNEL_LEARNING,
-                if (isId) "Observasi & Evaluasi Mandiri" else "Observation & Self-Evaluation",
+                if (isId) "Kalibrasi & Evaluasi Mandiri" else "Calibration & Self-Evaluation",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = if (isId) {
-                    "Status penyelesaian fase observasi sistem 24-48 jam dan deteksi drift"
+                    "Status selesai kalibrasi sistem 24-48 jam dan deteksi drift"
                 } else {
-                    "Completion alerts for 24-48h system observation and self-evaluation drift"
+                    "Completion alerts for 24-48h system calibration and self-evaluation drift"
                 }
             },
         )
@@ -286,20 +286,34 @@ object CoreFlowNotificationManager {
         }
         lastThermalGuard = tgActive
 
-        // 2. Bypass Charging transition (manual, gaming, or gaming_thermal >= 39.5C)
+        // 2. Bypass Charging / Charge Pause transition (manual, gaming, or gaming_thermal >= 39.5C)
         val bpActive = status.batteryPower.bypassActive
         val bpReason = status.batteryPower.bypassReason
+        val isChargePause = status.batteryPower.bypassMode == "charge_pause"
         if (bpActive && (!lastBypassActive || bpReason != lastBypassReason) &&
             canPost("bypass:$bpReason", nowMs, THERMAL_COOLDOWN_MS)
         ) {
-            val title = if (isId) "Bypass Charging Aktif" else "Bypass Charging Active"
+            val title = if (isChargePause) {
+                if (isId) "Jeda Cas Aktif (VBUS Cut)" else "Charge Pause Active (VBUS Cut)"
+            } else {
+                if (isId) "Bypass Charging Aktif" else "Bypass Charging Active"
+            }
             val body = when (bpReason) {
-                "gaming_thermal" -> if (isId) {
+                "gaming_thermal" -> if (isChargePause) {
+                    if (isId) {
+                        "Suhu baterai ≥39.5°C saat gaming. Pengisian dijeda sementara (VBUS Cut) untuk meredam panas."
+                    } else {
+                        "Battery ≥39.5°C while gaming. Charging paused (VBUS Cut) to reduce heat."
+                    }
+                } else if (isId) {
                     "Suhu baterai ≥39.5°C saat gaming. Daya dialihkan langsung ke sistem untuk mencegah panas."
                 } else {
                     "Battery ≥39.5°C while gaming. Routing power directly to system to prevent heat."
                 }
-                "gaming" -> if (isId) {
+                "gaming" -> if (isChargePause) {
+                    if (isId) "Jeda cas otomatis (VBUS Cut) aktif selama sesi gaming."
+                    else "Automatic Charge Pause (VBUS Cut) active during gaming session."
+                } else if (isId) {
                     "Bypass otomatis aktif selama sesi gaming."
                 } else {
                     "Automatic bypass active during gaming session."
@@ -309,7 +323,10 @@ object CoreFlowNotificationManager {
                 } else {
                     "Degraded-Cell Shield capped charging at 80% to protect the weakened battery cell."
                 }
-                else -> if (isId) {
+                else -> if (isChargePause) {
+                    if (isId) "Pengisian baterai dijeda sementara (VBUS Cut) untuk menjaga suhu & batas cas."
+                    else "Battery charging paused (VBUS Cut) to protect battery temperature & charge ceiling."
+                } else if (isId) {
                     "Pengisian baterai dijeda; perangkat ditenagai langsung dari charger."
                 } else {
                     "Battery charging paused; device powered directly from charger."
@@ -381,13 +398,15 @@ object CoreFlowNotificationManager {
 
         val sl = status.systemLearning
         val prevActive = lastLearningActive
-        if (prevActive == true && !sl.active && sl.phase == "completed") {
+        if (prevActive == true && !sl.active &&
+            (sl.phase == "active_self_evaluating" || sl.phase == "completed")
+        ) {
             if (canPost("learning_complete", nowMs, THERMAL_COOLDOWN_MS)) {
-                val title = if (isId) "Observasi Sistem Selesai" else "System Observation Complete"
+                val title = if (isId) "Kalibrasi Sistem Selesai" else "System Calibration Complete"
                 val body = if (isId) {
-                    "CoreFlow telah selesai mempelajari karakter perangkat Anda dan beralih ke optimasi otonom penuh."
+                    "CoreFlow selesai memetakan perangkat Anda dan kini menjalankan evaluasi & koreksi mandiri berkala tiap 6 jam."
                 } else {
-                    "CoreFlow finished learning your device baseline and is now in full autonomous tuning."
+                    "CoreFlow finished calibrating to your device and is now running continuous 6-hour self-evaluation."
                 }
                 postNotification(context, CHANNEL_LEARNING, ID_LEARNING, title, body, highPriority = false)
             }

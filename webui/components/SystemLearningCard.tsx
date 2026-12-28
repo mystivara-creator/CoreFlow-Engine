@@ -21,14 +21,14 @@ const STEP_COPY: Record<string, StepCopy> = {
   hardware_baseline: {
     titleId: '1. Pemetaan Hardware & Baseline OEM',
     titleEn: '1. Hardware & OEM Baseline Mapping',
-    descId: 'Membaca SoC, kernel (termasuk kontrak Umbrella Kernel), klaster CPU/GPU, ZRAM, serta nilai bawaan swappiness & MGLRU pabrikan tanpa mengubah sistem.',
-    descEn: 'Reads SoC, kernel (including Umbrella Kernel contract), CPU/GPU clusters, ZRAM, and factory swappiness & MGLRU baselines without mutating the system.',
+    descId: 'Membaca SoC, kernel (termasuk kontrak Umbrella Kernel), klaster CPU/GPU, ZRAM, serta mengunci baseline swappiness & MGLRU pabrikan agar rollback selalu 100% utuh.',
+    descEn: 'Reads SoC, kernel (including Umbrella Kernel contract), CPU/GPU clusters, ZRAM, and snapshots factory swappiness & MGLRU baselines for 100% lossless rollback.',
   },
   thermal_characterization: {
     titleId: '2. Karakterisasi Termal & Daya Sasis',
     titleEn: '2. Thermal & Chassis Power Characterization',
-    descId: 'Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) agar pengendalian suhu kelak akurat dan tidak terlalu agresif.',
-    descEn: 'Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) so future thermal pacing is accurate.',
+    descId: 'Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) untuk memperhalus pengendalian suhu secara mandiri.',
+    descEn: 'Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) to sharpen live thermal pacing.',
   },
   silicon_edp_profiling: {
     titleId: '3. Pemetaan Kurva Efisiensi Silikon (EDP)',
@@ -39,8 +39,8 @@ const STEP_COPY: Record<string, StepCopy> = {
   memory_storage_baseline: {
     titleId: '4. Observasi Pola Memori, ZRAM & Storage',
     titleEn: '4. Memory, ZRAM & Storage Pattern Observation',
-    descId: 'Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM bawaan agar penyesuaian memori tidak pernah memicu thrashing.',
-    descEn: 'Records baseline RAM pressure, file refaults, direct reclaim, and ZRAM usage so future VM tuning never causes thrashing.',
+    descId: 'Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM agar koreksi memori otomatis mencegah thrashing.',
+    descEn: 'Records live RAM pressure, file refaults, direct reclaim, and ZRAM patterns so self-correcting VM tuning prevents thrashing.',
   },
   usage_app_dna: {
     titleId: '5. Pembelajaran Kebiasaan & App DNA Pengguna',
@@ -49,10 +49,10 @@ const STEP_COPY: Record<string, StepCopy> = {
     descEn: 'Learns frequently used apps across daily periods, interactive vs gaming habits, and natural display frame cadence.',
   },
   autonomous_readiness: {
-    titleId: '6. Validasi Kesiapan & Aktivasi Otonom',
-    titleEn: '6. Autonomous Readiness & Activation',
-    descId: 'Memastikan observasi penuh 24–48 jam terpenuhi, lalu mengaktifkan optimasi otonom dengan evaluasi mandiri berkala setiap 6 jam.',
-    descEn: 'Verifies the full 24–48h observation cycle, then activates autonomous optimization with continuous 6-hour self-evaluation.',
+    titleId: '6. Validasi Kalibrasi & Evaluasi Mandiri 6 Jam',
+    titleEn: '6. Calibration Validation & 6h Self-Evaluation',
+    descId: 'CoreFlow sudah aktif mengoptimasi sejak awal; setelah 24–48 jam kalibrasi selesai, daemon beralih ke audit & koreksi drift otomatis setiap 6 jam.',
+    descEn: 'CoreFlow is already actively tuning; once 24–48h calibration completes, it graduates to continuous 6-hour drift self-correction.',
   },
 };
 
@@ -81,9 +81,9 @@ function formatTrigger(trigger: string, prevVersion: string, isId: boolean): str
     case 'rom_changed':
       return isId ? 'Pembaruan ROM Terdeteksi' : 'ROM Update Detected';
     case 'manual_restart':
-      return isId ? 'Kalibrasi Ulang Manual' : 'Manual Re-Observation';
+      return isId ? 'Kalibrasi Ulang Manual' : 'Manual Re-Calibration';
     default:
-      return isId ? 'Observasi Sistem' : 'System Observation';
+      return isId ? 'Kalibrasi Sistem' : 'System Calibration';
   }
 }
 
@@ -213,8 +213,8 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
           <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-black/10 pt-3 dark:border-white/10">
             <span className="text-[11px] opacity-70">
               {isId
-                ? 'Disarankan menunggu 24–48 jam agar data akurat.'
-                : 'Waiting 24–48h is recommended for accurate tuning.'}
+                ? 'CoreFlow sudah aktif; biarkan 24–48 jam agar koreksi mandiri makin presisi.'
+                : 'CoreFlow is already active; 24–48h improves self-correction accuracy.'}
             </span>
             <button
               type="button"
@@ -222,7 +222,7 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
               onClick={onSkip}
               className="shrink-0 rounded-xl border border-black/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-black/5 disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/10"
             >
-              {isId ? 'Lewati & Aktifkan' : 'Skip & Activate'}
+              {isId ? 'Selesaikan Kalibrasi' : 'Finish Calibration'}
             </button>
           </div>
         )}
@@ -261,8 +261,8 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
             <p className="truncate text-[11px] opacity-70">
               {learning.selfEvaluation.summary ||
                 (isId
-                  ? 'Observasi awal selesai · mengevaluasi sistem secara berkala'
-                  : 'Initial observation complete · evaluating system periodically')}
+                  ? 'Kalibrasi awal selesai · evaluasi & koreksi sistem secara berkala'
+                  : 'Initial calibration complete · self-evaluating system periodically')}
             </p>
             {learning.selfEvaluation.driftDetected && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

@@ -724,7 +724,13 @@ int main() {
         assert(tel_unverified.battery_authentic == "aftermarket");
         assert(tel_unverified.battery_model == "AFTERMARKET_CELL_5500mAh");
 
-        // Unverified device MUST refuse manual bypass and charge ceiling fail-closed
+        // Passive default auto_gaming_thermal_bypass on unverified device keeps bypass_reason=="off"
+        assert(mgr_chem.apply_power_control(false, true, false, 0, true));
+        assert(!mgr_chem.is_bypass_active());
+        assert(get(chem_qcom / "input_suspend") == "0");
+        assert(mgr_chem.sample_battery_telemetry().bypass_reason == "off");
+
+        // Unverified device MUST refuse explicit manual bypass and charge ceiling fail-closed
         assert(!mgr_chem.apply_power_control(true, false, false, 0, false));
         assert(!mgr_chem.is_bypass_active());
         assert(get(chem_qcom / "input_suspend") == "0");

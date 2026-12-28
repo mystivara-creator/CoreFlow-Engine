@@ -473,6 +473,8 @@ fun ControlHubTab(
                     }
                     val dnaValue = String.format(Locale.US, "%d · %.2fx", hf.appDnaLearned, hf.activeAppBias)
                     val thermalEqValue = when {
+                        batt.bypassActive && batt.bypassMode == "charge_pause" ->
+                            if (strings.isIndonesian) "Jeda Cas" else "Chg Pause"
                         batt.bypassActive -> "Bypass"
                         hf.chargingDamped -> "Chg Damped"
                         else -> "Optimal"
