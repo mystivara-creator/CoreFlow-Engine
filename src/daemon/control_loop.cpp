@@ -134,15 +134,28 @@ int ControlLoopOrchestrator::run() {
     v6::SystemObservationLearner system_learner;
     const bool skip_initial_obs = sim_mode || (std::getenv("COREFLOW_SKIP_SYSTEM_LEARNING") != nullptr);
     system_learner.initialize(state_dir, kVersion, topo.kernel_version, rom_fp, clock_epoch_ms(), skip_initial_obs);
-    // Total fresh reset on CoreFlow version upgrade: clear stale App DNA, Silicon EDP, and Causal Memory
-    // so the new 24-48h observation cycle learns cleanly from 0%.
+    // Total fresh reset on CoreFlow version upgrade / kernel change / ROM update:
+    // clear stale App DNA, Silicon EDP, and Causal Memory (.map) so the new 24-48h
+    // observation cycle learns cleanly from 0%.
     if (!sim_mode) {
         const auto ls = system_learner.snapshot();
-        if (ls.active && ls.trigger == "version_upgrade" && ls.active_observed_sec == 0U) {
+        const bool is_fresh_relearn =
+            ls.active && ls.active_observed_sec == 0U &&
+            (ls.trigger == "version_upgrade" ||
+             ls.trigger == "kernel_changed" ||
+             ls.trigger == "rom_changed");
+        if (is_fresh_relearn) {
             std::error_code uec;
+            std::filesystem::remove(state_dir + "/app_dna.map", uec);
+            std::filesystem::remove(state_dir + "/silicon_edp.map", uec);
+            std::filesystem::remove(state_dir + "/device_effectiveness.map", uec);
+            // Also clean any legacy .dat filenames from older builds.
             std::filesystem::remove(state_dir + "/app_dna.dat", uec);
             std::filesystem::remove(state_dir + "/silicon_edp.dat", uec);
             std::filesystem::remove(state_dir + "/causal_memory.dat", uec);
+            if (ls.trigger == "kernel_changed" || ls.trigger == "rom_changed") {
+                std::filesystem::remove(state_dir + "/oem_collab.map", uec);
+            }
         }
         // Immutable Cold-Boot Baseline per (kernel_version, rom_fingerprint):
         // captured once on clean boot and never overwritten on warm restarts.

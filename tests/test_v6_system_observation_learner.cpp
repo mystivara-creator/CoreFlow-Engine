@@ -116,11 +116,16 @@ int main() {
     assert(reloaded.snapshot().self_evaluation.eval_count == prev_eval_count + 1U);
 
     // 6. Version upgrade automatically re-enters observation phase with trigger="version_upgrade"
+    //    and resets stale self_evaluation counters/drift flags from the previous version.
     SystemObservationLearner upgraded;
     upgraded.initialize(root.string(), "6.3.0", "6.6.144-Umbrella", "rom_fp_1", in.now_epoch_ms + 10000ULL, false);
     assert(upgraded.is_observing());
     assert(upgraded.snapshot().trigger == "version_upgrade");
     assert(upgraded.snapshot().previous_version == "6.2.1");
+    assert(upgraded.snapshot().self_evaluation.eval_count == 0U);
+    assert(!upgraded.snapshot().self_evaluation.drift_detected);
+    assert(!upgraded.snapshot().self_evaluation.memory_drift_detected);
+    assert(!upgraded.snapshot().self_evaluation.thermal_drift_detected);
 
     // 7. CLI skip & restart helpers work cleanly
     assert(SystemObservationLearner::write_skip_command(root.string(), "6.3.0", "6.6.144-Umbrella", "rom_fp_1", in.now_epoch_ms + 20000ULL));

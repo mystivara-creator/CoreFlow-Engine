@@ -426,6 +426,8 @@ bool ContextEngine::is_background_system_service(std::string_view pkg) noexcept 
            lower == "com.miui.securityadd" ||
            lower == "com.miui.securityadd.home" ||
            lower == "com.xiaomi.mibrain.speech" ||
+           lower == "com.xiaomi.aiservice" ||
+           lower == "com.miui.voiceassist" ||
            lower == "com.miui.cit" ||
            lower == "com.xiaomi.otrpbroker" ||
            lower == "com.xiaomi.bluetooth" ||
@@ -585,7 +587,8 @@ ContextDecision ContextEngine::evaluate(const ContextSignalInput& input) noexcep
         gpu_high_streak_ = 0;
         gpu_low_streak_ = 0;
         last_gaming_eval_ms_ = 0;
-        if (!input.screen_off && !out.app_excluded) {
+        const bool is_bg_overlay = is_background_system_service(pkg_lower);
+        if (!input.screen_off && !out.app_excluded && !is_bg_overlay) {
             constexpr uint64_t kNormalBurstCooldownMs = 6000ULL;
             constexpr uint64_t kCameraBurstCooldownMs = 2000ULL;
             const uint64_t cooldown_ms = is_cam ? kCameraBurstCooldownMs : kNormalBurstCooldownMs;
@@ -793,7 +796,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
                 const bool has_rt = !cmd.has_service_suffix && process_has_render_thread(pid);
                 if (require_adj_zero_and_rt && !has_rt) return;
                 if (is_bg_service && !has_rt) return;
-                rank = has_rt ? 6 : (cmd.has_service_suffix ? 3 : 4);
+                rank = is_bg_service ? 2 : (has_rt ? 6 : (cmd.has_service_suffix ? 3 : 4));
             } else {
                 if (is_bg_service) return;
                 rank = cmd.has_service_suffix ? 1 : 2;
@@ -802,7 +805,7 @@ ForegroundAppInfo ContextEngine::resolve_foreground_app(
             const bool has_rt = !cmd.has_service_suffix && process_has_render_thread(pid);
             if (require_adj_zero_and_rt && !has_rt) return;
             if (is_bg_service && !has_rt) return;
-            rank = has_rt ? 6 : (cmd.has_service_suffix ? 3 : 4);
+            rank = is_bg_service ? 2 : (has_rt ? 6 : (cmd.has_service_suffix ? 3 : 4));
         }
 
         // Tie-breaker: keep currently tracked foreground PID sticky so sibling processes

@@ -451,6 +451,8 @@ int main() {
     assert(ContextEngine::is_background_system_service("com.android.quicksearchbox"));
     assert(ContextEngine::is_background_system_service("com.miui.securityadd.home"));
     assert(ContextEngine::is_background_system_service("com.xiaomi.mibrain.speech"));
+    assert(ContextEngine::is_background_system_service("com.xiaomi.aiservice"));
+    assert(ContextEngine::is_background_system_service("com.miui.voiceassist"));
     assert(!ContextEngine::is_background_system_service("com.google.android.gm"));
 
     // 19. Per-package LaunchBurst anti-flap cooldown (PARROTPRO v6.2.2 field fix):
@@ -491,6 +493,34 @@ int main() {
         s.now_ms = 508500ULL;
         const auto d5 = flap_engine.evaluate(s);
         assert(d5.mode == ContextMode::LaunchBurst && d5.newly_launched_app);
+
+        // 19b. HyperOS search/AI overlays (quicksearchbox, aiservice) must NEVER trigger LaunchBurst
+        //      and must rank below real visible apps even when owning a RenderThread!
+        s.foreground_pid = 7103;
+        s.foreground_package = "com.android.quicksearchbox";
+        s.now_ms = 520000ULL;
+        const auto d_qsb = flap_engine.evaluate(s);
+        assert(d_qsb.mode != ContextMode::LaunchBurst && !d_qsb.newly_launched_app);
+
+        s.foreground_pid = 7104;
+        s.foreground_package = "com.xiaomi.aiservice";
+        s.now_ms = 525000ULL;
+        const auto d_ai = flap_engine.evaluate(s);
+        assert(d_ai.mode != ContextMode::LaunchBurst && !d_ai.newly_launched_app);
+
+        const fs::path overlay_proc = root / "overlay_rank_proc";
+        write_file(overlay_proc / "61001/cmdline", std::string("com.android.quicksearchbox\0", 27));
+        write_file(overlay_proc / "61001/oom_score_adj", "0\n");
+        write_file(overlay_proc / "61001/task/61001/comm", "quicksearchbox\n");
+        write_file(overlay_proc / "61001/task/61002/comm", "RenderThread\n");
+        write_file(overlay_proc / "61003/cmdline", std::string("tw.nekomimi.nekogram\0", 21));
+        write_file(overlay_proc / "61003/oom_score_adj", "0\n");
+        write_file(overlay_proc / "61003/task/61003/comm", "nekogram\n");
+        write_file(overlay_proc / "61003/task/61004/comm", "RenderThread\n");
+        write_file(root / "overlay_top_app", "61001\n61003\n");
+        ContextEngine overlay_engine(overlay_proc.string());
+        const auto ov_fg = overlay_engine.resolve_foreground_app((root / "overlay_top_app").string(), 530000ULL);
+        assert(ov_fg.pid == 61003 && ov_fg.package_name == "tw.nekomimi.nekogram");
     }
 
     fs::remove_all(root);

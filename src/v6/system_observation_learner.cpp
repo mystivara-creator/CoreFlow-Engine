@@ -248,53 +248,45 @@ void SystemObservationLearner::initialize(const std::string& state_dir,
         return;
     }
 
-    if (!loaded) {
+    auto reset_fresh_observation_state = [&]() noexcept {
         observing_ = true;
-        trigger_ = "fresh_install";
-        previous_version_.clear();
         started_epoch_ms_ = now_epoch_ms;
         completed_epoch_ms_ = 0ULL;
         active_observed_sec_ = 0ULL;
         mem_samples_ = 0ULL;
         time_buckets_mask_ = 0U;
+        baseline_avg_mem_health_ = 80.0;
+        baseline_reclaim_storm_rate_ = 0.0;
+        storm_ticks_window_ = 0ULL;
+        eval_ticks_window_ = 0ULL;
+        thermal_guard_ticks_window_ = 0ULL;
+        mem_health_sum_window_ = 0.0;
         self_eval_ = SelfEvaluationSnapshot{};
         last_persist_epoch_ms_ = now_epoch_ms;
+    };
+
+    if (!loaded) {
+        reset_fresh_observation_state();
+        trigger_ = "fresh_install";
+        previous_version_.clear();
         (void)persist_state_file();
     } else if (!stored_engine.empty() && stored_engine != engine_version) {
-        observing_ = true;
+        reset_fresh_observation_state();
         trigger_ = "version_upgrade";
         previous_version_ = stored_engine;
-        started_epoch_ms_ = now_epoch_ms;
-        completed_epoch_ms_ = 0ULL;
-        active_observed_sec_ = 0ULL;
-        mem_samples_ = 0ULL;
-        time_buckets_mask_ = 0U;
         self_eval_.summary = "Re-observing system after upgrade from v" + stored_engine;
-        last_persist_epoch_ms_ = now_epoch_ms;
         (void)persist_state_file();
     } else if (!stored_kernel.empty() && !kernel_version.empty() && stored_kernel != kernel_version) {
-        observing_ = true;
+        reset_fresh_observation_state();
         trigger_ = "kernel_changed";
         previous_version_ = stored_engine;
-        started_epoch_ms_ = now_epoch_ms;
-        completed_epoch_ms_ = 0ULL;
-        active_observed_sec_ = 0ULL;
-        mem_samples_ = 0ULL;
-        time_buckets_mask_ = 0U;
         self_eval_.summary = "Re-observing system after kernel change";
-        last_persist_epoch_ms_ = now_epoch_ms;
         (void)persist_state_file();
     } else if (!stored_rom.empty() && !rom_fingerprint.empty() && stored_rom != rom_fingerprint) {
-        observing_ = true;
+        reset_fresh_observation_state();
         trigger_ = "rom_changed";
         previous_version_ = stored_engine;
-        started_epoch_ms_ = now_epoch_ms;
-        completed_epoch_ms_ = 0ULL;
-        active_observed_sec_ = 0ULL;
-        mem_samples_ = 0ULL;
-        time_buckets_mask_ = 0U;
         self_eval_.summary = "Re-observing system after ROM update";
-        last_persist_epoch_ms_ = now_epoch_ms;
         (void)persist_state_file();
     } else {
         if (started_epoch_ms_ == 0ULL) started_epoch_ms_ = now_epoch_ms;

@@ -645,6 +645,10 @@ int main() {
         put(qcom_bp_dev / "restrict_chg", "0");
         put(qcom_bp_dev / "restrict_cur", "1000000");
 
+        const auto pm7250_ro = coreflow::HardwareLongevityManager::probe_battery_telemetry(qcom_bp_sys.string());
+        assert(pm7250_ro.available);
+        assert(pm7250_ro.charge_limit_ua == 1000000U); // atlas.powerControl.stepChargingSupported == true!
+
         coreflow::HardwareLongevityManager mgr_pm7250(qcom_coord, qcom_bp_sys.string(), (root / "proc").string());
         mgr_pm7250.initialize({true, false, 41.5f, 1500, 800, 50});
         assert(!mgr_pm7250.battery_node_path().empty());

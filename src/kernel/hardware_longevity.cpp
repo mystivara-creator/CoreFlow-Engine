@@ -1628,6 +1628,11 @@ BatteryPowerTelemetry HardwareLongevityManager::probe_battery_telemetry(std::str
         if (positive(line(discovered.charge_max_node), parsed) && parsed >= 100000U && parsed <= 20000000U) {
             charge_limit_ua = parsed;
         }
+    } else if (!discovered.restrict_chg_node.empty() && !discovered.restrict_cur_node.empty()) {
+        uint64_t parsed = 0;
+        if (positive(line(discovered.restrict_cur_node), parsed) && parsed >= 100000U && parsed <= 20000000U) {
+            charge_limit_ua = parsed;
+        }
     }
     auto out = read_battery_telemetry(
         discovered.dir, discovered.qcom_battery_dir, discovered.temp_node, discovered.status_node,
