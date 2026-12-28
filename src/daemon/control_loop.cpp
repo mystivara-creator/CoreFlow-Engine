@@ -416,13 +416,14 @@ int ControlLoopOrchestrator::run() {
                    live_status.starvation_pressure >= 0.20;
         }
         const bool recent_touch = (last_touch_event_ms > 0U && now_ms >= last_touch_event_ms &&
-                                   (now_ms - last_touch_event_ms) <= 1500ULL);
-        // Compositor UI blur (e.g. Liquid Glass / Material blur) can drive 15-28% GPU with near-zero
-        // CPU runqueue delay (< 0.1 ms) and must not corroborate static/transition measured_fps dips.
+                                   (now_ms - last_touch_event_ms) <= 900ULL);
+        // Compositor UI blur / casual chat typing can drive 15-28% GPU or ~35% CPU util with
+        // near-zero runqueue delay (< 0.1 ms) while display commits pause at 15-30 FPS.
+        // Require real GPU saturation or measurable scheduler contention to corroborate UI jank.
         const bool touch_with_demand = recent_touch && (
-            gpu_pct >= 30.0 ||
-            (gpu_pct >= 12.0 && (live_status.runqueue_delay_ms >= 0.4 || live_status.cpu_util_pct >= 35.0)) ||
-            live_status.cpu_util_pct >= 35.0 ||
+            gpu_pct >= 35.0 ||
+            (gpu_pct >= 20.0 && live_status.runqueue_delay_ms >= 0.5) ||
+            (live_status.cpu_util_pct >= 50.0 && live_status.runqueue_delay_ms >= 0.5) ||
             live_status.runqueue_delay_ms >= 1.2 ||
             live_status.starvation_pressure >= 0.08);
         return touch_with_demand ||

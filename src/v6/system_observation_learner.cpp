@@ -291,6 +291,26 @@ void SystemObservationLearner::initialize(const std::string& state_dir,
     } else {
         if (started_epoch_ms_ == 0ULL) started_epoch_ms_ = now_epoch_ms;
         last_persist_epoch_ms_ = now_epoch_ms;
+        // Auto-sanitize legacy pre-upgrade self_evaluation flags if loaded from an older CFSL1 file
+        // while the active calibration overlay is still running.
+        if (observing_ &&
+            (self_eval_.eval_count > 0U ||
+             self_eval_.drift_detected ||
+             self_eval_.memory_drift_detected ||
+             self_eval_.thermal_drift_detected ||
+             self_eval_.summary.rfind("Re-observing", 0U) == 0U)) {
+            self_eval_ = SelfEvaluationSnapshot{};
+            if (trigger_ == "version_upgrade" && !previous_version_.empty()) {
+                self_eval_.summary = "Active calibration overlay after upgrade from v" + previous_version_;
+            } else if (trigger_ == "kernel_changed") {
+                self_eval_.summary = "Active calibration overlay after kernel change";
+            } else if (trigger_ == "rom_changed") {
+                self_eval_.summary = "Active calibration overlay after ROM update";
+            } else {
+                self_eval_.summary = "Active calibration overlay";
+            }
+            (void)persist_state_file();
+        }
     }
 
     refresh_snapshot(nullptr, now_epoch_ms);
@@ -306,6 +326,14 @@ void SystemObservationLearner::reload_from_disk(const std::string& engine_versio
     kernel_version_ = kernel_version;
     rom_fingerprint_ = rom_fingerprint;
     if (started_epoch_ms_ == 0ULL) started_epoch_ms_ = now_epoch_ms;
+    if (observing_ &&
+        (self_eval_.eval_count > 0U ||
+         self_eval_.drift_detected ||
+         self_eval_.memory_drift_detected ||
+         self_eval_.thermal_drift_detected)) {
+        self_eval_ = SelfEvaluationSnapshot{};
+        self_eval_.summary = "Active calibration overlay";
+    }
     refresh_snapshot(nullptr, now_epoch_ms);
 }
 

@@ -263,6 +263,15 @@ void test_p99_anti_false_boost_static_ltpo_and_non_ltpo_fail_closed() {
         const auto s_gpu_loaded = sensor.sample(60U, 5000ULL, true, nullptr, false, 0.10, 0.45, 42.0);
         assert(s_gpu_loaded.available && s_gpu_loaded.jank_ratio >= 0.30);
 
+        // Light UI compositor / chat typing (PARROTPRO v6.2.5 diag): GPU 20% + rq 0.013ms + render_load 0.42
+        // -> zero scheduler contention, must stay neutral (-1.0) so FrameJankRescue does not spam.
+        const auto s_chat_ui = sensor.sample(60U, 6000ULL, true, nullptr, false, 0.013, 0.42, 20.0);
+        assert(s_chat_ui.available && s_chat_ui.jank_ratio < 0.0);
+
+        // Same light GPU (20%) WITH real CPU runqueue contention (0.80ms) -> genuine jank detected!
+        const auto s_chat_starved = sensor.sample(60U, 7000ULL, true, nullptr, false, 0.80, 0.42, 20.0);
+        assert(s_chat_starved.available && s_chat_starved.jank_ratio >= 0.30);
+
         std::error_code ec;
         fs::remove_all(tmp, ec);
     }
