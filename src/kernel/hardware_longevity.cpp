@@ -4,6 +4,7 @@
 #include "coreflow/mount_topology.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <ctime>
@@ -29,6 +30,42 @@ std::string line(const std::string& path) {
         ++start;
     }
     return start > 0 ? value.substr(start) : value;
+}
+
+std::string sanitize_ascii_label(std::string_view raw, size_t max_len = 64U) {
+    std::string out;
+    out.reserve(std::min(raw.size(), max_len));
+    for (unsigned char ch : raw) {
+        if (ch >= 0x20U && ch <= 0x7EU) {
+            out.push_back(static_cast<char>(ch));
+            if (out.size() >= max_len) break;
+        }
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    size_t start = 0;
+    while (start < out.size() && out[start] == ' ') ++start;
+    return start > 0 ? out.substr(start) : out;
+}
+
+bool is_lipoly_technology(std::string_view tech) noexcept {
+    if (tech.empty()) return false;
+    std::string lower;
+    lower.reserve(tech.size());
+    for (unsigned char ch : tech) {
+        lower.push_back(static_cast<char>(std::tolower(ch)));
+    }
+    return lower.find("poly") != std::string::npos ||
+           lower.find("lipo") != std::string::npos ||
+           lower.find("li-po") != std::string::npos;
+}
+
+std::string classify_bypass_node_mode(std::string_view bypass_node) {
+    if (bypass_node.empty()) return "unsupported";
+    const std::string leaf = fs::path(bypass_node).filename().string();
+    if (leaf == "charging_enabled" || leaf == "battery_charging_enabled") {
+        return "power_path";
+    }
+    return "charge_pause";
 }
 
 bool positive(const std::string& text, uint64_t& value) {
@@ -60,8 +97,61 @@ bool regular_non_symlink(const fs::path& path) noexcept {
     return ::lstat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode) && !S_ISLNK(st.st_mode);
 }
 
+void read_battery_identity(const std::string& battery_dir,
+                           const std::string& qcom_battery_dir,
+                           std::string& out_tech,
+                           std::string& out_authentic,
+                           std::string& out_model) {
+    out_tech = "Unknown";
+    out_authentic = "unknown";
+    out_model.clear();
+
+    if (!battery_dir.empty()) {
+        const auto tech_path = fs::path(battery_dir) / "technology";
+        if (regular_non_symlink(tech_path)) {
+            const std::string t = sanitize_ascii_label(line(tech_path.string()), 32U);
+            if (!t.empty()) out_tech = t;
+        }
+    }
+
+    auto read_auth_file = [&](const fs::path& p) -> bool {
+        if (!regular_non_symlink(p)) return false;
+        const std::string v = line(p.string());
+        if (v == "1") {
+            out_authentic = "authentic";
+            return true;
+        }
+        if (v == "0") {
+            out_authentic = "aftermarket";
+            return true;
+        }
+        return false;
+    };
+    bool auth_found = false;
+    if (!qcom_battery_dir.empty()) {
+        auth_found = read_auth_file(fs::path(qcom_battery_dir) / "authentic");
+    }
+    if (!auth_found && !battery_dir.empty()) {
+        (void)read_auth_file(fs::path(battery_dir) / "authentic");
+    }
+
+    if (!qcom_battery_dir.empty()) {
+        const auto bt_path = fs::path(qcom_battery_dir) / "battery_type";
+        if (regular_non_symlink(bt_path)) {
+            out_model = sanitize_ascii_label(line(bt_path.string()), 48U);
+        }
+    }
+    if (out_model.empty() && !battery_dir.empty()) {
+        const auto mn_path = fs::path(battery_dir) / "model_name";
+        if (regular_non_symlink(mn_path)) {
+            out_model = sanitize_ascii_label(line(mn_path.string()), 48U);
+        }
+    }
+}
+
 struct DiscoveredBatteryPaths {
     std::string dir;
+    std::string qcom_battery_dir;
     std::string temp_node;
     std::string status_node;
     std::string current_node;
@@ -125,6 +215,7 @@ void probe_qcom_battery_bypass_node(const fs::path& sys_root,
                                     DiscoveredBatteryPaths& item) {
     const auto resolved = canonical_under(sys_root / "class/qcom-battery", sys_root);
     if (resolved.empty()) return;
+    item.qcom_battery_dir = resolved.string();
 
     if (item.bypass_node.empty()) {
         const fs::path p = resolved / "input_suspend";
@@ -256,12 +347,15 @@ bool parse_battery_temp_celsius(const std::string& raw_str, double& out_c) noexc
 
 BatteryPowerTelemetry read_battery_telemetry(
     const std::string& battery_dir,
+    const std::string& qcom_battery_dir,
     const std::string& temp_node,
     const std::string& status_node,
     const std::string& current_node,
     const std::string& voltage_node,
     const std::string& capacity_node,
     const std::string& bypass_node,
+    const std::string& bypass_mode,
+    bool bypass_hardware_verified,
     bool thermal_step_active,
     bool bypass_active,
     const std::string& bypass_reason,
@@ -371,11 +465,19 @@ BatteryPowerTelemetry read_battery_telemetry(
         }
     }
 
+    read_battery_identity(
+        battery_dir, qcom_battery_dir,
+        out.battery_technology, out.battery_authentic, out.battery_model);
+
     out.fast_charging = (st == "Charging") && (std::abs(out.current_ma) >= 2200.0 || out.power_mw >= 10000.0);
     out.thermal_step_active = thermal_step_active;
     out.bypass_supported = !bypass_node.empty();
     out.bypass_active = bypass_active;
     out.bypass_reason = bypass_reason;
+    out.bypass_mode = bypass_node.empty()
+        ? "unsupported"
+        : (bypass_mode.empty() ? classify_bypass_node_mode(bypass_node) : bypass_mode);
+    out.bypass_hardware_verified = bypass_hardware_verified;
     out.bypass_node_path = bypass_node;
     out.charge_limit_pct = charge_limit_pct;
     out.charge_limit_ua = charge_limit_ua;
@@ -565,8 +667,39 @@ void HardwareLongevityManager::initialize(const LongevityConfig& config) {
     flush_releases(releases);
 }
 
+void HardwareLongevityManager::set_bypass_hardware_verified(bool verified) noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    bypass_hardware_verified_ = verified;
+}
+
+bool HardwareLongevityManager::is_bypass_hardware_verified() const noexcept {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return bypass_hardware_verified_;
+}
+
+bool HardwareLongevityManager::is_verified_bypass_soc(std::string_view soc_model) noexcept {
+    if (soc_model.empty()) return false;
+    std::string upper;
+    upper.reserve(soc_model.size());
+    for (unsigned char ch : soc_model) {
+        upper.push_back(static_cast<char>(std::toupper(ch)));
+    }
+    return upper.find("PARROTPRO") != std::string::npos ||
+           upper.find("SM6475") != std::string::npos;
+}
+
+void HardwareLongevityManager::refresh_battery_identity_locked() noexcept {
+    std::string tech;
+    std::string auth;
+    std::string model;
+    read_battery_identity(battery_dir_, qcom_battery_dir_, tech, auth, model);
+    battery_is_lipoly_ = is_lipoly_technology(tech);
+    battery_is_aftermarket_ = (auth == "aftermarket");
+}
+
 void HardwareLongevityManager::discover_battery_node() {
     battery_dir_.clear();
+    qcom_battery_dir_.clear();
     battery_node_.clear();
     restrict_chg_node_.clear();
     battery_temp_node_.clear();
@@ -577,7 +710,10 @@ void HardwareLongevityManager::discover_battery_node() {
     bypass_node_.clear();
     bypass_enable_val_.clear();
     bypass_disable_val_.clear();
+    bypass_mode_ = "unsupported";
     typec_mode_node_.clear();
+    battery_is_lipoly_ = false;
+    battery_is_aftermarket_ = false;
 
     // Enumerate power-supply devices and select by the power_supply type ABI,
     // never by a vendor device-directory name. Standardized constant_charge_current_max
@@ -586,6 +722,7 @@ void HardwareLongevityManager::discover_battery_node() {
     if (!discovered.valid) return;
 
     battery_dir_ = discovered.dir;
+    qcom_battery_dir_ = discovered.qcom_battery_dir;
     battery_temp_node_ = discovered.temp_node;
     battery_status_node_ = discovered.status_node;
     battery_current_node_ = discovered.current_node;
@@ -594,7 +731,9 @@ void HardwareLongevityManager::discover_battery_node() {
     bypass_node_ = discovered.bypass_node;
     bypass_enable_val_ = discovered.bypass_enable_val;
     bypass_disable_val_ = discovered.bypass_disable_val;
+    bypass_mode_ = classify_bypass_node_mode(bypass_node_);
     typec_mode_node_ = discovered.typec_mode_node;
+    refresh_battery_identity_locked();
 
     if (config_.enable_battery_step_charging || config_.night_trickle_charge) {
         auto& store = BaselineStore::instance();
@@ -907,9 +1046,13 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
                 in_night_window = (local_tm.tm_hour >= 23 || local_tm.tm_hour < 6);
             }
         }
-        const double eff_step_thresh = degraded_cell_shield_
+        const double chem_margin =
+            (battery_is_aftermarket_ ? 2.0 : 0.0) +
+            (battery_is_lipoly_ ? 0.5 : 0.0);
+        const double base_thresh = degraded_cell_shield_
             ? std::min<double>(config_.battery_step_temp_threshold, 36.5)
             : static_cast<double>(config_.battery_step_temp_threshold);
+        const double eff_step_thresh = std::max(33.0, base_thresh - chem_margin);
         const bool cell_shield_gentle = degraded_cell_shield_ &&
             (temperature >= 30.0 || charging_heat_rate_cpm_ >= 0.25);
         const bool heat_rate_taper = config_.enable_battery_step_charging &&
@@ -921,9 +1064,13 @@ bool HardwareLongevityManager::monitor_battery_thermals(float soc_temp) {
             (night_trickle_active_ ? (temperature > 26.5) : (temperature >= 28.0));
 
         if ((thermal_step_trigger || night_trickle_trigger || cell_shield_gentle) && !battery_stepped_) {
-            const uint32_t safe_ma = cell_shield_gentle
-                ? std::min<uint32_t>(config_.stepped_charge_current_ma, 1200U)
-                : config_.stepped_charge_current_ma;
+            uint32_t safe_ma = config_.stepped_charge_current_ma;
+            if (battery_is_aftermarket_) {
+                safe_ma = std::min<uint32_t>(safe_ma, 1500U);
+            }
+            if (cell_shield_gentle) {
+                safe_ma = std::min<uint32_t>(safe_ma, 1200U);
+            }
             if (restrict_chg_node_.empty()) {
                 target = std::min<uint64_t>(
                     charge_baseline_ua_,
@@ -1170,6 +1317,21 @@ bool HardwareLongevityManager::apply_power_control(
             return false;
         }
 
+        if (!bypass_hardware_verified_) {
+            ceiling_latched_ = false;
+            gaming_thermal_bypass_latched_ = false;
+            soc_floor_latched_ = false;
+            const bool want_any = manual_bypass || (bypass_on_gaming && gaming_mode) ||
+                                  (auto_gaming_thermal_bypass && gaming_mode) ||
+                                  (sanitized_limit > 0U);
+            const bool released = !bypass_active_ || rollback_bypass_locked(releases);
+            if (!bypass_active_) {
+                bypass_reason_ = want_any ? "unverified_device" : "off";
+            }
+            immediate_result = want_any ? false : released;
+            goto finish;
+        }
+
         int cap = -1;
         if (!battery_capacity_node_.empty() && regular_non_symlink(battery_capacity_node_)) {
             double raw_cap = -1.0;
@@ -1304,7 +1466,8 @@ finish:
     bool ok = false;
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        if (bypass_node_.empty() || bypass_node_ != bypass_node_copy || soc_floor_latched_) {
+        if (bypass_node_.empty() || bypass_node_ != bypass_node_copy ||
+            soc_floor_latched_ || !bypass_hardware_verified_) {
             if (battery_transaction_id_.empty()) {
                 releases.push_back({MutationDomain::PowerLongevity, tx_id});
             }
@@ -1391,9 +1554,9 @@ std::string HardwareLongevityManager::battery_node_path() const {
 BatteryPowerTelemetry HardwareLongevityManager::sample_battery_telemetry() const {
     std::lock_guard<std::mutex> lock(mutex_);
     auto out = read_battery_telemetry(
-        battery_dir_, battery_temp_node_, battery_status_node_,
+        battery_dir_, qcom_battery_dir_, battery_temp_node_, battery_status_node_,
         battery_current_node_, battery_voltage_node_,
-        battery_capacity_node_, bypass_node_,
+        battery_capacity_node_, bypass_node_, bypass_mode_, bypass_hardware_verified_,
         battery_stepped_, bypass_active_, bypass_reason_,
         active_charge_limit_pct_, last_charge_ua_, charge_baseline_ua_);
     out.charging_heat_rate_cpm = charging_heat_rate_cpm_;
@@ -1421,11 +1584,21 @@ BatteryPowerTelemetry HardwareLongevityManager::sample_battery_telemetry() const
 BatteryPowerTelemetry HardwareLongevityManager::sample_and_update_cell_health(uint64_t now_ms) {
     std::lock_guard<std::mutex> lock(mutex_);
     auto out = read_battery_telemetry(
-        battery_dir_, battery_temp_node_, battery_status_node_,
+        battery_dir_, qcom_battery_dir_, battery_temp_node_, battery_status_node_,
         battery_current_node_, battery_voltage_node_,
-        battery_capacity_node_, bypass_node_,
+        battery_capacity_node_, bypass_node_, bypass_mode_, bypass_hardware_verified_,
         battery_stepped_, bypass_active_, bypass_reason_,
         active_charge_limit_pct_, last_charge_ua_, charge_baseline_ua_);
+    battery_is_lipoly_ = is_lipoly_technology(out.battery_technology);
+    battery_is_aftermarket_ = (out.battery_authentic == "aftermarket");
+    if (bypass_active_ && !bypass_node_.empty()) {
+        if (out.status == "Not charging" && std::abs(out.current_ma) <= 80.0) {
+            bypass_mode_ = "power_path";
+        } else if (out.status == "Discharging" || out.current_ma < -100.0) {
+            bypass_mode_ = "charge_pause";
+        }
+        out.bypass_mode = bypass_mode_;
+    }
     out.charging_heat_rate_cpm = charging_heat_rate_cpm_;
     evaluate_cell_health_step(out, now_ms, cell_health_state_);
     degraded_cell_shield_ = out.degraded_cell_shield;
@@ -1457,9 +1630,10 @@ BatteryPowerTelemetry HardwareLongevityManager::probe_battery_telemetry(std::str
         }
     }
     auto out = read_battery_telemetry(
-        discovered.dir, discovered.temp_node, discovered.status_node,
+        discovered.dir, discovered.qcom_battery_dir, discovered.temp_node, discovered.status_node,
         discovered.current_node, discovered.voltage_node,
         discovered.capacity_node, discovered.bypass_node,
+        classify_bypass_node_mode(discovered.bypass_node), false,
         false, false, "off", 0U, charge_limit_ua, 0U);
     CellHealthTrackerState one_shot{};
     evaluate_cell_health_step(out, 1000ULL, one_shot);

@@ -186,6 +186,8 @@ export interface BatteryPowerTelemetry {
   bypassSupported: boolean;
   bypassActive: boolean;
   bypassReason: string;
+  bypassMode?: 'power_path' | 'charge_pause' | 'unsupported';
+  bypassHardwareVerified?: boolean;
   capacityPct: number | null;
   temperatureCelsius: number | null;
   currentMa: number;
@@ -204,6 +206,9 @@ export interface BatteryPowerTelemetry {
   degradedCellShield?: boolean;
   cellHealthGrade?: string;
   cellHealthReason?: string;
+  batteryTechnology?: string;
+  batteryAuthentic?: 'authentic' | 'aftermarket' | 'unknown';
+  batteryModel?: string;
 }
 
 export interface SessionSummary {
@@ -1127,6 +1132,13 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       bypassSupported: batt.bypassSupported === true,
       bypassActive: batt.bypassActive === true,
       bypassReason: typeof batt.bypassReason === 'string' ? batt.bypassReason : 'off',
+      bypassMode:
+        batt.bypassMode === 'power_path' || batt.bypassMode === 'charge_pause' || batt.bypassMode === 'unsupported'
+          ? batt.bypassMode
+          : batt.bypassSupported === true
+            ? 'charge_pause'
+            : 'unsupported',
+      bypassHardwareVerified: batt.bypassHardwareVerified === true,
       capacityPct: isFiniteNum(batt.capacityPct) ? batt.capacityPct : null,
       temperatureCelsius: isFiniteNum(batt.temperatureCelsius) ? batt.temperatureCelsius : null,
       currentMa: isFiniteNum(batt.currentMa) ? batt.currentMa : 0,
@@ -1145,6 +1157,15 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
       degradedCellShield: batt.degradedCellShield === true,
       cellHealthGrade: typeof batt.cellHealthGrade === 'string' && batt.cellHealthGrade.length > 0 ? batt.cellHealthGrade : 'healthy',
       cellHealthReason: typeof batt.cellHealthReason === 'string' && batt.cellHealthReason.length > 0 ? batt.cellHealthReason : 'none',
+      batteryTechnology:
+        typeof batt.batteryTechnology === 'string' && batt.batteryTechnology.length > 0
+          ? batt.batteryTechnology
+          : 'Unknown',
+      batteryAuthentic:
+        batt.batteryAuthentic === 'authentic' || batt.batteryAuthentic === 'aftermarket'
+          ? batt.batteryAuthentic
+          : 'unknown',
+      batteryModel: typeof batt.batteryModel === 'string' ? batt.batteryModel : '',
     },
     session: {
       uptimeSec: isFiniteNum(sess.uptimeSec) ? sess.uptimeSec : 0,
@@ -1490,6 +1511,8 @@ export function createPreviewStatus(): CoreFlowV5Status {
       bypassSupported: true,
       bypassActive: false,
       bypassReason: 'off',
+      bypassMode: 'charge_pause',
+      bypassHardwareVerified: true,
       capacityPct: 78,
       temperatureCelsius: 33.4,
       currentMa: -460,
@@ -1508,6 +1531,9 @@ export function createPreviewStatus(): CoreFlowV5Status {
       degradedCellShield: false,
       cellHealthGrade: 'healthy',
       cellHealthReason: 'none',
+      batteryTechnology: 'Li-poly',
+      batteryAuthentic: 'authentic',
+      batteryModel: 'BN6D_NVT-5520mAh',
     },
     session: {
       uptimeSec: 2540,

@@ -82,6 +82,10 @@ test('parseV5Status parses live daemon payload and rejects malformed schema', ()
   assert.deepEqual(parsed.conflictingModules, []);
   assert.equal(parsed.powerConfig.chargeLimitPct, 85);
   assert.equal(parsed.batteryPower.bypassSupported, true);
+  assert.equal(parsed.batteryPower.bypassMode, 'charge_pause');
+  assert.equal(parsed.batteryPower.bypassHardwareVerified, true);
+  assert.equal(parsed.batteryPower.batteryTechnology, 'Li-poly');
+  assert.equal(parsed.batteryPower.batteryAuthentic, 'authentic');
   assert.ok(parsed.cpuClusters.length > 0);
   assert.ok(parsed.episodes.length > 0);
   assert.deepEqual(parsed.apps.excluded, ['com.android.camera']);

@@ -44,7 +44,9 @@ class CoreFlowBypassTileService : TileService() {
             }
             val status = CoreFlowManager.getStatus().getOrNull()
             val tile = qsTile ?: return@launch
-            val supported = status?.batteryPower?.bypassSupported == true
+            val rawSupported = status?.batteryPower?.bypassSupported == true
+            val verified = status?.batteryPower?.bypassHardwareVerified == true
+            val supported = rawSupported && verified
             val active = status?.batteryPower?.bypassActive == true
             lastSupported = supported
             lastBypassConfig = status?.powerConfig?.bypassCharging == true
@@ -54,6 +56,12 @@ class CoreFlowBypassTileService : TileService() {
                     tile.state = Tile.STATE_UNAVAILABLE
                     tile.label = getString(R.string.qs_bypass_tile_label)
                     tile.subtitle = "Daemon offline"
+                }
+
+                rawSupported && !verified -> {
+                    tile.state = Tile.STATE_UNAVAILABLE
+                    tile.label = getString(R.string.qs_bypass_tile_label)
+                    tile.subtitle = "PARROTPRO only"
                 }
 
                 !supported -> {

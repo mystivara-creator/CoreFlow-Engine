@@ -1797,6 +1797,32 @@ export const App: React.FC = () => {
                         : ''}
                       {status.batteryPower.cycleCount != null ? ` · ${status.batteryPower.cycleCount} cyc` : ''}
                     </div>
+                    {((status.batteryPower.batteryTechnology && status.batteryPower.batteryTechnology !== 'Unknown') ||
+                      (status.batteryPower.batteryAuthentic && status.batteryPower.batteryAuthentic !== 'unknown') ||
+                      Boolean(status.batteryPower.batteryModel)) && (
+                      <div className="font-mono text-[11px]" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                        {[
+                          status.batteryPower.batteryTechnology && status.batteryPower.batteryTechnology !== 'Unknown'
+                            ? status.batteryPower.batteryTechnology
+                            : null,
+                          status.batteryPower.batteryAuthentic === 'authentic'
+                            ? isId ? 'OEM Ori' : 'OEM Authentic'
+                            : status.batteryPower.batteryAuthentic === 'aftermarket'
+                              ? isId ? 'Non-OEM · Gantian' : 'Aftermarket Cell'
+                              : null,
+                          status.batteryPower.batteryModel || null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    )}
+                    {status.batteryPower.batteryAuthentic === 'aftermarket' && (
+                      <p className="text-[11px] leading-relaxed" style={{ color: '#f59e0b' }}>
+                        {isId
+                          ? 'Baterai terdeteksi Non-OEM / gantian (authentic=0): batas termal pengisian diperketat −2.0°C dan arus dibatasi ≤1.5A demi keamanan sel.'
+                          : 'Non-OEM / replacement battery detected (authentic=0): charging thermal taper tightened by −2.0°C and capped ≤1.5A for cell safety.'}
+                      </p>
+                    )}
                     {status.batteryPower.degradedCellShield && (
                       <p className="text-[11px] leading-relaxed" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
                         {isId
@@ -1807,59 +1833,102 @@ export const App: React.FC = () => {
                   </div>
                 )}
 
-                {status.batteryPower.bypassSupported && (
-                  <>
-                    <FeatureRow
-                      Icon={BatteryCharging}
-                      title="Bypass Charging (CFJ4)"
-                      desc={
-                        status.batteryPower.bypassActive
-                          ? `Active (${status.batteryPower.bypassReason})`
-                          : isId
+                {status.batteryPower.bypassSupported && (() => {
+                  const bypassVerified = status.batteryPower.bypassHardwareVerified === true;
+                  const isChargePause = status.batteryPower.bypassMode === 'charge_pause';
+                  const bypassTitle = isChargePause
+                    ? (isId ? 'Jeda Cas (VBUS Cut · CFJ4)' : 'Charge Pause (VBUS Cut · CFJ4)')
+                    : 'Bypass Charging (Power-Path · CFJ4)';
+                  const bypassDesc = !bypassVerified
+                    ? (isId
+                        ? 'Terkunci — hanya aktif pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO).'
+                        : 'Locked — only enabled on hardware directly tested by the creator (PARROTPRO).')
+                    : status.batteryPower.bypassActive
+                      ? `Active (${status.batteryPower.bypassReason})`
+                      : isChargePause
+                        ? (isId
+                            ? 'Memutus arus VBUS masuk (baterai tetap turun perlahan). Ideal untuk Batas Cas & jeda panas, bukan 0 mA gaming bypass.'
+                            : 'Cuts VBUS input (battery discharges slowly while paused). Best for Charge Ceiling & thermal pause, not 0 mA gaming bypass.')
+                        : (isId
                             ? 'Alirkan daya langsung ke sistem tanpa memanaskan baterai'
-                            : 'Power device directly while plugged in without heating battery'
-                      }
-                      enabled={status.powerConfig.bypassCharging}
-                      disabled={savingKey !== null}
-                      onToggle={() => handleTogglePowerFlag('bypass_charging', 'bypassCharging', 'Bypass Charging')}
-                    />
-                    <FeatureRow
-                      Icon={Gamepad2}
-                      title={isId ? 'Auto Bypass saat Gaming' : 'Auto Bypass in Gaming'}
-                      desc={
-                        isId
-                          ? 'Aktifkan Bypass Charging otomatis saat game berjalan'
-                          : 'Automatically engage bypass charging during Gaming Mode'
-                      }
-                      enabled={status.powerConfig.bypassOnGaming}
-                      disabled={savingKey !== null}
-                      onToggle={() => handleTogglePowerFlag('bypass_on_gaming', 'bypassOnGaming', 'Auto Bypass Gaming')}
-                    />
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-semibold">
-                          {isId ? 'Batas Cas Baterai (Charge Ceiling)' : 'Battery Charge Ceiling'}
-                        </span>
-                        <span className="font-mono text-[11px] opacity-75">
-                          {status.powerConfig.chargeLimitPct === 0 ? 'OFF' : `${status.powerConfig.chargeLimitPct}%`}
-                        </span>
+                            : 'Power device directly while plugged in without heating battery');
+                  return (
+                    <>
+                      {!bypassVerified && (
+                        <div
+                          className="rounded-2xl p-3 text-[11px] leading-relaxed"
+                          style={{
+                            background: 'var(--md-sys-color-surface-container)',
+                            color: 'var(--md-sys-color-on-surface-variant)',
+                          }}
+                        >
+                          {isId
+                            ? 'Fitur Bypass / Jeda Cas belum bisa diaktifkan secara luas — hanya tersedia pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO) demi keamanan PMIC & baterai.'
+                            : 'Bypass / Charge Pause is not broadly enabled yet — restricted to hardware directly verified by the creator (PARROTPRO) for PMIC & battery safety.'}
+                        </div>
+                      )}
+                      <FeatureRow
+                        Icon={BatteryCharging}
+                        title={bypassTitle}
+                        desc={bypassDesc}
+                        enabled={bypassVerified && status.powerConfig.bypassCharging}
+                        disabled={savingKey !== null || !bypassVerified}
+                        onToggle={() => handleTogglePowerFlag('bypass_charging', 'bypassCharging', bypassTitle)}
+                      />
+                      <FeatureRow
+                        Icon={Gamepad2}
+                        title={
+                          isChargePause
+                            ? (isId ? 'Auto Jeda Cas saat Gaming' : 'Auto Charge Pause in Gaming')
+                            : (isId ? 'Auto Bypass saat Gaming' : 'Auto Bypass in Gaming')
+                        }
+                        desc={
+                          !bypassVerified
+                            ? (isId
+                                ? 'Terkunci hingga hardware PMIC perangkat ini terverifikasi langsung.'
+                                : 'Locked until this device PMIC is directly verified.')
+                            : isChargePause
+                              ? (isId
+                                  ? 'Hentikan pengisian saat bermain (mode VBUS Cut: baterai tetap berkurang perlahan)'
+                                  : 'Pause charging during games (VBUS Cut mode: battery still drains slowly)')
+                              : (isId
+                                  ? 'Aktifkan Bypass Charging otomatis saat game berjalan'
+                                  : 'Automatically engage bypass charging during Gaming Mode')
+                        }
+                        enabled={bypassVerified && status.powerConfig.bypassOnGaming}
+                        disabled={savingKey !== null || !bypassVerified}
+                        onToggle={() => handleTogglePowerFlag('bypass_on_gaming', 'bypassOnGaming', 'Auto Bypass Gaming')}
+                      />
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold">
+                            {isId ? 'Batas Cas Baterai (Charge Ceiling)' : 'Battery Charge Ceiling'}
+                          </span>
+                          <span className="font-mono text-[11px] opacity-75">
+                            {!bypassVerified
+                              ? (isId ? 'TERKUNCI' : 'LOCKED')
+                              : status.powerConfig.chargeLimitPct === 0
+                                ? 'OFF'
+                                : `${status.powerConfig.chargeLimitPct}%`}
+                          </span>
+                        </div>
+                        <div className="cf-seg-bar grid-cols-4">
+                          {[0, 80, 85, 90].map((pct) => (
+                            <button
+                              key={pct}
+                              type="button"
+                              disabled={savingKey !== null || !bypassVerified}
+                              onClick={() => handleChargeLimit(pct)}
+                              className={`cf-seg-btn ${bypassVerified && status.powerConfig.chargeLimitPct === pct ? 'is-active' : ''}`}
+                            >
+                              {pct === 0 ? 'Off' : `${pct}%`}
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                      <div className="cf-seg-bar grid-cols-4">
-                        {[0, 80, 85, 90].map((pct) => (
-                          <button
-                            key={pct}
-                            type="button"
-                            disabled={savingKey !== null}
-                            onClick={() => handleChargeLimit(pct)}
-                            className={`cf-seg-btn ${status.powerConfig.chargeLimitPct === pct ? 'is-active' : ''}`}
-                          >
-                            {pct === 0 ? 'Off' : `${pct}%`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
+                    </>
+                  );
+                })()}
 
                 <FeatureRow
                   Icon={Battery}

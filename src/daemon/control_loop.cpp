@@ -223,6 +223,8 @@ int ControlLoopOrchestrator::run() {
         longevity_cfg.top_app_io_weight = config.top_app_io_weight;
         longevity_cfg.background_io_weight = config.background_io_weight;
         longevity.initialize(longevity_cfg);
+        longevity.set_bypass_hardware_verified(
+            sim_mode || HardwareLongevityManager::is_verified_bypass_soc(topo.soc_model));
     };
     apply_config_to_subsystems();
 

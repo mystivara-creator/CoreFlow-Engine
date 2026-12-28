@@ -470,7 +470,7 @@ class CoreFlowOverlayService : Service() {
         CoreFlowNotificationManager.onStatusUpdate(applicationContext, status)
 
         isPausedState = status.inspectionMode
-        isBypassSupported = status.batteryPower.bypassSupported
+        isBypassSupported = status.batteryPower.bypassSupported && status.batteryPower.bypassHardwareVerified
         isBypassConfig = status.powerConfig.bypassCharging
 
         val stateLabel = when {

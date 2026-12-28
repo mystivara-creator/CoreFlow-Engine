@@ -238,6 +238,8 @@ object CoreFlowManager {
         val bypassSupported: Boolean = false,
         val bypassActive: Boolean = false,
         val bypassReason: String = "off",
+        val bypassMode: String = "unsupported",
+        val bypassHardwareVerified: Boolean = false,
         val chargeLimitPct: Int = 0,
         val status: String = "Unknown",
         val chargingHeatRateCpm: Float = 0f,
@@ -251,6 +253,9 @@ object CoreFlowManager {
         val degradedCellShield: Boolean = false,
         val cellHealthGrade: String = "healthy",
         val cellHealthReason: String = "none",
+        val batteryTechnology: String = "Unknown",
+        val batteryAuthentic: String = "unknown",
+        val batteryModel: String = "",
     )
 
     data class AppRules(
@@ -1034,6 +1039,8 @@ object CoreFlowManager {
                     bypassSupported = battJson?.optBoolean("bypassSupported", false) ?: false,
                     bypassActive = battJson?.optBoolean("bypassActive", false) ?: false,
                     bypassReason = battJson?.optString("bypassReason", "off").orEmpty(),
+                    bypassMode = battJson?.optString("bypassMode", "unsupported").orEmpty().ifBlank { "unsupported" },
+                    bypassHardwareVerified = battJson?.optBoolean("bypassHardwareVerified", false) ?: false,
                     chargeLimitPct = battJson?.optInt("chargeLimitPct", 0) ?: 0,
                     status = battJson?.optString("status", "Unknown").orEmpty(),
                     chargingHeatRateCpm = battJson.optFiniteFloat("chargingHeatRateCpm", 0f),
@@ -1047,6 +1054,9 @@ object CoreFlowManager {
                     degradedCellShield = battJson?.optBoolean("degradedCellShield", false) ?: false,
                     cellHealthGrade = battJson?.optString("cellHealthGrade", "healthy").orEmpty().ifBlank { "healthy" },
                     cellHealthReason = battJson?.optString("cellHealthReason", "none").orEmpty().ifBlank { "none" },
+                    batteryTechnology = battJson?.optString("batteryTechnology", "Unknown").orEmpty().ifBlank { "Unknown" },
+                    batteryAuthentic = battJson?.optString("batteryAuthentic", "unknown").orEmpty().ifBlank { "unknown" },
+                    batteryModel = battJson?.optString("batteryModel", "").orEmpty(),
                 ),
                 hardware = HardwareInfo(
                     socModel = hardwareJson?.optString("socModel", "Unknown SoC").orEmpty().ifBlank { "Unknown SoC" },

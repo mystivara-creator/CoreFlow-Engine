@@ -552,6 +552,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"bypassSupported\":" << (s.battery.bypass_supported ? "true" : "false")
         << ",\"bypassActive\":" << (s.battery.bypass_active ? "true" : "false")
         << ",\"bypassReason\":" << json_str(s.battery.bypass_reason)
+        << ",\"bypassMode\":" << json_str(s.battery.bypass_mode)
+        << ",\"bypassHardwareVerified\":" << (s.battery.bypass_hardware_verified ? "true" : "false")
         << ",\"chargeLimitPct\":" << s.battery.charge_limit_pct
         << ",\"status\":" << json_str(s.battery.status)
         << ",\"chargingHeatRateCpm\":" << safe_num(s.battery.charging_heat_rate_cpm, 0.0)
@@ -565,6 +567,9 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"degradedCellShield\":" << (s.battery.degraded_cell_shield ? "true" : "false")
         << ",\"cellHealthGrade\":" << json_str(s.battery.cell_health_grade)
         << ",\"cellHealthReason\":" << json_str(s.battery.cell_health_reason)
+        << ",\"batteryTechnology\":" << json_str(s.battery.battery_technology)
+        << ",\"batteryAuthentic\":" << json_str(s.battery.battery_authentic)
+        << ",\"batteryModel\":" << json_str(s.battery.battery_model)
         << "}"
         << ",\"session\":{"
         << "\"uptimeSec\":" << s.session.uptime_sec
@@ -614,6 +619,8 @@ std::string build_readonly_status_json() {
     data.mem_psi = probe.read_psi_avg10("memory");
     data.io_psi = probe.read_psi_avg10("io");
     data.battery = HardwareLongevityManager::probe_battery_telemetry();
+    data.battery.bypass_hardware_verified =
+        HardwareLongevityManager::is_verified_bypass_soc(data.topo.soc_model);
     data.low_battery_eco = compute_low_battery_eco(data.battery);
     data.autonomous_regime = compute_autonomous_regime(data);
     v6::GraphicsApiProbe gprobe;

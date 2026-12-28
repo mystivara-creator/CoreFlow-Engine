@@ -678,6 +678,83 @@ int main() {
         assert(qcom_coord.active_leases().empty());
     }
 
+    // 13. Creator-Verified Hardware Gate, Honest Bypass Mode Classification, & Battery Chemistry/Authenticity Physics
+    {
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("PARROTPRO"));
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("parrotpro"));
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("SM6475"));
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("Qualcomm Technologies, Inc PARROTPRO"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc("PARROT"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc("MT6769"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc("SM8550"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc(""));
+
+        coreflow::CentralMutationCoordinator gate_coord;
+        const auto chem_sys = root / "v6_chem_gate_sys";
+        const auto chem_bat = chem_sys / "class/power_supply/battery";
+        const auto chem_qcom = chem_sys / "devices/platform/qcom-battery";
+        put(chem_bat / "type", "Battery");
+        put(chem_bat / "temp", "392"); // 39.2 C (below 41.5 C OEM Li-ion threshold, above 39.0 C Li-poly aftermarket threshold!)
+        put(chem_bat / "status", "Charging");
+        put(chem_bat / "capacity", "75");
+        put(chem_bat / "voltage_now", "4150000");
+        put(chem_bat / "current_now", "2200000");
+        put(chem_bat / "constant_charge_current_max", "4000000");
+        put(chem_bat / "technology", "Li-poly");
+        put(chem_qcom / "input_suspend", "0");
+        put(chem_qcom / "authentic", "0"); // Aftermarket / replacement battery
+        put(chem_qcom / "battery_type", "AFTERMARKET_CELL_5500mAh");
+        fs::create_directories(chem_sys / "class");
+        fs::create_directory_symlink(chem_qcom, chem_sys / "class/qcom-battery");
+
+        coreflow::HardwareLongevityManager mgr_chem(gate_coord, chem_sys.string(), (root / "proc").string());
+        // Configured with 2000 mA step current & 41.5 C threshold: aftermarket + Li-poly tightens to 39.0 C and caps <= 1500 mA!
+        mgr_chem.initialize({true, false, 41.5f, 2000U, 800U, 50U});
+        mgr_chem.set_bypass_hardware_verified(false);
+
+        const auto tel_unverified = mgr_chem.sample_battery_telemetry();
+        assert(tel_unverified.bypass_supported);
+        assert(!tel_unverified.bypass_hardware_verified);
+        assert(tel_unverified.bypass_mode == "charge_pause");
+        assert(tel_unverified.battery_technology == "Li-poly");
+        assert(tel_unverified.battery_authentic == "aftermarket");
+        assert(tel_unverified.battery_model == "AFTERMARKET_CELL_5500mAh");
+
+        // Unverified device MUST refuse manual bypass and charge ceiling fail-closed
+        assert(!mgr_chem.apply_power_control(true, false, false, 0, false));
+        assert(!mgr_chem.is_bypass_active());
+        assert(get(chem_qcom / "input_suspend") == "0");
+        assert(mgr_chem.sample_battery_telemetry().bypass_reason == "unverified_device");
+
+        // Aftermarket + Li-poly tightens thermal taper (-2.5 C -> 39.0 C) and caps current <= 1500 mA
+        assert(mgr_chem.monitor_battery_thermals(40.0f));
+        assert(mgr_chem.is_battery_guarded());
+        assert(get(chem_bat / "constant_charge_current_max") == "1500000");
+
+        // Unlocking for verified hardware allows actuation and dynamically classifies bypass_mode
+        mgr_chem.set_bypass_hardware_verified(true);
+        assert(mgr_chem.apply_power_control(true, false, false, 0, false));
+        assert(mgr_chem.is_bypass_active());
+        assert(get(chem_qcom / "input_suspend") == "1");
+
+        // Live PM7250b VBUS-cut telemetry (-384 mA Discharging) stays "charge_pause"
+        put(chem_bat / "status", "Discharging");
+        put(chem_bat / "current_now", "-384000");
+        const auto tel_pause = mgr_chem.sample_and_update_cell_health(2000ULL);
+        assert(tel_pause.bypass_mode == "charge_pause");
+
+        // True power-path PMIC telemetry ("Not charging", 0 mA) upgrades honestly to "power_path"
+        put(chem_bat / "status", "Not charging");
+        put(chem_bat / "current_now", "12000"); // 12 mA <= 80 mA
+        const auto tel_pp = mgr_chem.sample_and_update_cell_health(4000ULL);
+        assert(tel_pp.bypass_mode == "power_path");
+
+        mgr_chem.restore_oem_baseline();
+        assert(get(chem_qcom / "input_suspend") == "0");
+        assert(get(chem_bat / "constant_charge_current_max") == "4000000");
+        assert(gate_coord.active_leases().empty());
+    }
+
     fs::remove_all(root);
 }
 

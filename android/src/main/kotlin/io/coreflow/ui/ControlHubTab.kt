@@ -301,22 +301,43 @@ fun ControlHubTab(
                             },
                         )
                         if (batt.bypassSupported) {
+                            val simpleBypassVerified = batt.bypassHardwareVerified && status?.isNonRootShizuku != true
+                            val simpleChargePause = batt.bypassMode == "charge_pause"
                             IosInsetDivider(startIndent = 60.dp)
                             IosSwitchRow(
-                                title = if (strings.isIndonesian) "Bypass Charging saat Gaming" else "Bypass Charging in Games",
-                                summary = if (strings.isIndonesian) {
-                                    "Alirkan daya langsung dari charger saat bermain agar HP tetap dingin"
+                                title = if (simpleChargePause) {
+                                    if (strings.isIndonesian) "Jeda Cas saat Gaming (VBUS Cut)" else "Charge Pause in Games (VBUS Cut)"
                                 } else {
-                                    "Route charger power directly during games to keep battery cool"
+                                    if (strings.isIndonesian) "Bypass Charging saat Gaming" else "Bypass Charging in Games"
+                                },
+                                summary = when {
+                                    !batt.bypassHardwareVerified ->
+                                        if (strings.isIndonesian) {
+                                            "Belum bisa diaktifkan secara luas — hanya tersedia pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO)"
+                                        } else {
+                                            "Not broadly enabled yet — restricted to creator-verified hardware (PARROTPRO) for PMIC & battery safety"
+                                        }
+                                    simpleChargePause ->
+                                        if (strings.isIndonesian) {
+                                            "Hentikan pengisian saat bermain (mode VBUS Cut: baterai turun perlahan saat dijeda)"
+                                        } else {
+                                            "Pause charging during games (VBUS Cut mode: battery still drains slowly while paused)"
+                                        }
+                                    else ->
+                                        if (strings.isIndonesian) {
+                                            "Alirkan daya langsung dari charger saat bermain agar HP tetap dingin"
+                                        } else {
+                                            "Route charger power directly during games to keep battery cool"
+                                        }
                                 },
                                 leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, tint = tealInk) },
-                                checked = powerCfg.bypassOnGaming,
-                                enabled = !busy,
+                                checked = simpleBypassVerified && powerCfg.bypassOnGaming,
+                                enabled = !busy && simpleBypassVerified,
                                 onCheckedChange = { enabled ->
                                     onSetPowerControl(
                                         "bypass_on_gaming",
                                         if (enabled) "true" else "false",
-                                        if (enabled) "Gaming Bypass Charging enabled" else "Gaming Bypass Charging disabled",
+                                        if (enabled) "Gaming Bypass/Charge Pause enabled" else "Gaming Bypass/Charge Pause disabled",
                                     )
                                 },
                             )
@@ -685,46 +706,118 @@ fun ControlHubTab(
                         IosInsetDivider()
                     }
 
+                    val rootOnly = status?.isNonRootShizuku == true
                     // Capability-driven ("Absent, Not Disabled"): show Bypass controls ONLY if kernel supports it
                     if (batt.bypassSupported) {
+                        val bypassUnlocked = batt.bypassHardwareVerified && !rootOnly
+                        val isChargePause = batt.bypassMode == "charge_pause"
+                        if (!batt.bypassHardwareVerified) {
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "Fitur Bypass / Jeda Cas belum bisa diaktifkan secara luas — hanya tersedia pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO) demi keamanan PMIC & baterai."
+                                } else {
+                                    "Bypass / Charge Pause is not broadly enabled yet — restricted to hardware directly tested by the creator (PARROTPRO) for PMIC & battery safety."
+                                },
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                            IosInsetDivider()
+                        }
                         IosSwitchRow(
-                            checked = powerCfg.bypassCharging,
+                            checked = bypassUnlocked && powerCfg.bypassCharging,
                             onCheckedChange = {
                                 onSetPowerControl(
                                     "bypass_charging",
                                     if (it) "true" else "false",
-                                    if (it) "Bypass Charging enabled (CFJ4 protected)" else "Bypass Charging disabled",
+                                    if (it) "Bypass/Charge Pause enabled (CFJ4 protected)" else "Bypass/Charge Pause disabled",
                                 )
                             },
-                            title = "Bypass Charging",
-                            summary = if (batt.bypassActive) {
-                                "Active (${batt.bypassReason}) — powering phone directly without heating battery"
+                            title = if (isChargePause) {
+                                if (strings.isIndonesian) "Jeda Cas (VBUS Cut)" else "Charge Pause (VBUS Cut)"
                             } else {
-                                "Suspend battery charging while plugged in (zero-trace CFJ4 rollback)"
+                                "Bypass Charging (Power-Path)"
                             },
-                            enabled = !busy,
+                            summary = when {
+                                !batt.bypassHardwareVerified ->
+                                    if (strings.isIndonesian) {
+                                        "Terkunci — hanya aktif pada perangkat yang terverifikasi pembuat (PARROTPRO)"
+                                    } else {
+                                        "Locked — restricted to creator-verified hardware (PARROTPRO)"
+                                    }
+                                batt.bypassActive ->
+                                    if (isChargePause) {
+                                        if (strings.isIndonesian) {
+                                            "Aktif (${batt.bypassReason}) — arus VBUS diputus (baterai turun perlahan)"
+                                        } else {
+                                            "Active (${batt.bypassReason}) — VBUS input cut (battery drains slowly)"
+                                        }
+                                    } else {
+                                        "Active (${batt.bypassReason}) — powering phone directly without heating battery"
+                                    }
+                                isChargePause ->
+                                    if (strings.isIndonesian) {
+                                        "Memutus arus masuk VBUS (ideal untuk Batas Cas & jeda panas, bukan 0 mA gaming bypass)"
+                                    } else {
+                                        "Cuts VBUS input (best for Charge Ceiling & thermal pause, not 0 mA gaming bypass)"
+                                    }
+                                else ->
+                                    "Suspend battery charging while plugged in (zero-trace CFJ4 rollback)"
+                            },
+                            enabled = !busy && bypassUnlocked,
                         )
                         IosInsetDivider()
                         IosSwitchRow(
-                            checked = powerCfg.bypassOnGaming,
+                            checked = bypassUnlocked && powerCfg.bypassOnGaming,
                             onCheckedChange = {
                                 onSetPowerControl(
                                     "bypass_on_gaming",
                                     if (it) "true" else "false",
-                                    if (it) "Auto Bypass in Games enabled" else "Auto Bypass in Games disabled",
+                                    if (it) "Auto Bypass/Charge Pause in Games enabled" else "Auto Bypass/Charge Pause in Games disabled",
                                 )
                             },
-                            title = "Auto Bypass in Gaming Mode",
-                            summary = "Automatically engage bypass charging whenever a game is active",
-                            enabled = !busy,
+                            title = if (isChargePause) {
+                                if (strings.isIndonesian) "Auto Jeda Cas saat Gaming" else "Auto Charge Pause in Gaming"
+                            } else {
+                                if (strings.isIndonesian) "Auto Bypass saat Gaming" else "Auto Bypass in Gaming Mode"
+                            },
+                            summary = when {
+                                !batt.bypassHardwareVerified ->
+                                    if (strings.isIndonesian) {
+                                        "Terkunci hingga hardware PMIC perangkat ini diuji langsung oleh pembuat"
+                                    } else {
+                                        "Locked until this device PMIC is directly verified by the creator"
+                                    }
+                                isChargePause ->
+                                    if (strings.isIndonesian) {
+                                        "Hentikan pengisian saat game aktif (mode VBUS Cut: baterai tetap turun perlahan)"
+                                    } else {
+                                        "Pause charging during active games (VBUS Cut mode: battery still drains slowly)"
+                                    }
+                                else ->
+                                    "Automatically engage bypass charging whenever a game is active"
+                            },
+                            enabled = !busy && bypassUnlocked,
                         )
                         IosInsetDivider()
                         OverlayDropdownPreference(
                             items = chargeLimitOptions,
-                            selectedIndex = chargeLimitIdx,
-                            title = "Battery Charge Ceiling",
-                            summary = "Pause charging at target % with 3% hysteresis to extend battery lifespan",
-                            enabled = !busy,
+                            selectedIndex = if (bypassUnlocked) chargeLimitIdx else 0,
+                            title = if (strings.isIndonesian) "Batas Cas Baterai (Charge Ceiling)" else "Battery Charge Ceiling",
+                            summary = if (!batt.bypassHardwareVerified) {
+                                if (strings.isIndonesian) {
+                                    "Terkunci — hanya aktif pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO)"
+                                } else {
+                                    "Locked — restricted to creator-verified hardware (PARROTPRO)"
+                                }
+                            } else if (strings.isIndonesian) {
+                                "Jeda pengisian saat mencapai target % dengan histeresis 3% untuk umur baterai"
+                            } else {
+                                "Pause charging at target % with 3% hysteresis to extend battery lifespan"
+                            },
+                            enabled = !busy && bypassUnlocked,
                             onSelectedIndexChange = { idx ->
                                 val target = chargeLimitValues[idx]
                                 onSetPowerControl(
@@ -736,8 +829,6 @@ fun ControlHubTab(
                         )
                         IosInsetDivider()
                     }
-
-                    val rootOnly = status?.isNonRootShizuku == true
                     val smartSummary = when {
                         rootOnly -> if (strings.isIndonesian) "Memerlukan Root (sysfs power_supply)" else "Root Only (kernel power_supply sysfs)"
                         batt.smartChargingState == "cell_shield_gentle" ->
@@ -769,6 +860,20 @@ fun ControlHubTab(
                             batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()} mΩ") }
                             batt.cycleCount?.let { append(" · $it cyc") }
                         }
+                        val cellIdentity = buildList {
+                            if (batt.batteryTechnology.isNotBlank() &&
+                                !batt.batteryTechnology.equals("Unknown", ignoreCase = true)
+                            ) {
+                                add(batt.batteryTechnology)
+                            }
+                            when (batt.batteryAuthentic) {
+                                "authentic" -> add(if (strings.isIndonesian) "OEM Ori" else "OEM Authentic")
+                                "aftermarket" -> add(if (strings.isIndonesian) "Non-OEM · Gantian" else "Aftermarket Cell")
+                            }
+                            if (batt.batteryModel.isNotBlank()) {
+                                add(batt.batteryModel)
+                            }
+                        }.joinToString(" · ")
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -792,6 +897,24 @@ fun ControlHubTab(
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
+                            if (cellIdentity.isNotEmpty()) {
+                                Text(
+                                    text = cellIdentity,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = if (batt.batteryAuthentic == "aftermarket") orangeInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                            if (batt.batteryAuthentic == "aftermarket") {
+                                Text(
+                                    text = if (strings.isIndonesian) {
+                                        "Baterai Non-OEM / gantian terdeteksi (authentic=0): batas termal pengisian diperketat −2.0°C dan arus dibatasi ≤1.5A untuk keamanan sel."
+                                    } else {
+                                        "Non-OEM / replacement battery detected (authentic=0): charging thermal taper tightened by −2.0°C and capped ≤1.5A for cell safety."
+                                    },
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = orangeInk,
+                                )
+                            }
                             if (batt.degradedCellShield) {
                                 Text(
                                     text = if (strings.isIndonesian) {
@@ -1043,11 +1166,19 @@ fun ControlHubTab(
                             }
                         },
                     )
-                    if (batt.bypassSupported) {
+                    if (batt.bypassSupported && batt.bypassHardwareVerified) {
                         IosInsetDivider()
                         IosDisclosureRow(
-                            title = "Pin Quick Settings Tile (Bypass Charging)",
-                            summary = "1-tap Bypass Charging ON/OFF right from Control Center",
+                            title = if (batt.bypassMode == "charge_pause") {
+                                "Pin Quick Settings Tile (Charge Pause)"
+                            } else {
+                                "Pin Quick Settings Tile (Bypass Charging)"
+                            },
+                            summary = if (batt.bypassMode == "charge_pause") {
+                                "1-tap Charge Pause (VBUS Cut) ON/OFF right from Control Center"
+                            } else {
+                                "1-tap Bypass Charging ON/OFF right from Control Center"
+                            },
                             onClick = {
                                 val sbm = context.getSystemService(StatusBarManager::class.java) ?: return@IosDisclosureRow
                                 sbm.requestAddTileService(

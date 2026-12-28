@@ -950,7 +950,9 @@ fun HomeTab(
 
                     // Action Row: Monochrome iOS Pill Controls
                     Spacer(Modifier.height(14.dp))
-                    val bypassSupported = status?.batteryPower?.bypassSupported == true
+                    val bypassSupported =
+                        status?.batteryPower?.bypassSupported == true &&
+                            status?.batteryPower?.bypassHardwareVerified == true
                     val bypassActive = status?.batteryPower?.bypassActive == true
                     Row(
                         modifier = Modifier.fillMaxWidth(),

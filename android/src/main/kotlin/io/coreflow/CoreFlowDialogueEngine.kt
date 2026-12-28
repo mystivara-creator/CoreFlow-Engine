@@ -368,6 +368,13 @@ object CoreFlowDialogueEngine {
         val cellSummary = buildString {
             append(batt.cellHealthGrade.uppercase(Locale.US))
             if (batt.degradedCellShield) append(" · SHIELD (${batt.cellHealthReason})")
+            if (batt.batteryTechnology.isNotBlank() && !batt.batteryTechnology.equals("Unknown", ignoreCase = true)) {
+                append(" · ${batt.batteryTechnology}")
+            }
+            when (batt.batteryAuthentic) {
+                "authentic" -> append(if (isIndonesian) " · OEM Ori" else " · OEM")
+                "aftermarket" -> append(if (isIndonesian) " · Non-OEM" else " · Aftermarket")
+            }
             if (batt.voltageMv > 0f) append(" · ${batt.voltageMv.toInt()}mV")
             batt.sohPct?.let { append(" · SoH ${it.toInt()}%") }
             batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()}mΩ") }
