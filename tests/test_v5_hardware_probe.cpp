@@ -385,7 +385,7 @@ int main() {
         assert(itopo.cpuidle.state_count == 3U);
     }
 
-    // 9. Qualcomm SM6475 / PARROTPRO bus_dcvs DDR & LLCC memory bus discovery
+    // 9. Qualcomm SM6475 / PARROTPRO bus_dcvs DDR, LLCC & L3 memory bus discovery
     {
         const fs::path dcvs_root = root / "qcom_bus_dcvs";
         const fs::path dsys = dcvs_root / "sys";
@@ -401,16 +401,21 @@ int main() {
         write_file(llcc / "available_frequencies", "300000 600000 806400 1065600\n");
         write_file(llcc / "min_freq", "300000\n");
 
-        // Unrelated domain (L3) must be skipped by DDR/LLCC allowlist
         const fs::path l3 = dsys / "devices/system/cpu/bus_dcvs/L3";
-        write_file(l3 / "available_frequencies", "300000 600000\n");
-        write_file(l3 / "min_freq", "300000\n");
+        write_file(l3 / "available_frequencies", "307200 556800 940800 1420800\n");
+        write_file(l3 / "soc:qcom,memlat:l3:gold/min_freq", "307200\n");
+
+        // Binary / zero-baseline DDRQOS domain must be skipped
+        const fs::path ddrqos = dsys / "devices/system/cpu/bus_dcvs/DDRQOS";
+        write_file(ddrqos / "available_frequencies", "0 1\n");
+        write_file(ddrqos / "soc:qcom,memlat:ddrqos:gold/min_freq", "0\n");
 
         HardwareProbe qprobe(dsys.string(), dproc.string());
         const HardwareTopology qtopo = qprobe.discover();
-        assert(qtopo.memory_bus_nodes.size() == 2U);
+        assert(qtopo.memory_bus_nodes.size() == 3U);
         bool saw_ddr = false;
         bool saw_llcc = false;
+        bool saw_l3 = false;
         for (const auto& b : qtopo.memory_bus_nodes) {
             if (b.name == "bus_dcvs/DDR/soc:qcom,memlat:ddr:silver") {
                 assert(b.opps_hz.size() == 5U && b.opps_hz.front() == 547000U);
@@ -418,9 +423,12 @@ int main() {
             } else if (b.name == "bus_dcvs/LLCC") {
                 assert(b.opps_hz.size() == 4U && b.opps_hz.front() == 300000U);
                 saw_llcc = true;
+            } else if (b.name == "bus_dcvs/L3/soc:qcom,memlat:l3:gold") {
+                assert(b.opps_hz.size() == 4U && b.opps_hz.front() == 307200U);
+                saw_l3 = true;
             }
         }
-        assert(saw_ddr && saw_llcc);
+        assert(saw_ddr && saw_llcc && saw_l3);
     }
 
     fs::remove_all(root);

@@ -735,13 +735,13 @@ HardwareTopology HardwareProbe::discover() const noexcept {
             topo.memory_bus_nodes.push_back(std::move(bus));
         }
 
-        // Qualcomm SM6475 / GKI 6.6 bus_dcvs driver (/sys/devices/system/cpu/bus_dcvs/{DDR,LLCC})
+        // Qualcomm SM6475 / GKI 6.6 bus_dcvs driver (/sys/devices/system/cpu/bus_dcvs/{DDR,LLCC,L3})
         const fs::path bus_dcvs_root = sys / "devices/system/cpu/bus_dcvs";
         for (const auto& domain_entry : child_dirs(bus_dcvs_root, 16U)) {
             if (topo.memory_bus_nodes.size() >= 8U) break;
             const std::string domain_name = domain_entry.filename().string();
             const std::string domain_lower = to_lower_copy(domain_name);
-            if (domain_lower != "ddr" && domain_lower != "llcc") continue;
+            if (domain_lower != "ddr" && domain_lower != "llcc" && domain_lower != "l3") continue;
 
             const auto resolved_domain = canonical_under(domain_entry, sys);
             if (resolved_domain.empty()) continue;

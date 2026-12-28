@@ -8,8 +8,8 @@
 - **UI-Blur Zero-Starvation `FrameJankRescue` Precision (`src/daemon/control_loop.cpp`):**
   - Refined `is_jank_corroborated()` so compositor UI blur (`15–28%` GPU load with `< 0.1 ms` CPU runqueue delay and light CPU load) no longer triggers unnecessary `FrameJankRescue` episodes during static or transitioning UI screens while keeping real GPU/CPU-bound scroll and 3D gaming jank fully protected.
 - **Qualcomm SM6475 / GKI 6.6 Bypass Charging & Memory Bus Discovery (`HardwareLongevityManager` & `HardwareProbe`):**
-  - Added read-back-verified discovery of `/sys/class/qcom-battery/input_suspend` (`qti_battery_charger`) as a fail-closed fallback for Qualcomm PMICs that expose Bypass Charging and charge ceiling control outside `/sys/class/power_supply/*`.
-  - Added runtime discovery of `/sys/devices/system/cpu/bus_dcvs/{DDR,LLCC}` memory bus `min_freq` nodes (with `available_frequencies` inheritance, thermal/volt/debug voter exclusion, and path deduplication) so coupled memory-bus orchestration activates safely on modern Qualcomm GKI 6.6 SoCs (`versionCode = 65100`).
+  - Added read-back-verified discovery and `BaselineStore`/SELinux allowlisting of `/sys/class/qcom-battery/input_suspend` (`qti_battery_charger`) as a fail-closed fallback for Qualcomm PMICs that expose Bypass Charging and charge ceiling control outside `/sys/class/power_supply/*`.
+  - Added runtime discovery of `/sys/devices/system/cpu/bus_dcvs/{DDR,LLCC,L3}` memory bus `min_freq` nodes (with `available_frequencies` inheritance, thermal/volt/debug voter exclusion, and path deduplication) so coupled memory-bus orchestration activates safely on modern Qualcomm GKI 6.6 SoCs (`versionCode = 65100`).
 
 ## v6.2.4 — 9-Brain SynapticCortex, Sovereign Multi-Domain Tuning, Brain 7 Degraded-Cell Guardian, Non-Root Shizuku/AxManager & Nothing Monochrome UI
 - **9-Brain `SynapticCortex` Cognitive Architecture (`CFEM3` + Bayesian Context + Cross-Brain Vetoes):**
