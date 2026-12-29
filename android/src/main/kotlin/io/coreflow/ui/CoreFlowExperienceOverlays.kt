@@ -510,8 +510,8 @@ fun CoreFlowChangelogMarkdown(
     val blueInk = IosPalette.blue(dark)
     val strongColor = MiuixTheme.colorScheme.onSurface
     val bodyColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val codeColor = blueInk
-    val codeBg = blueInk.copy(alpha = if (dark) 0.16f else 0.09f)
+    val codeColor = strongColor
+    val codeBg = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.08f else 0.055f)
 
     val lines = remember(markdown) {
         markdown.lineSequence()
@@ -1137,7 +1137,7 @@ fun CoreFlowStudioScreen(
                     item {
                         val blueInk = IosPalette.blue(dark)
                         IosGroupedCard(
-                            cornerRadius = 26.dp,
+                            cornerRadius = 20.dp,
                             insideMargin = PaddingValues(18.dp),
                         ) {
                             Text(
@@ -1176,33 +1176,33 @@ fun CoreFlowStudioScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (dark) Color.Black.copy(alpha = 0.28f) else Color(0xFFF2F2F7))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.055f else 0.038f))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Suhu" else "Temp",
                                     value = tempText,
-                                    color = IosPalette.orange(dark),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Layar" else "Display",
                                     value = hzText,
-                                    color = IosPalette.teal(dark),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = if (isIndonesian) "Daya" else "Power",
                                     value = battPowerW,
-                                    color = IosPalette.green(dark),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 StudioSnapshotStat(
                                     label = "App DNA",
                                     value = "$dnaCount",
-                                    color = IosPalette.indigo(dark),
+                                    color = inkPrimary,
                                     modifier = Modifier.weight(0.85f),
                                 )
                             }
@@ -1257,7 +1257,7 @@ fun CoreFlowStudioScreen(
                         }
                     }
 
-                    // 4. Experience Mode Switcher (iOS 26/27 Side-by-Side Selectable Cards)
+                    // 4. Experience Mode Switcher
                     item {
                         IosSectionHeader(
                             title = if (isIndonesian) "Mode Tampilan Companion" else "Companion Experience Mode",
@@ -1265,7 +1265,7 @@ fun CoreFlowStudioScreen(
                     }
                     item {
                         IosGroupedCard(
-                            cornerRadius = 26.dp,
+                            cornerRadius = 20.dp,
                             insideMargin = PaddingValues(14.dp),
                         ) {
                             Row(

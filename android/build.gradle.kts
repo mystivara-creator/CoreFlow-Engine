@@ -17,7 +17,11 @@ val ciBuildNumber: Int = (System.getenv("CI_BUILD_NUMBER")?.toIntOrNull() ?: 0).
 
 android {
     namespace = "io.coreflow"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "io.coreflow.companion"
@@ -88,11 +92,12 @@ android {
 }
 
 dependencies {
-    val miuixVersion = "0.9.4"
+    val miuixVersion = "0.9.5-rc06"
+    val miuixIconsVersion = "0.9.5-rc02"
 
     implementation("top.yukonga.miuix.kmp:miuix-ui:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-preference:$miuixVersion")
-    implementation("top.yukonga.miuix.kmp:miuix-icons:$miuixVersion")
+    implementation("top.yukonga.miuix.kmp:miuix-icons:$miuixIconsVersion")
 
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.16.0")

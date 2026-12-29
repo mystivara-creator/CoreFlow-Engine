@@ -348,13 +348,13 @@ private fun AboutOverviewPage(
 
                     // 2. Specs Card (Engine / Version / Architecture)
                     item {
-                        val cardShape = RoundedCornerShape(26.dp)
+                        val cardShape = RoundedCornerShape(20.dp)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(cardShape),
                             colors = cardColors,
-                            cornerRadius = 26.dp,
+                            cornerRadius = 20.dp,
                             insideMargin = PaddingValues(0.dp),
                             pressFeedbackType = PressFeedbackType.None,
                         ) {
@@ -391,13 +391,13 @@ private fun AboutOverviewPage(
 
                     // 3. Creator Profile (Real GitHub Photo) + Support & Official Links
                     item {
-                        val cardShape = RoundedCornerShape(26.dp)
+                        val cardShape = RoundedCornerShape(20.dp)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(cardShape),
                             colors = cardColors,
-                            cornerRadius = 26.dp,
+                            cornerRadius = 20.dp,
                             insideMargin = PaddingValues(0.dp),
                             pressFeedbackType = PressFeedbackType.None,
                         ) {
@@ -611,13 +611,13 @@ private fun AboutOverviewPage(
 
                     // 4. Separate License Card (Opens Dedicated Second Page)
                     item {
-                        val cardShape = RoundedCornerShape(26.dp)
+                        val cardShape = RoundedCornerShape(20.dp)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(cardShape),
                             colors = cardColors,
-                            cornerRadius = 26.dp,
+                            cornerRadius = 20.dp,
                             insideMargin = PaddingValues(0.dp),
                             pressFeedbackType = PressFeedbackType.None,
                         ) {

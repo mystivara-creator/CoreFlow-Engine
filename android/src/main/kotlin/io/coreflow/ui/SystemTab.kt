@@ -212,23 +212,21 @@ fun SystemTab(
                     IosSwitchRow(
                         title = if (strings.isIndonesian) "Mode Pro (Tampilan Teknis)" else "Pro Mode (Technical View)",
                         summary = if (strings.isIndonesian) {
-                            "Tampilkan metrik kernel lengkap, Graphics API Studio, dan alat audit"
+                            "Metrik kernel lengkap, Graphics API Studio, dan alat audit"
                         } else {
-                            "Show full kernel metrics, Graphics API Studio, and audit tools"
+                            "Full kernel metrics, Graphics API Studio, and audit tools"
                         },
                         checked = proMode,
                         onCheckedChange = onToggleProMode,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = purpleInk) },
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosDisclosureRow(
                         title = "CoreFlow Studio",
                         summary = if (strings.isIndonesian) {
-                            "Panduan santai tiap fitur CoreFlow dengan status langsung dari HP-mu"
+                            "Panduan tiap fitur CoreFlow dengan status langsung"
                         } else {
-                            "Plain-language guide to every CoreFlow feature with live device status"
+                            "Plain-language guide to CoreFlow features with live status"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                         onClick = onOpenStudio,
                     )
                 }
@@ -288,38 +286,30 @@ fun SystemTab(
                         items = AppPreferences.languageLabels,
                         selectedIndex = languageIndex,
                         title = "Language / Bahasa",
-                        summary = "Instant switch between English and Bahasa Indonesia",
-                        startAction = { SettingLeadingIcon(MiuixIcons.Translate, tint = blueInk) },
+                        summary = if (strings.isIndonesian) "Inggris atau Bahasa Indonesia" else "English or Bahasa Indonesia",
                         onSelectedIndexChange = onLanguageChange,
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     OverlayDropdownPreference(
                         items = AppPreferences.pollIntervalLabels,
                         selectedIndex = pollIntervalIndex,
                         title = if (strings.isIndonesian) "Interval Telemetri" else "Telemetry Refresh Rate",
-                        summary = if (strings.isIndonesian) {
-                            "Seberapa sering statistik daemon diperbarui saat aplikasi dibuka"
-                        } else {
-                            "How often live daemon stats update while app is open"
-                        },
-                        startAction = { SettingLeadingIcon(MiuixIcons.Timer, tint = orangeInk) },
+                        summary = if (strings.isIndonesian) "Frekuensi pembaruan data" else "Live stats refresh interval",
                         onSelectedIndexChange = onPollIntervalChange,
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosSwitchRow(
                         checked = floatingNavBar,
                         onCheckedChange = onFloatingNavBarChange,
                         title = strings.floatingBarTitle,
                         summary = strings.floatingBarSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, tint = blueInk) },
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosSwitchRow(
                         checked = navBadgesEnabled,
                         onCheckedChange = onNavBadgesChange,
                         title = strings.navBadgesTitle,
                         summary = strings.navBadgesSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = redInk) },
                     )
                 }
             }
@@ -354,41 +344,39 @@ fun SystemTab(
                             summary = when {
                                 status.batteryPower.bypassSupported && !bypassVerified ->
                                     if (strings.isIndonesian) {
-                                        "Belum bisa diaktifkan secara luas — hanya pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO)"
+                                        "Khusus perangkat terverifikasi pembuat (PARROTPRO)"
                                     } else {
-                                        "Not broadly enabled yet — restricted to creator-verified hardware (PARROTPRO) for PMIC & battery safety"
+                                        "Restricted to creator-verified hardware (PARROTPRO)"
                                     }
                                 isChargePause ->
                                     if (strings.isIndonesian) {
-                                        "Hentikan pengisian sementara (VBUS Cut) jika gaming + cas mencapai 39.5°C"
+                                        "Hentikan pengisian sementara saat gaming + cas ≥39.5°C"
                                     } else {
-                                        "Temporarily pause charging (VBUS Cut) if gaming + charging reaches 39.5°C"
+                                        "Pause charging temporarily when gaming + charging ≥39.5°C"
                                     }
                                 else ->
                                     if (strings.isIndonesian) {
-                                        "Alihkan daya charger langsung ke sistem saat gaming + cas menyentuh 39.5°C"
+                                        "Alihkan daya charger langsung saat gaming + cas ≥39.5°C"
                                     } else {
-                                        "Route charger power directly to system if gaming + charging reaches 39.5°C"
+                                        "Route charger power directly when gaming + charging ≥39.5°C"
                                     }
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = orangeInk) },
                             enabled = !busy && status.batteryPower.bypassSupported && bypassVerified,
                         )
-                        IosInsetDivider(startIndent = 60.dp)
+                        IosInsetDivider()
                         IosSwitchRow(
                             checked = status.autoDisableConflicts,
                             onCheckedChange = onToggleAutoDisableConflicts,
                             title = if (strings.isIndonesian) {
-                                "Nonaktifkan Otomatis Modul Bentrok"
+                                "Nonaktifkan Modul Bentrok"
                             } else {
                                 "Auto-Disable Conflicting Modules"
                             },
                             summary = if (strings.isIndonesian) {
-                                "Otomatis menonaktifkan modul tuning lain yang terdeteksi bentrok (butuh reboot)"
+                                "Nonaktifkan otomatis modul tuning yang bentrok (butuh reboot)"
                             } else {
-                                "Automatically disable detected conflicting tuning modules (reboot required)"
+                                "Automatically disable conflicting tuning modules (reboot required)"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Settings, tint = redInk) },
                             enabled = !busy,
                         )
                     }
@@ -398,7 +386,7 @@ fun SystemTab(
             // Live 4-Channel Notification Controls (Root & Non-Root parity)
             item {
                 IosSectionHeader(
-                    title = if (strings.isIndonesian) "Notifikasi Langsung (4 Saluran)" else "Live Notifications (4 Channels)",
+                    title = if (strings.isIndonesian) "Notifikasi" else "Notifications",
                 )
             }
             item {
@@ -408,47 +396,43 @@ fun SystemTab(
                         onCheckedChange = onToggleNotifGaming,
                         title = if (strings.isIndonesian) "Sesi Gaming" else "Gaming Sessions",
                         summary = if (strings.isIndonesian) {
-                            "Info mulai game dan ringkasan FPS/suhu setelah sesi ≥1 menit"
+                            "Ringkasan FPS & suhu setelah sesi ≥1 menit"
                         } else {
-                            "Game start alerts and FPS/thermal summary after ≥1 min sessions"
+                            "FPS & thermal summary after ≥1 min sessions"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Home, tint = greenInk) },
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosSwitchRow(
                         checked = notifSecurityEnabled,
                         onCheckedChange = onToggleNotifSecurity,
                         title = if (strings.isIndonesian) "Sovereign Guard & Konflik" else "Sovereign Guard & Conflicts",
                         summary = if (strings.isIndonesian) {
-                            "Peringatan TamperBlocked dan modul bentrok (cooldown 5 menit)"
+                            "Peringatan tampering dan modul bentrok"
                         } else {
-                            "TamperBlocked and conflicting module alerts (5-min cooldown)"
+                            "TamperBlocked and conflicting module alerts"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Settings, tint = redInk) },
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosSwitchRow(
                         checked = notifThermalEnabled,
                         onCheckedChange = onToggleNotifThermal,
-                        title = if (strings.isIndonesian) "Keamanan Termal & Pengisian" else "Thermal & Charging Safety",
+                        title = if (strings.isIndonesian) "Keamanan Termal & Cas" else "Thermal & Charging Safety",
                         summary = if (strings.isIndonesian) {
-                            "Thermal Guard (≥42°C), Bypass Charging, dan Night Trickle"
+                            "Thermal Guard (≥42°C), Bypass, dan Night Trickle"
                         } else {
-                            "Thermal Guard (≥42°C), Bypass Charging, and Night Trickle"
+                            "Thermal Guard (≥42°C), Bypass, and Night Trickle"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Timer, tint = orangeInk) },
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosSwitchRow(
                         checked = notifLearningEnabled,
                         onCheckedChange = onToggleNotifLearning,
                         title = if (strings.isIndonesian) "Kalibrasi & Evaluasi Mandiri" else "Calibration & Self-Evaluation",
                         summary = if (strings.isIndonesian) {
-                            "Status selesai kalibrasi 24–48 jam dan deteksi drift sistem"
+                            "Status selesai kalibrasi dan deteksi drift"
                         } else {
-                            "24–48h calibration completion and self-evaluation drift alerts"
+                            "Calibration completion and drift alerts"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                     )
                 }
             }
@@ -461,15 +445,13 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = strings.exportProfileTitle,
                         summary = strings.exportProfileSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Backup, tint = greenInk) },
                         enabled = !busy && status != null,
                         onClick = onExportProfile,
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosDisclosureRow(
                         title = strings.importProfileTitle,
                         summary = strings.importProfileSummary,
-                        leadingIcon = { IosIconBadge(MiuixIcons.Import, tint = tealInk) },
                         enabled = !busy,
                         onClick = onImportProfile,
                     )
@@ -493,16 +475,14 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = strings.importCfw2Title,
                         summary = "$modelStatusSummary\n${strings.importCfw2Summary}",
-                        leadingIcon = { IosIconBadge(MiuixIcons.File, tint = indigoInk) },
                         enabled = !busy,
                         onClick = onImportCfw2,
                     )
                     if (neuralModelInfo.cfw2Installed) {
-                        IosInsetDivider(startIndent = 60.dp)
+                        IosInsetDivider()
                         IosDisclosureRow(
                             title = strings.removeCfw2Title,
                             summary = strings.removeCfw2Summary,
-                            leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = orangeInk) },
                             enabled = !busy,
                             onClick = onRemoveCfw2,
                         )
@@ -674,16 +654,14 @@ fun SystemTab(
                 IosGroupedCard {
                     IosDisclosureRow(
                         title = "Export & Share Diagnostics (--diag)",
-                        summary = "Generate coreflow-diag-v${BuildConfig.VERSION_NAME}.json (Atlas + Status + CFJ4 Journal)",
-                        leadingIcon = { IosIconBadge(MiuixIcons.Share, tint = blueInk) },
+                        summary = "Generate coreflow-diag-v${BuildConfig.VERSION_NAME}.json",
                         enabled = !busy,
                         onClick = onShareDiag,
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosDisclosureRow(
                         title = "Inspect CFJ4 Baseline Journal",
                         summary = "${status?.baselineNodesSnapshotted ?: 0} OEM sysfs nodes currently held",
-                        leadingIcon = { IosIconBadge(MiuixIcons.File, tint = orangeInk) },
                         enabled = !busy,
                         onClick = onLoadJournal,
                     )
@@ -748,14 +726,13 @@ fun SystemTab(
                 }
             }
 
-            // Dedicated About Entry (MIUIX × iOS 26/27 Grouped Row)
+            // Dedicated About Entry
             item {
                 IosGroupedCard {
                     IosDisclosureRow(
                         title = strings.aboutTitle,
                         summary = strings.aboutSummary,
                         valueText = "v${BuildConfig.VERSION_NAME}",
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = grayInk) },
                         onClick = onOpenAbout,
                     )
                 }
@@ -874,8 +851,9 @@ private fun UpdateCenterCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.055f else 0.04f))
+                    .clickable { expandedInline = !expandedInline }
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 Row(
@@ -885,30 +863,23 @@ private fun UpdateCenterCard(
                 ) {
                     Text(
                         text = if (strings.isIndonesian) "Catatan Perubahan" else "What's New",
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = if (expandedInline) {
-                            if (strings.isIndonesian) "Ringkas" else "Show less"
-                        } else {
-                            if (strings.isIndonesian) "Lihat semua" else "Expand all"
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = blueInk,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { expandedInline = !expandedInline }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        text = if (expandedInline) "⌃" else "⌄",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                CoreFlowChangelogMarkdown(
-                    markdown = changelog,
-                    maxItems = if (expandedInline) Int.MAX_VALUE else 3,
-                )
+                if (expandedInline) {
+                    Spacer(Modifier.height(8.dp))
+                    CoreFlowChangelogMarkdown(
+                        markdown = changelog,
+                        maxItems = Int.MAX_VALUE,
+                    )
+                }
             }
         }
 
@@ -957,13 +928,19 @@ private fun UpdateCenterCard(
             Spacer(Modifier.height(8.dp))
         }
 
+        val shortCheckLabel = if (checking) {
+            if (strings.isIndonesian) "Memeriksa..." else "Checking..."
+        } else {
+            if (strings.isIndonesian) "Cek Update" else "Check Now"
+        }
+        val shortReleasesLabel = if (strings.isIndonesian) "Rilis GitHub" else "Releases"
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (hasDirectDownload) {
                 IosSecondaryButton(
-                    text = if (checking) strings.updateChecking else strings.updateCheckNow,
+                    text = shortCheckLabel,
                     onClick = onCheckNow,
                     enabled = !checking,
                     height = 42.dp,
@@ -971,7 +948,7 @@ private fun UpdateCenterCard(
                 )
             } else {
                 IosPrimaryButton(
-                    text = if (checking) strings.updateChecking else strings.updateCheckNow,
+                    text = shortCheckLabel,
                     onClick = onCheckNow,
                     enabled = !checking,
                     height = 42.dp,
@@ -980,7 +957,7 @@ private fun UpdateCenterCard(
             }
             if (report != null && (report.pendingPublicRelease || report.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE)) {
                 IosSecondaryButton(
-                    text = strings.updateOpenReleases,
+                    text = shortReleasesLabel,
                     onClick = { onOpenTrustedUrl(report.releasePageUrl) },
                     height = 42.dp,
                     modifier = Modifier.weight(1f),
@@ -1136,15 +1113,14 @@ private fun XiaomiHyperOsThemePickerCard(
                     onThemeModeChange(next)
                 }
             },
-            leadingIcon = { IosIconBadge(MiuixIcons.Theme, tint = indigoInk) },
         )
-        IosInsetDivider(startIndent = 60.dp)
+        IosInsetDivider()
         IosSwitchRow(
             title = if (isIndonesian) "Warna dinamis Monet" else "Monet dynamic tint",
             summary = if (isIndonesian) {
-                "Izinkan sistem menyesuaikan aksen halus dari wallpaper"
+                "Sesuaikan aksen halus dari wallpaper"
             } else {
-                "Allow subtle system wallpaper tint adaptation"
+                "Subtle system wallpaper tint adaptation"
             },
             checked = isMonet,
             onCheckedChange = { monetOn ->
@@ -1158,7 +1134,6 @@ private fun XiaomiHyperOsThemePickerCard(
                 }
                 onThemeModeChange(next)
             },
-            leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = pinkInk) },
         )
     }
 }

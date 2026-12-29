@@ -132,214 +132,97 @@ fun SystemLearningCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(blueInk.copy(alpha = 0.14f))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = formatTriggerLabel(learning.trigger, learning.previousVersion, isIndonesian),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = blueInk,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(greenInk.copy(alpha = 0.14f))
-                        .padding(horizontal = 9.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = if (isIndonesian) "Aktif · Kalibrasi" else "Active · Calibrating",
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = greenInk,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = if (expanded) "▲" else "▼",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = if (isIndonesian) {
-                    "Kalibrasi & Koreksi Mandiri Aktif"
-                } else {
-                    "Active Calibration & Self-Correction"
-                },
-                style = MiuixTheme.textStyles.headline2,
-                fontWeight = FontWeight.Bold,
-                color = MiuixTheme.colorScheme.onSurface,
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = if (isIndonesian) {
-                    "Optimasi sudah bekerja sejak awal. Kalibrasi 24–48 jam berjalan di latar untuk memperhalus koreksi otomatis."
-                } else {
-                    "Optimization is already live. 24–48h background calibration continuously sharpens self-correction."
-                },
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (isIndonesian) {
-                        "${learning.completedSteps}/${learning.totalSteps} langkah · ${learning.overallProgressPct}%"
-                    } else {
-                        "${learning.completedSteps}/${learning.totalSteps} steps · ${learning.overallProgressPct}%"
-                    },
-                    style = MiuixTheme.textStyles.footnote1,
+                    text = if (isIndonesian) "Kalibrasi Aktif" else "Active Calibration",
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = formatRemainingText(learning.remainingSec, isIndonesian),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    softWrap = false,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "${learning.overallProgressPct}%",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = blueInk,
+                    )
+                    Text(
+                        text = if (expanded) "⌃" else "⌄",
+                        fontSize = 14.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = if (isIndonesian) {
+                    "Langkah ${learning.completedSteps}/${learning.totalSteps} · ${formatRemainingText(learning.remainingSec, true)}"
+                } else {
+                    "Step ${learning.completedSteps}/${learning.totalSteps} · ${formatRemainingText(learning.remainingSec, false)}"
+                },
+                fontSize = 12.5.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(10.dp))
 
             val progressFraction = (learning.overallProgressPct.coerceIn(4, 100)) / 100f
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(4.dp)
                     .clip(RoundedCornerShape(99.dp))
                     .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(progressFraction)
-                        .height(6.dp)
+                        .height(4.dp)
                         .clip(RoundedCornerShape(99.dp))
                         .background(blueInk),
                 )
             }
 
-            if (!expanded && currentStep != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.045f))
-                        .padding(horizontal = 11.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(blueInk),
-                    )
-                    Text(
-                        text = currentTitle,
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${currentStep.progressPct}%",
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = blueInk,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-
-            if (expanded && learning.steps.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    learning.steps.forEach { step ->
-                        LearningStepRow(
-                            step = step,
-                            isIndonesian = isIndonesian,
-                            blueInk = blueInk,
-                            greenInk = greenInk,
-                        )
+            if (expanded) {
+                if (learning.steps.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        learning.steps.forEach { step ->
+                            LearningStepRow(
+                                step = step,
+                                isIndonesian = isIndonesian,
+                                blueInk = blueInk,
+                                greenInk = greenInk,
+                            )
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                        .clickable { expanded = !expanded }
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (expanded) {
-                            if (isIndonesian) "Sembunyikan" else "Hide Steps"
-                        } else {
-                            if (isIndonesian) "Detail (${learning.totalSteps})" else "Details (${learning.totalSteps})"
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.09f))
-                        .clickable(enabled = !busy, onClick = onSkip)
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
-                ) {
-                    Text(
+                    IosSecondaryButton(
                         text = if (isIndonesian) "Selesaikan" else "Finish",
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        softWrap = false,
+                        onClick = onSkip,
+                        enabled = !busy,
+                        height = 36.dp,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
                     )
                 }
             }

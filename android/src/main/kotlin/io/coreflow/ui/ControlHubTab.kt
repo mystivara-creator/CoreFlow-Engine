@@ -7,6 +7,7 @@ import android.graphics.drawable.Icon as AndroidIcon
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -223,29 +225,27 @@ fun ControlHubTab(
                             } else {
                                 "Reduces stutter during scrolling and gaming"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = blueInk) },
                             checked = features.frameSmoothness,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_frame_smoothness", "Smooth Display", enabled)
                             },
                         )
-                        IosInsetDivider(startIndent = 60.dp)
+                        IosInsetDivider()
                         IosSwitchRow(
                             title = if (strings.isIndonesian) "Percepat Buka Aplikasi" else "Faster App Launches",
                             summary = if (strings.isIndonesian) {
-                                "Menyiapkan aplikasi favoritmu agar terbuka lebih sigap"
+                                "Menyiapkan aplikasi favorit agar terbuka lebih sigap"
                             } else {
-                                "Prepares your favorite apps so they open faster"
+                                "Prepares favorite apps so they open faster"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Stopwatch, tint = orangeInk) },
                             checked = features.storageBurst,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_storage_burst", "Fast Launch", enabled)
                             },
                         )
-                        IosInsetDivider(startIndent = 60.dp)
+                        IosInsetDivider()
                         IosSwitchRow(
                             title = if (strings.isIndonesian) "Boost Kamera" else "Camera Boost",
                             summary = if (strings.isIndonesian) {
@@ -253,7 +253,6 @@ fun ControlHubTab(
                             } else {
                                 "Makes camera launch and capture feel snappier"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Layers, tint = purpleInk) },
                             checked = features.cameraBoost,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -274,26 +273,24 @@ fun ControlHubTab(
                         IosSwitchRow(
                             title = if (strings.isIndonesian) "Jaga Suhu Tetap Adem" else "Keep Device Cool",
                             summary = if (strings.isIndonesian) {
-                                "Menahan panas berlebih secara halus sebelum HP terasa panas"
+                                "Menahan panas berlebih secara halus"
                             } else {
-                                "Gently paces heat before the device gets uncomfortable"
+                                "Gently paces heat before the device gets warm"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Timer, tint = orangeInk) },
                             checked = features.thermalPacing,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
                                 onToggleFeature("enable_thermal_pacing", "Thermal Care", enabled)
                             },
                         )
-                        IosInsetDivider(startIndent = 60.dp)
+                        IosInsetDivider()
                         IosSwitchRow(
                             title = if (strings.isIndonesian) "Jaga Kesehatan Baterai" else "Battery Care",
                             summary = if (strings.isIndonesian) {
-                                "Menjaga suhu saat mengisi daya agar baterai lebih awet"
+                                "Menjaga suhu saat mengisi daya agar baterai awet"
                             } else {
                                 "Protects battery temperature during charging"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Ok, tint = greenInk) },
                             checked = features.batteryStepCharging,
                             enabled = !busy,
                             onCheckedChange = { enabled ->
@@ -510,27 +507,57 @@ fun ControlHubTab(
                         )
                     }
                     if (leaves.isNotEmpty()) {
+                        var showKnobs by remember { mutableStateOf(false) }
                         Spacer(Modifier.height(10.dp))
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.055f else 0.04f))
+                                .clickable { showKnobs = !showKnobs }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            for (leaf in leaves.take(12)) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(indigoInk.copy(alpha = if (dark) 0.16f else 0.09f))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                ) {
-                                    Text(
-                                        text = leaf,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = indigoInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "Node kernel aktif (${leaves.size})"
+                                } else {
+                                    "Active kernel nodes (${leaves.size})"
+                                },
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Text(
+                                text = if (showKnobs) "⌃" else "⌄",
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        if (showKnobs) {
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                for (leaf in leaves.take(12)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.07f else 0.05f))
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = leaf,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

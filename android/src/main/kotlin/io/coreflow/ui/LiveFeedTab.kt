@@ -223,13 +223,6 @@ fun LiveFeedTab(
             item { IosSectionHeader(title = strings.sectionDialogueConsole) }
 
             item {
-                val consoleBg = Color(0xFF141414)
-                val consoleBlue = IosPalette.blue(true)
-                val consoleGreen = IosPalette.green(true)
-                val consoleIndigo = IosPalette.indigo(true)
-                val consoleOrange = IosPalette.orange(true)
-                val consoleTeal = IosPalette.teal(true)
-                val consolePurple = IosPalette.purple(true)
                 val quickPrompts = remember(strings.isIndonesian) {
                     CoreFlowDialogueEngine.quickPrompts(strings.isIndonesian)
                 }
@@ -239,14 +232,17 @@ fun LiveFeedTab(
                 )
                 val tamperEvents = status?.tamperGuard?.totalEvents ?: 0L
                 val busScale = status?.coupledOrchestration?.memoryBusScale ?: 1.0f
+                val fieldBg = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.06f else 0.045f)
+                val chipBg = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.08f else 0.055f)
+                val metaSummary = buildString {
+                    if (onnxNluReady) append("ONNX · ")
+                    append("Guard $guardedNodes · ")
+                    append(String.format(Locale.US, "Bus %.2fx", busScale))
+                }
 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.defaultColors(color = consoleBg),
-                    cornerRadius = 20.dp,
+                IosGroupedCard(
                     insideMargin = PaddingValues(16.dp),
                 ) {
-                    // Active live telemetry indicator bar
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -254,40 +250,37 @@ fun LiveFeedTab(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(7.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (tamperEvents > 0L) consoleOrange
-                                        else if (status?.isRunning == true) consoleGreen
-                                        else Color(0xFF6E6E73),
+                                        if (tamperEvents > 0L) orangeInk
+                                        else if (status?.isRunning == true) greenInk
+                                        else secondaryInk,
                                     ),
                             )
                             Text(
-                                text = "CFAE TELEMETRY LINK",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF5F5F7),
+                                text = "CFAE Telemetry",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (onnxNluReady) {
-                                BadgeTag("ONNX NLU", consolePurple)
-                            }
-                            BadgeTag("Guard: $guardedNodes", consoleBlue)
-                            BadgeTag(
-                                String.format(Locale.US, "BUS %.2fx", busScale),
-                                if (busScale > 1.02f) consoleGreen else consoleTeal,
-                            )
-                        }
+                        Text(
+                            text = metaSummary,
+                            fontSize = 11.5.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
 
                     Spacer(Modifier.height(10.dp))
 
-                    // One-tap deterministic suggestion chips
+                    // Clean horizontal quick prompt pills
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -297,16 +290,15 @@ fun LiveFeedTab(
                         for (chip in quickPrompts) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF1A202C))
-                                    .border(BorderStroke(0.75.dp, consoleBlue.copy(alpha = 0.28f)), RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(chipBg)
                                     .clickable { submitQuery(chip) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
                             ) {
                                 Text(
                                     text = chip,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFEAF2FF),
+                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -316,7 +308,7 @@ fun LiveFeedTab(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Dialogue transcript (or live sovereign welcome prompt)
+                    // Dialogue transcript (concise welcome or messages)
                     if (messages.isEmpty()) {
                         val welcome = CoreFlowDialogueEngine.evaluate(
                             rawQuery = "",
@@ -327,15 +319,17 @@ fun LiveFeedTab(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF151923))
-                                .padding(11.dp),
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(fieldBg)
+                                .padding(12.dp),
                         ) {
                             Text(
                                 text = welcome.reply,
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp,
-                                color = Color(0xFFB4BED0),
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     } else {
@@ -352,31 +346,20 @@ fun LiveFeedTab(
                                         modifier = Modifier
                                             .fillMaxWidth(if (m.fromUser) 0.85f else 1f)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                if (m.fromUser) Color(0xFFEBEBEB)
-                                                else Color(0xFF141414),
-                                            )
-                                            .border(
-                                                BorderStroke(
-                                                    0.85.dp,
-                                                    if (m.fromUser) Color(0xFFEBEBEB)
-                                                    else Color(0xFF282828),
-                                                ),
-                                                RoundedCornerShape(14.dp),
-                                            )
-                                            .padding(10.dp),
+                                            .background(if (m.fromUser) blueInk else fieldBg)
+                                            .padding(11.dp),
                                     ) {
                                         Text(
                                             text = m.text,
-                                            fontSize = 12.sp,
-                                            lineHeight = 17.sp,
-                                            color = if (m.fromUser) Color(0xFF0A0A0A) else Color(0xFFEAEAEA),
+                                            fontSize = 12.5.sp,
+                                            lineHeight = 18.sp,
+                                            color = if (m.fromUser) Color.White else MiuixTheme.colorScheme.onSurface,
                                         )
                                         if (m.tags.isNotEmpty()) {
                                             Spacer(Modifier.height(6.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                m.tags.take(3).forEachIndexed { tagIdx, tag ->
-                                                    BadgeTag(tag, if (tagIdx % 2 == 0) consoleIndigo else consoleTeal)
+                                                m.tags.take(3).forEach { tag ->
+                                                    BadgeTag(tag, secondaryInk)
                                                 }
                                             }
                                         }
@@ -388,7 +371,7 @@ fun LiveFeedTab(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // Nothing Monochrome CFAE input row
+                    // Authentic HyperOS 4 input row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -398,21 +381,14 @@ fun LiveFeedTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFF141414))
-                                .border(
-                                    BorderStroke(
-                                        0.85.dp,
-                                        if (inputQuery.isNotBlank()) Color(0xFFD71921).copy(alpha = 0.70f) else Color(0xFF282828),
-                                    ),
-                                    RoundedCornerShape(14.dp),
-                                )
+                                .background(fieldBg)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             if (inputQuery.isEmpty()) {
                                 Text(
                                     text = strings.dialogueInputHint,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF8A8A8A),
+                                    fontSize = 12.5.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.72f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -422,28 +398,28 @@ fun LiveFeedTab(
                                 onValueChange = { inputQuery = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
-                                    color = Color(0xFFF5F5F5),
-                                    fontSize = 12.sp,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    fontSize = 12.5.sp,
                                 ),
-                                cursorBrush = SolidColor(IosPalette.nothingRed),
+                                cursorBrush = SolidColor(blueInk),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (inputQuery.isNotBlank()) IosPalette.nothingRed else Color(0xFF222222),
+                                    if (inputQuery.isNotBlank()) blueInk else chipBg,
                                 )
                                 .clickable(enabled = inputQuery.isNotBlank()) { submitQuery(inputQuery) }
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = strings.dialogueSend,
-                                fontSize = 12.5.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (inputQuery.isNotBlank()) Color.White else Color(0xFF7A7A7A),
+                                color = if (inputQuery.isNotBlank()) Color.White else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                             )
                         }
@@ -1078,17 +1054,27 @@ fun LiveFeedTab(
 
 @Composable
 internal fun BadgeTag(label: String, color: Color) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val isAlert = color == IosPalette.red(dark) ||
+        color == IosPalette.orange(dark) ||
+        color == IosPalette.nothingRed
+    val bg = if (isAlert) {
+        color.copy(alpha = if (dark) 0.16f else 0.10f)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
+    }
+    val fg = if (isAlert) color else MiuixTheme.colorScheme.onSurfaceVariantSummary
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(color.copy(alpha = 0.16f))
+            .background(bg)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
         Text(
             text = label,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
-            color = color,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = fg,
             maxLines = 1,
             softWrap = false,
         )

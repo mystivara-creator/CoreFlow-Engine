@@ -212,20 +212,13 @@ fun GraphicsApiStudioCard(
     val agslLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "AGSL Active" else "GPU Fallback"
 
     IosGroupedCard(
-        cornerRadius = 26.dp,
+        cornerRadius = 20.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // AGSL RuntimeShader Sapphire-Indigo Aurora Header (LTPO & Power-Save aware)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                    .coreFlowGpuAuroraBackground(
-                        baseColor = MiuixTheme.colorScheme.surfaceContainer,
-                        primaryGlow = glowPrimary,
-                        secondaryGlow = glowSecondary,
-                        intensity = if (isDark) 0.58f else 0.48f,
-                    )
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

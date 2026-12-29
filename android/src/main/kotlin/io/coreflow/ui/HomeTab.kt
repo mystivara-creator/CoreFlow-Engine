@@ -343,7 +343,7 @@ fun HomeTab(
                         )
                     }
                     IosGroupedCard(
-                        insideMargin = PaddingValues(16.dp),
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                         onClick = onOpenUpdateCenter,
                     ) {
                         Row(
@@ -351,25 +351,24 @@ fun HomeTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(if (updateReport.pendingPublicRelease) orangeInk else greenInk),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     text = titleText,
-                                    style = MiuixTheme.textStyles.body2,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = accent,
                                 )
                                 Text(
                                     text = detailText,
-                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontSize = 12.5.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
+                            Text(
+                                text = "›",
+                                fontSize = 20.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.50f),
+                            )
                         }
                     }
                 }
@@ -839,51 +838,32 @@ fun HomeTab(
                                 )
                             }
 
-                            Spacer(Modifier.height(5.dp))
+                            Spacer(Modifier.height(4.dp))
+                            val activeKnobs = status?.semanticKnobsActive ?: 0
+                            val discovered = status?.semanticKnobsDiscovered ?: 0
+                            val heroMeta = buildString {
+                                val pkg = status?.foregroundPackage?.takeIf { it.isNotBlank() }
+                                if (pkg != null) {
+                                    append(pkg)
+                                } else {
+                                    append(status?.hardware?.socModel ?: "CoreFlow")
+                                }
+                                if (discovered > 0) {
+                                    append(" · Co-Pilot $activeKnobs/$discovered")
+                                }
+                            }
                             Text(
-                                text = status?.foregroundPackage?.takeIf { it.isNotBlank() }?.let { "Foreground: $it" }
-                                    ?: status?.hardware?.socModel
-                                    ?: "Waiting for CoreFlow v6.3 telemetry",
-                                style = MiuixTheme.textStyles.footnote1,
+                                text = heroMeta,
+                                fontSize = 12.5.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(end = 56.dp),
                             )
-
-                            // Compact Live Badges: Restrained Neutral HyperOS 4 Pills
-                            Spacer(Modifier.height(10.dp))
-                            val neutralBadgeInk = MiuixTheme.colorScheme.onSurfaceSecondary
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                val hz = status?.hardware?.refreshHz ?: 60
-                                HeroStatusBadge(
-                                    text = "$hz Hz",
-                                    accent = neutralBadgeInk,
-                                )
-                                val discovered = status?.semanticKnobsDiscovered ?: 0
-                                val activeKnobs = status?.semanticKnobsActive ?: 0
-                                HeroStatusBadge(
-                                    text = if (activeKnobs > 0) {
-                                        "Co-Pilot $activeKnobs/$discovered"
-                                    } else if (discovered > 0) {
-                                        "${strings.copilotStandby} ($discovered)"
-                                    } else {
-                                        strings.copilotStandby
-                                    },
-                                    accent = neutralBadgeInk,
-                                )
-                                HeroStatusBadge(
-                                    text = status?.let { "${it.activePillars}/4 Pillars" } ?: "--/4",
-                                    accent = neutralBadgeInk,
-                                )
-                            }
                         }
                     }
 
-                    // Uniform 4-Metric Row (Restrained HyperOS 4 neutral accents; amber/red only on heat)
+                    // Clean 4-Metric Strip (zero colored dots; subtle tint only on thermal alert)
                     Spacer(Modifier.height(14.dp))
                     val neutralMetricInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     val tempColor = when {
@@ -895,7 +875,7 @@ fun HomeTab(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MetricPill(
                             label = "Temp",
@@ -932,33 +912,7 @@ fun HomeTab(
                         )
                     }
 
-                    // 4-Pillar Compact Strip
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        PillarChip("UClamp", status?.uclampSupported == true, Modifier.weight(1f).fillMaxHeight())
-                        PillarChip(
-                            "Storage",
-                            (status?.readAheadKb ?: 0) > 0 || status?.storageBurstActive == true,
-                            Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        PillarChip(
-                            "MGLRU",
-                            status?.hardware?.mglruAvailable == true || (status?.prereadBytes ?: 0L) > 0L,
-                            Modifier.weight(1f).fillMaxHeight(),
-                        )
-                        PillarChip(
-                            "Thermal",
-                            (status?.managedEnvelopeNodes ?: 0) > 0 || !status?.thermalSource.isNullOrBlank(),
-                            Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-
-                    // Action Row: Monochrome iOS Pill Controls
+                    // Action Row: Authentic HyperOS 4 Controls
                     Spacer(Modifier.height(14.dp))
                     val bypassSupported =
                         status?.batteryPower?.bypassSupported == true &&
@@ -1539,41 +1493,36 @@ internal fun MetricPill(
     modifier: Modifier = Modifier,
     accent: Color? = null,
 ) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val isWarningOrAlert = accent == IosPalette.red(dark) ||
+        accent == IosPalette.orange(dark) ||
+        accent == IosPalette.nothingRed
+    val valueColor = if (isWarningOrAlert && accent != null) {
+        accent
+    } else {
+        MiuixTheme.colorScheme.onSurface
+    }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(15.dp))
-            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f))
-            .padding(horizontal = 8.dp, vertical = 9.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.055f else 0.038f))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (accent != null) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(accent),
-                )
-            }
-            Text(
-                text = label,
-                fontSize = 9.5.sp,
-                letterSpacing = (-0.1).sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.height(3.dp))
+        Text(
+            text = label,
+            fontSize = 10.5.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(4.dp))
         Text(
             text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            color = MiuixTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

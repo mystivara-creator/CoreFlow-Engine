@@ -123,7 +123,7 @@ fun BenchmarkCard(
     }
 
     IosGroupedCard(
-        cornerRadius = 26.dp,
+        cornerRadius = 20.dp,
         insideMargin = PaddingValues(16.dp),
     ) {
         Row(

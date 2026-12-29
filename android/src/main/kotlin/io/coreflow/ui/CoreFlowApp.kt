@@ -540,20 +540,20 @@ fun CoreFlowApp(
             } else {
                 status?.let {
                     val hz = it.hardware.refreshHz
-                    "v${it.version} · ${if (it.isRunning) "PID ${it.pid} · ${hz}Hz" else strings.statusStopped}"
-                } ?: "Zero-Profile Autonomous"
+                    "v${it.version} · ${if (it.isRunning) "${hz} Hz" else strings.statusStopped}"
+                } ?: "Autonomous Engine"
             },
             if (!proMode) {
-                if (strings.isIndonesian) "Kontrol Harian Otomatis" else "Everyday Autonomous Controls"
+                if (strings.isIndonesian) "Kontrol Otomatis" else "Autonomous Controls"
             } else {
                 strings.subControl
             },
             strings.subLive,
             if (!proMode) {
                 if (excludedCount > 0) {
-                    if (strings.isIndonesian) "$excludedCount mode pabrik · $dnaLearnedCount dipelajari" else "$excludedCount stock · $dnaLearnedCount learned"
+                    if (strings.isIndonesian) "$excludedCount pabrik · $dnaLearnedCount dipelajari" else "$excludedCount stock · $dnaLearnedCount learned"
                 } else {
-                    if (strings.isIndonesian) "Otomatis · $dnaLearnedCount dipelajari" else "Autonomous · $dnaLearnedCount learned"
+                    if (strings.isIndonesian) "$dnaLearnedCount dipelajari" else "$dnaLearnedCount learned"
                 }
             } else {
                 "$excludedCount ${strings.activeOverridesSuffix} · $dnaLearnedCount DNA"
@@ -562,22 +562,22 @@ fun CoreFlowApp(
         )
 
         val navTabs = buildList {
-            add(NavTabSpec(0, MiuixIcons.Home, strings.tabHome))
+            add(NavTabSpec(0, HyperOs4Icons.Home, strings.tabHome))
             add(
                 NavTabSpec(
                     1,
-                    MiuixIcons.Tune,
+                    HyperOs4Icons.Control,
                     strings.tabControl,
                     badgeCount = if (proMode && navBadgesEnabled) (status?.semanticKnobsActive ?: 0) else 0,
                 ),
             )
             if (proMode) {
-                add(NavTabSpec(2, MiuixIcons.Stopwatch, strings.tabLive))
+                add(NavTabSpec(2, HyperOs4Icons.LiveAi, strings.tabLive))
             }
             add(
                 NavTabSpec(
                     3,
-                    MiuixIcons.ListView,
+                    HyperOs4Icons.Apps,
                     strings.tabApps,
                     badgeCount = if (navBadgesEnabled) excludedCount else 0,
                 ),
@@ -585,7 +585,7 @@ fun CoreFlowApp(
             add(
                 NavTabSpec(
                     4,
-                    MiuixIcons.Settings,
+                    HyperOs4Icons.Settings,
                     strings.tabSettings,
                     badgeCount = if (navBadgesEnabled && (updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
                             updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
@@ -663,16 +663,14 @@ fun CoreFlowApp(
                     color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(
+                        IosLiquidGlassCircleButton(
+                            icon = HyperOs4Icons.Refresh,
+                            contentDescription = "Refresh",
                             onClick = { triggerPullRefresh() },
-                            modifier = Modifier.padding(end = 12.dp),
-                        ) {
-                            Icon(
-                                imageVector = MiuixIcons.Refresh,
-                                contentDescription = "Refresh",
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
+                            size = 38.dp,
+                            iconSize = 19.dp,
+                            modifier = Modifier.padding(end = 14.dp),
+                        )
                     },
                 )
             },
