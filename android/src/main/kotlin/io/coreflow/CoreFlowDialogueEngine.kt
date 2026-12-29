@@ -382,28 +382,32 @@ object CoreFlowDialogueEngine {
             if (batt.voltageMv > 0f) append(" · ${batt.voltageMv.toInt()}mV")
             batt.sohPct?.let { append(" · SoH ${it.toInt()}%") }
             batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()}mΩ") }
+            if (batt.cellJouleLossMw >= 0.5f) append(" · Joule ${batt.cellJouleLossMw.toInt()}mW")
+            if (batt.electrochemicalScaleCap < 0.99f) append(" · I²R ${(batt.electrochemicalScaleCap * 100f).toInt()}%")
         }
+        val twinSuffix = if (tm.twinFlushes > 0L) " · Twin ${tm.twinFlushes}×" else ""
+        val wfStr = String.format(Locale.US, "GPU %.2fx (%.0f%%)", co.gpuHeadroomScale, co.waterfillPowerTransferPct)
         val reply = if (isIndonesian) {
             buildString {
                 append("Ringkasan Termal & Beban Live (${status.mode} · $regimeLabel):\n")
                 append("• 9-Brain Cortex: $cortexIntent (koherensi $cortexCoherence%$cortexVetoes)\n")
                 append("• Suhu SoC: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Baterai: ${formatTemp(status.batteryTempCelsius)} · Sel: $cellSummary\n")
-                append("• Model RC Termal: ${if (tm.closedLoopActive) "Closed-Loop" else "Kalibrasi"} (${tm.confidence}%) · P_budget $budgetStr · R_θ $rThetaStr\n")
+                append("• Model RC Termal: ${if (tm.closedLoopActive) "Closed-Loop" else "Kalibrasi"} (${tm.confidence}%$twinSuffix) · P_budget $budgetStr · R_θ $rThetaStr\n")
                 append("• Silicon EDP (CFEDP2): $edpStr · Kausal (CFEM3): ${cv.effectiveCount} efektif / ${cv.bypassedCount} bypass\n")
                 append("• Beban: CPU ${status.cpuUtilPct.toInt()}% · GPU $gpuStr · Render ${(status.renderPressure * 100f).toInt()}% · Kelas: ${status.aiWorkloadClass}\n")
                 append("• Headroom PID: $scalePct% · Prediksi 10d: ${status.aiPredicted10s.toInt()}% (akurasi ${(status.aiConfidence * 100f).toInt()}%, Jank Risk $jankPct%)\n")
-                append("• Orkestrasi Lintas-Domain: Bus Memori $busStr (${co.memoryBusNodes} node) · Respons Sched $schedStr · Thermal Lead $leadStr")
+                append("• Orkestrasi Lintas-Domain: Bus Memori $busStr (${co.memoryBusNodes} node) · Water-Fill $wfStr · Respons Sched $schedStr · Lead $leadStr")
             }
         } else {
             buildString {
                 append("Live Thermal & Load Report (${status.mode} · $regimeLabel):\n")
                 append("• 9-Brain Cortex: $cortexIntent ($cortexCoherence% coherent$cortexVetoes)\n")
                 append("• SoC Temp: ${formatTemp(status.socTempCelsius)} (${formatVel(status.thermalVelocityCpm)}) · Battery: ${formatTemp(status.batteryTempCelsius)} · Cell: $cellSummary\n")
-                append("• RC Thermal Model: ${if (tm.closedLoopActive) "Closed-Loop" else "Calibrating"} (${tm.confidence}%) · P_budget $budgetStr · R_θ $rThetaStr\n")
+                append("• RC Thermal Model: ${if (tm.closedLoopActive) "Closed-Loop" else "Calibrating"} (${tm.confidence}%$twinSuffix) · P_budget $budgetStr · R_θ $rThetaStr\n")
                 append("• Silicon EDP (CFEDP2): $edpStr · Causal (CFEM3): ${cv.effectiveCount} effective / ${cv.bypassedCount} bypassed\n")
                 append("• Utilization: CPU ${status.cpuUtilPct.toInt()}% · GPU $gpuStr · Render ${(status.renderPressure * 100f).toInt()}% · Workload: ${status.aiWorkloadClass}\n")
                 append("• PID Headroom: $scalePct% · 10s Forecast: ${status.aiPredicted10s.toInt()}% (conf ${(status.aiConfidence * 100f).toInt()}%, Jank Risk $jankPct%)\n")
-                append("• Coupled Orchestration: MemBus $busStr (${co.memoryBusNodes} nodes) · Sched $schedStr · Thermal Lead $leadStr")
+                append("• Coupled Orchestration: MemBus $busStr (${co.memoryBusNodes} nodes) · Water-Fill $wfStr · Sched $schedStr · Lead $leadStr")
             }
         }
         return DialogueResolution(
@@ -515,7 +519,7 @@ object CoreFlowDialogueEngine {
         isIndonesian: Boolean,
         journalEntryCount: Int?,
     ): DialogueResolution {
-        val ver = status?.version ?: "6.2.5"
+        val ver = status?.version ?: "6.3.0"
         val regime = status?.autonomousRegimeLabel(isIndonesian) ?: if (isIndonesian) "Offline" else "Offline"
         val temp = formatTemp(status?.socTempCelsius ?: -1f)
         val journalPart = journalEntryCount?.let { " · CFJ4: $it node" }.orEmpty()

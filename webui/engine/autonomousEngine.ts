@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework / CoreFlow Engine v6.2.5 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
+ * CFAE System Framework / CoreFlow Engine v6.3.0 — Unified Zero-Profile Autonomous WebUI Data Contract, Validators & Preview Simulator.
  */
 
 export type PerformanceProfile = 'autonomous' | 'balanced' | 'smoothness' | 'battery' | 'gaming';
@@ -64,6 +64,8 @@ export interface TamperGuardTelemetry {
 export interface CoupledOrchestrationTelemetry {
   regime: number;
   memoryBusScale: number;
+  gpuHeadroomScale?: number;
+  waterfillPowerTransferPct?: number;
   schedulerResponsivenessScale: number;
   thermalStepdownLead: number;
   couplingMask: number;
@@ -209,6 +211,8 @@ export interface BatteryPowerTelemetry {
   batteryTechnology?: string;
   batteryAuthentic?: 'authentic' | 'aftermarket' | 'unknown';
   batteryModel?: string;
+  cellJouleLossMw?: number;
+  electrochemicalScaleCap?: number;
 }
 
 export interface SessionSummary {
@@ -239,6 +243,7 @@ export interface ThermalModelTelemetry {
   rThetaCPerW: number | null;
   tauSec: number | null;
   sustainablePowerMw: number | null;
+  twinFlushes?: number;
 }
 
 export interface SiliconEdpTelemetry {
@@ -258,6 +263,7 @@ export interface CausalDomainTelemetry {
   samples: number;
   score: number;
   confidence: number;
+  bypassReason?: string;
 }
 
 export interface CausalVerificationTelemetry {
@@ -730,7 +736,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
   const appDnaRaw = Array.isArray(raw.appDnaEntries) ? raw.appDnaEntries : [];
 
   return {
-    version: typeof raw.version === 'string' ? raw.version : '6.2.5',
+    version: typeof raw.version === 'string' ? raw.version : '6.3.0',
     running: raw.running,
     pid: raw.pid,
     profile,
@@ -807,6 +813,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         rThetaCPerW: isFiniteNum(tm.rThetaCPerW) ? tm.rThetaCPerW : null,
         tauSec: isFiniteNum(tm.tauSec) ? tm.tauSec : null,
         sustainablePowerMw: isFiniteNum(tm.sustainablePowerMw) ? tm.sustainablePowerMw : null,
+        twinFlushes: isFiniteNum(tm.twinFlushes) ? tm.twinFlushes : 0,
       };
     })(),
     siliconEdp: (() => {
@@ -850,6 +857,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
             samples: isFiniteNum(e.samples) ? e.samples : 0,
             score: isFiniteNum(e.score) ? e.score : 0,
             confidence: isFiniteNum(e.confidence) ? e.confidence : 0,
+            bypassReason: typeof e.bypassReason === 'string' && e.bypassReason.length > 0 ? e.bypassReason : 'none',
           });
         }
       }
@@ -872,6 +880,8 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
     coupledOrchestration: {
       regime: isFiniteNum(co.regime) ? co.regime : 0,
       memoryBusScale: isFiniteNum(co.memoryBusScale) ? co.memoryBusScale : 1.0,
+      gpuHeadroomScale: isFiniteNum(co.gpuHeadroomScale) ? co.gpuHeadroomScale : 1.0,
+      waterfillPowerTransferPct: isFiniteNum(co.waterfillPowerTransferPct) ? co.waterfillPowerTransferPct : 0.0,
       schedulerResponsivenessScale: isFiniteNum(co.schedulerResponsivenessScale) ? co.schedulerResponsivenessScale : 1.0,
       thermalStepdownLead: isFiniteNum(co.thermalStepdownLead) ? co.thermalStepdownLead : 0.0,
       couplingMask: isFiniteNum(co.couplingMask) ? co.couplingMask : 0,
@@ -1063,7 +1073,7 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
         phase: sl.phase === 'observing' ? 'observing' : 'active_self_evaluating',
         trigger: typeof sl.trigger === 'string' ? sl.trigger : 'completed',
         previousVersion: typeof sl.previousVersion === 'string' ? sl.previousVersion : '',
-        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.2.5'),
+        currentVersion: typeof sl.currentVersion === 'string' ? sl.currentVersion : (typeof raw.version === 'string' ? raw.version : '6.3.0'),
         startedEpochMs: isFiniteNum(sl.startedEpochMs) ? sl.startedEpochMs : 0,
         elapsedSec: isFiniteNum(sl.elapsedSec) ? Math.max(0, Math.round(sl.elapsedSec)) : 0,
         activeObservedSec: isFiniteNum(sl.activeObservedSec) ? Math.max(0, Math.round(sl.activeObservedSec)) : 0,
@@ -1166,6 +1176,8 @@ export function parseV5Status(raw: unknown): CoreFlowV5Status {
           ? batt.batteryAuthentic
           : 'unknown',
       batteryModel: typeof batt.batteryModel === 'string' ? batt.batteryModel : '',
+      cellJouleLossMw: isFiniteNum(batt.cellJouleLossMw) ? batt.cellJouleLossMw : 0,
+      electrochemicalScaleCap: isFiniteNum(batt.electrochemicalScaleCap) ? batt.electrochemicalScaleCap : 1,
     },
     session: {
       uptimeSec: isFiniteNum(sess.uptimeSec) ? sess.uptimeSec : 0,
@@ -1213,7 +1225,7 @@ export const PREVIEW_INSTALLED_PACKAGES: string[] = [
 export function createPreviewStatus(): CoreFlowV5Status {
   const now = Date.now();
   return {
-    version: '6.2.5',
+    version: '6.3.0',
     running: true,
     pid: 1428,
     profile: 'autonomous',
@@ -1286,6 +1298,8 @@ export function createPreviewStatus(): CoreFlowV5Status {
       thermalStepdownLead: 0.0,
       couplingMask: 0,
       memoryBusNodes: 2,
+      gpuHeadroomScale: 1.0,
+      waterfillPowerTransferPct: 0.0,
     },
     conflictingModules: [],
     powerConfig: {
@@ -1421,7 +1435,7 @@ export function createPreviewStatus(): CoreFlowV5Status {
       phase: 'active_self_evaluating',
       trigger: 'completed',
       previousVersion: '',
-      currentVersion: '6.2.5',
+      currentVersion: '6.3.0',
       startedEpochMs: now - 36 * 3600 * 1000,
       elapsedSec: 36 * 3600,
       activeObservedSec: 8 * 3600,
@@ -1534,6 +1548,8 @@ export function createPreviewStatus(): CoreFlowV5Status {
       batteryTechnology: 'Li-poly',
       batteryAuthentic: 'authentic',
       batteryModel: 'BN6D_NVT-5520mAh',
+      cellJouleLossMw: 20.7,
+      electrochemicalScaleCap: 1.0,
     },
     session: {
       uptimeSec: 2540,

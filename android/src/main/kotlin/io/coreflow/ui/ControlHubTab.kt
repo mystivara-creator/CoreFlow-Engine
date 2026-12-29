@@ -860,6 +860,12 @@ fun ControlHubTab(
                             if (batt.voltageMv > 0f) append("${batt.voltageMv.toInt()} mV") else append("-- mV")
                             batt.sohPct?.let { append(" · SoH ${it.toInt()}%") }
                             batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()} mΩ") }
+                            if (batt.cellJouleLossMw >= 0.5f) {
+                                append(" · Joule ${batt.cellJouleLossMw.toInt()} mW")
+                            }
+                            if (batt.electrochemicalScaleCap < 0.99f) {
+                                append(" · I²R ${(batt.electrochemicalScaleCap * 100f).toInt()}%")
+                            }
                             batt.cycleCount?.let { append(" · $it cyc") }
                         }
                         val cellIdentity = buildList {

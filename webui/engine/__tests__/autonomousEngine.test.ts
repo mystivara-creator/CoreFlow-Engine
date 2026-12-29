@@ -58,7 +58,7 @@ test('buildSafeSetConfigArg allowlists only safe keys and single-quoted values',
 test('parseV5Status parses live daemon payload and rejects malformed schema', () => {
   const sample = createPreviewStatus();
   const parsed = parseV5Status(sample);
-  assert.equal(parsed.version, '6.2.5');
+  assert.equal(parsed.version, '6.3.0');
   assert.equal(parsed.profile, 'autonomous');
   assert.equal(parsed.effectiveProfile, 'autonomous');
   assert.equal(parsed.autonomousRegime, 'interactive_scroll');
@@ -178,7 +178,7 @@ test('computeHealthScore, computePillarReadiness, formatDuration, and stepPrevie
 
 test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths accurately', () => {
   const parsed = parseV5Status({
-    version: '6.2.5',
+    version: '6.3.0',
     running: true,
     pid: 1234,
     mode: 'GAMING',
@@ -244,7 +244,7 @@ test('parseV5Status parses 9-Brain synapticCortex and guardedNodes/guardedPaths 
 
 test('parseV5Status parses Brain 7 battery cell health and degraded-cell shield telemetry', () => {
   const parsed = parseV5Status({
-    version: '6.2.5',
+    version: '6.3.0',
     running: true,
     pid: 2048,
     mode: 'EFFICIENCY',
@@ -292,4 +292,82 @@ test('parseV5Status parses Brain 7 battery cell health and degraded-cell shield 
   assert.equal(parsed.batteryPower.cellHealthReason, 'voltage_sag+soc_cliff+high_rint');
   assert.deepEqual(parsed.synapticCortex?.activeVetoes, ['cell_degraded']);
 });
+
+test('parseV5Status parses v6.3.0 Unified Physics Engine telemetry accurately', () => {
+  const parsed = parseV5Status({
+    version: '6.3.0',
+    running: true,
+    pid: 4096,
+    mode: 'GAMING',
+    features: {},
+    apps: {},
+    actuators: {},
+    hardware: {},
+    batteryPower: {
+      available: true,
+      charging: false,
+      capacityPct: 68,
+      temperatureCelsius: 37.8,
+      voltageMv: 3880,
+      currentMa: -1450,
+      powerMw: 5626,
+      status: 'Discharging',
+      internalResistanceMohm: 120.0,
+      cellJouleLossMw: 252.3,
+      electrochemicalScaleCap: 0.88,
+    },
+    coupledOrchestration: {
+      regime: 2,
+      memoryBusScale: 1.15,
+      schedulerResponsivenessScale: 0.92,
+      thermalStepdownLead: 0.25,
+      couplingMask: 7,
+      memoryBusNodes: 3,
+      gpuHeadroomScale: 1.06,
+      waterfillPowerTransferPct: 8.5,
+    },
+    thermalModel: {
+      valid: true,
+      confidence: 85,
+      closedLoopActive: true,
+      rTheta: 4.82,
+      tau: 490.4,
+      ambient: 26.43,
+      sustainablePowerMw: 1940,
+      twinFlushes: 3,
+    },
+    causalVerification: {
+      enabled: true,
+      effectiveCount: 3,
+      bypassedCount: 1,
+      domains: {
+        storage_memory_tuning: {
+          state: 'effective',
+          sampleCount: 18,
+          effectiveRatio: 0.82,
+          avgImprovementPct: 19.5,
+          bypassReason: '',
+        },
+        memory_bus_floor: {
+          state: 'bypassed',
+          sampleCount: 12,
+          effectiveRatio: 0.25,
+          avgImprovementPct: -1.4,
+          bypassReason: 'no_measurable_gain',
+        },
+      },
+    },
+  });
+  assert.equal(parsed.version, '6.3.0');
+  assert.equal(parsed.batteryPower.cellJouleLossMw, 252.3);
+  assert.equal(parsed.batteryPower.electrochemicalScaleCap, 0.88);
+  assert.equal(parsed.coupledOrchestration.gpuHeadroomScale, 1.06);
+  assert.equal(parsed.coupledOrchestration.waterfillPowerTransferPct, 8.5);
+  assert.equal(parsed.thermalModel?.twinFlushes, 3);
+  const storageDom = parsed.causalVerification?.domains.find((d) => d.key === 'storage_memory_tuning');
+  const busDom = parsed.causalVerification?.domains.find((d) => d.key === 'memory_bus_floor');
+  assert.equal(storageDom?.bypassReason, 'none');
+  assert.equal(busDom?.bypassReason, 'no_measurable_gain');
+});
+
 

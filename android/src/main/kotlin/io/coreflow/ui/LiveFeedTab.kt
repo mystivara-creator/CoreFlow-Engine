@@ -689,6 +689,9 @@ fun LiveFeedTab(
                             if (tm.chassisFused) {
                                 BadgeTag("Chassis Fused", tealInk)
                             }
+                            if (tm.twinFlushes > 0L) {
+                                BadgeTag("Twin ${tm.twinFlushes}×", blueInk)
+                            }
                             BadgeTag(
                                 if (edp.calibrated) "EDP ${edp.confidence}%" else "EDP Probing",
                                 edpColor,
@@ -749,6 +752,26 @@ fun LiveFeedTab(
                             )
                         }
 
+                        val co = status.coupledOrchestration
+                        if (co.waterfillPowerTransferPct > 0.5f || kotlin.math.abs(co.gpuHeadroomScale - 1.0f) > 0.01f) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = String.format(
+                                    Locale.US,
+                                    if (strings.isIndonesian) {
+                                        "Water-Filling: GPU %.2fx · Transfer %.1f%% · Bus %.2fx"
+                                    } else {
+                                        "Water-Filling: GPU %.2fx · Transfer %.1f%% · Bus %.2fx"
+                                    },
+                                    co.gpuHeadroomScale,
+                                    co.waterfillPowerTransferPct,
+                                    co.memoryBusScale,
+                                ),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+
                         if (cv.domains.isNotEmpty()) {
                             var selectedCausalKey by remember { mutableStateOf<String?>(null) }
                             Spacer(Modifier.height(10.dp))
@@ -800,12 +823,21 @@ fun LiveFeedTab(
                             val picked = cv.domains.firstOrNull { it.key == selectedCausalKey }
                             if (picked != null) {
                                 Spacer(Modifier.height(6.dp))
+                                val reasonSuffix = if (picked.state == "bypassed" &&
+                                    picked.bypassReason.isNotBlank() &&
+                                    picked.bypassReason != "none"
+                                ) {
+                                    " · ${picked.bypassReason.replace('_', ' ')}"
+                                } else {
+                                    ""
+                                }
                                 Text(
                                     text = String.format(
                                         Locale.US,
-                                        "%s · %s · score %+.3f · %d samples (%d%%)",
+                                        "%s · %s%s · score %+.3f · %d samples (%d%%)",
                                         picked.key,
                                         picked.state,
+                                        reasonSuffix,
                                         picked.score,
                                         picked.samples,
                                         picked.confidence,

@@ -599,7 +599,7 @@ export const App: React.FC = () => {
       } else {
         setStatus((prev) => ({ ...prev, running: true, pid: 1428, inspectionMode: false }));
       }
-      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.2.5 Unified Autonomous daemon started.');
+      addLog('BOOST', 'Daemon', 'CFAE System Framework v6.3.0 Unified Autonomous daemon started.');
       setFeedback(isId ? 'Daemon CoreFlow aktif.' : 'CoreFlow daemon started.');
     } catch (err) {
       setErrorMsg(`Unable to start daemon: ${String(err)}`);
@@ -1382,7 +1382,11 @@ export const App: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2">
                   <div className="cf-metric-tile">
                     <div className="cf-metric-label">
-                      {status.thermalModel?.closedLoopActive ? 'RC Budget' : 'RC Model'}
+                      {status.thermalModel?.closedLoopActive
+                        ? status.thermalModel.twinFlushes
+                          ? `RC Twin (${status.thermalModel.twinFlushes}×)`
+                          : 'RC Budget'
+                        : 'RC Model'}
                     </div>
                     <div className="cf-metric-value">
                       {status.thermalModel?.powerBudgetMw != null
@@ -1395,13 +1399,19 @@ export const App: React.FC = () => {
                     </div>
                   </div>
                   <div className="cf-metric-tile">
-                    <div className="cf-metric-label">EDP Knee</div>
+                    <div className="cf-metric-label">
+                      {(status.coupledOrchestration.waterfillPowerTransferPct ?? 0) > 0.5
+                        ? 'Water-Fill'
+                        : 'EDP Knee'}
+                    </div>
                     <div className="cf-metric-value">
-                      {status.siliconEdp?.calibrated
-                        ? `${status.siliconEdp.kneeScale.toFixed(2)}x`
-                        : status.siliconEdp && status.siliconEdp.samples > 0
-                          ? `${status.siliconEdp.populatedBins}/8`
-                          : '--'}
+                      {(status.coupledOrchestration.waterfillPowerTransferPct ?? 0) > 0.5
+                        ? `GPU ${(status.coupledOrchestration.gpuHeadroomScale ?? 1).toFixed(2)}x`
+                        : status.siliconEdp?.calibrated
+                          ? `${status.siliconEdp.kneeScale.toFixed(2)}x`
+                          : status.siliconEdp && status.siliconEdp.samples > 0
+                            ? `${status.siliconEdp.populatedBins}/8`
+                            : '--'}
                     </div>
                   </div>
                   <div className="cf-metric-tile">
@@ -1794,6 +1804,12 @@ export const App: React.FC = () => {
                       {status.batteryPower.sohPct != null ? ` · SoH ${Math.round(status.batteryPower.sohPct)}%` : ''}
                       {status.batteryPower.internalResistanceMohm != null
                         ? ` · R_int ${Math.round(status.batteryPower.internalResistanceMohm)} mΩ`
+                        : ''}
+                      {(status.batteryPower.cellJouleLossMw ?? 0) >= 0.5
+                        ? ` · Joule ${Math.round(status.batteryPower.cellJouleLossMw ?? 0)} mW`
+                        : ''}
+                      {(status.batteryPower.electrochemicalScaleCap ?? 1) < 0.99
+                        ? ` · I²R ${Math.round((status.batteryPower.electrochemicalScaleCap ?? 1) * 100)}%`
                         : ''}
                       {status.batteryPower.cycleCount != null ? ` · ${status.batteryPower.cycleCount} cyc` : ''}
                     </div>

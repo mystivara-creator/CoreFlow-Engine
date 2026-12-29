@@ -1,5 +1,5 @@
 /**
- * CFAE System Framework v6.2.5 JavaScript RPC Bridge for KernelSU, APatch, Magisk & AxManager (KsuWebUI/MMRL)
+ * CFAE System Framework v6.3.0 JavaScript RPC Bridge for KernelSU, APatch, Magisk & AxManager (KsuWebUI/MMRL)
  * Read-only diagnostic surface for native daemon status, capabilities, journal, and diagnostic bundle.
  * @license Apache-2.0
  */
@@ -116,7 +116,7 @@
     var memTotalKb = parseInt((memTxt.match(/MemTotal:\s*(\d+)/) || [])[1] || '0', 10);
     var memAvailKb = parseInt((memTxt.match(/MemAvailable:\s*(\d+)/) || [])[1] || '0', 10);
     return {
-      version: '6.2.5',
+      version: '6.3.0',
       running: true,
       pid: 0,
       privilegeMode: 'SHIZUKU_AXMANAGER',
@@ -169,7 +169,7 @@
   }
 
   var CoreFlow = {
-    version: '6.2.5',
+    version: '6.3.0',
     hasBridge: hasBridge,
     getStatus: async function () {
       var res = await execCommand(
