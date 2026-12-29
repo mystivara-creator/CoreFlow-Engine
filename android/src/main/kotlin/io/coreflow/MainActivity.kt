@@ -47,16 +47,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CoreFlowManager.init(applicationContext)
-        ShizukuBridge.registerListeners {
-            shizukuRefreshToken.intValue += 1
-        }
+        ShizukuBridge.registerListeners { shizukuRefreshToken.intValue += 1 }
         enableEdgeToEdge()
         systemDarkMode.value = isNightMode(resources.configuration)
         consumeIntent(intent)
         setContent {
-            var themeModeIndex by remember {
-                mutableIntStateOf(AppPreferences.getThemeModeIndex(this))
-            }
+            var themeModeIndex by remember { mutableIntStateOf(AppPreferences.getThemeModeIndex(this)) }
             val selectedMode = AppPreferences.themeModes[themeModeIndex]
             val isSysDark = systemDarkMode.value
             val effectiveDark = when (selectedMode) {
@@ -64,11 +60,11 @@ class MainActivity : ComponentActivity() {
                 ColorSchemeMode.Light, ColorSchemeMode.MonetLight -> false
                 else -> isSysDark
             }
-            // Nothing Phone Monochrome Industrial palette: high-contrast matte silver/obsidian keyColor
+            // HyperOS-inspired blue accent; semantic colors remain state-driven in each screen.
             val themeController = remember(selectedMode, isSysDark) {
                 ThemeController(
                     colorSchemeMode = selectedMode,
-                    keyColor = if (effectiveDark) Color(0xFFEBEBEB) else Color(0xFF141414),
+                    keyColor = if (effectiveDark) Color(0xFF4D9CFF) else Color(0xFF3482F6),
                 )
             }
 
@@ -77,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark
                 window.decorView.setBackgroundColor(
-                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF4F4F4.toInt(),
+                    if (effectiveDark) 0xFF101114.toInt() else 0xFFF5F6F8.toInt(),
                 )
             }
 
@@ -90,7 +86,7 @@ class MainActivity : ComponentActivity() {
                     overlayAlpha.animateTo(
                         targetValue = 0f,
                         animationSpec = tween(
-                            durationMillis = 360,
+                            durationMillis = 300,
                             easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
                         ),
                     )
@@ -99,9 +95,9 @@ class MainActivity : ComponentActivity() {
             }
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (effectiveDark) Color.Black else Color(0xFFF4F4F4)),
+                modifier = Modifier.fillMaxSize().background(
+                    if (effectiveDark) Color(0xFF101114) else Color(0xFFF5F6F8),
+                ),
             ) {
                 MiuixTheme(controller = themeController) {
                     CoreFlowApp(
@@ -128,9 +124,7 @@ class MainActivity : ComponentActivity() {
                         bitmap = snapshot,
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = overlayAlpha.value },
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = overlayAlpha.value },
                     )
                 }
             }
@@ -170,8 +164,7 @@ class MainActivity : ComponentActivity() {
         if (!root.isAttachedToWindow || root.width <= 0 || root.height <= 0) return
         val captured = runCatching {
             val bmp = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            root.draw(canvas)
+            root.draw(Canvas(bmp))
             bmp.asImageBitmap()
         }.getOrNull() ?: return
         themeSnapshot.value = captured
@@ -181,13 +174,9 @@ class MainActivity : ComponentActivity() {
     private fun consumeIntent(intent: Intent?) {
         if (intent == null) return
         val tab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
-        if (tab in 0..4) {
-            deepLinkTab.intValue = tab
-        }
+        if (tab in 0..4) deepLinkTab.intValue = tab
         val prompt = intent.getStringExtra(EXTRA_FORENSIC_PROMPT)?.trim()
-        if (!prompt.isNullOrEmpty()) {
-            deepLinkPrompt.value = prompt
-        }
+        if (!prompt.isNullOrEmpty()) deepLinkPrompt.value = prompt
     }
 
     companion object {
