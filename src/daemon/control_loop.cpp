@@ -415,23 +415,23 @@ int ControlLoopOrchestrator::run() {
         // During LaunchBurst layout inflation, measured_fps dips naturally; only corroborate
         // when real CPU/GPU starvation is present.
         if (live_status.ctx.mode == ContextMode::LaunchBurst) {
-            return gpu_pct >= 35.0 ||
+            return gpu_pct >= 50.0 ||
                    live_status.runqueue_delay_ms >= 3.0 ||
                    live_status.starvation_pressure >= 0.20;
         }
         const bool recent_touch = (last_touch_event_ms > 0U && now_ms >= last_touch_event_ms &&
                                    (now_ms - last_touch_event_ms) <= 900ULL);
-        // Compositor UI blur / casual chat typing can drive 15-28% GPU or ~35% CPU util with
-        // near-zero runqueue delay (< 0.1 ms) while display commits pause at 15-30 FPS.
-        // Require real GPU saturation or measurable scheduler contention to corroborate UI jank.
+        // Compositor UI blur / animated chat scrolling (SkiaVK) can drive 25-55% GPU or ~35% CPU
+        // with near-zero runqueue delay (< 0.1 ms) while display commits pause at 25-45 FPS.
+        // Require real GPU saturation (>= 62%, or >= 50% on active touch) or measurable CPU contention.
         const bool touch_with_demand = recent_touch && (
-            gpu_pct >= 35.0 ||
-            (gpu_pct >= 20.0 && live_status.runqueue_delay_ms >= 0.5) ||
+            gpu_pct >= 50.0 ||
+            (gpu_pct >= 25.0 && live_status.runqueue_delay_ms >= 0.5) ||
             (live_status.cpu_util_pct >= 50.0 && live_status.runqueue_delay_ms >= 0.5) ||
             live_status.runqueue_delay_ms >= 1.2 ||
             live_status.starvation_pressure >= 0.08);
         return touch_with_demand ||
-               gpu_pct >= 35.0 ||
+               gpu_pct >= 62.0 ||
                live_status.runqueue_delay_ms >= 2.0 ||
                live_status.starvation_pressure >= 0.15 ||
                (live_status.cpu_util_pct >= 55.0 && live_status.runqueue_delay_ms >= 0.8);
@@ -1239,7 +1239,8 @@ int ControlLoopOrchestrator::run() {
                 : (std::isfinite(skin_temp) && skin_temp > 0.0) ? skin_temp
                 : -1.0;
             if (slow_chassis_c > 0.0 && std::isfinite(soc_temp) && soc_temp > 0.0f) {
-                raw_trend_c = 0.65 * slow_chassis_c + 0.35 * static_cast<double>(soc_temp);
+                const double die_w = chassis_fuser.fused_active() ? 0.12 : 0.35;
+                raw_trend_c = (1.0 - die_w) * slow_chassis_c + die_w * static_cast<double>(soc_temp);
             } else if (slow_chassis_c > 0.0) {
                 raw_trend_c = slow_chassis_c;
             } else if (std::isfinite(soc_temp) && soc_temp > 0.0f) {
@@ -1504,10 +1505,14 @@ int ControlLoopOrchestrator::run() {
                 : 0.0;
 
             const double eq_batt_c = tick_eq_chassis_c;
+            // Anchor equilibrium to zero-DC-bias fused battery/chassis temperature (eq_batt_c) so
+            // PCB-adjacent skin thermistors with +3..5 C static offsets above battery do not throttle
+            // cool 37 C devices prematurely; still honor skin as fallback or >= 45 C hotspot safety.
+            const double eq_skin_c = (eq_batt_c <= 0.0 || skin_temp >= 45.0) ? skin_temp : -1.0;
             const auto eq = engine::compute_thermal_equilibrium({
                 static_cast<double>(soc_temp),
                 eq_batt_c,
-                skin_temp,
+                eq_skin_c,
                 live_status.thermal_velocity_cpm,
                 scale,
                 live_status.battery.charging,
