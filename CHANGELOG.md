@@ -2,6 +2,21 @@
 
 # CFAE System Framework Release History
 
+## v6.3.0 — Unified Physics Engine: Single Causal Control Bus, Persistent Digital Thermal Twin, Lagrange Water-Filling, Electrochemical I²R Coupling & 6-Domain Causal Falsification
+- **Law 1 — Single Causal Control Bus (`src/daemon/control_loop.cpp`, `src/v6/synaptic_cortex.cpp`):**
+  - Eliminated two-stage feedback lag by evaluating the 9-Brain `SynapticCortex` *before* unified headroom filtering and Rust coupled orchestration, syncing bottleneck arbitration (`sync_orchestrator_bottleneck`) and applying one coherent control decision per tick.
+- **Law 2 — Persistent Digital Thermal Twin (`CFTM1`, `include/coreflow/v6/thermal_twin_store.hpp`, `rust/src/thermal_model.rs`):**
+  - Persisted identified chassis RC thermal parameters (`R_theta`, `tau`, `ambient`, confidence) across reboots with automatic OTA/kernel invalidation, Bayesian prior seeding (`ThermalModelEstimator::seed_prior`) with tightened covariance and unexcited drift guarding, and `ScreenOff` gap prior carry-over (`twinFlushes` telemetry).
+  - Anchored `compute_thermal_equilibrium` to zero-DC-bias battery chassis temperature (`eq_batt_c`) and dampened CPU die bleed in `thermal_velocity_cpm` so steady browsing stays cool and flat (`scale = 1.000`) without PCB-offset phantom drift.
+- **Law 3 — Marginal FPS-per-Watt Lagrange Water-Filling (`rust/src/orchestrator.rs`, `src/v5/thermal_envelope_actuator.cpp`):**
+  - Added coupled CPU/GPU thermal-power water-filling in the Rust Orchestrator (`gpuHeadroomScale`, `waterfillPowerTransferPct`) driven by real-time bottleneck detection and calibrated silicon EDP exponent, wired directly into `ThermalEnvelopeActuator` GPU ceiling modulation.
+- **Law 4 — Electrochemical–Thermodynamic Coupling (`src/kernel/hardware_longevity.cpp`, `src/daemon/control_loop.cpp`):**
+  - Added real-time PMIC fuel-gauge internal resistance (`R_int`) reading (`/sys/class/qcom-battery/resistance` & `battery/resistance`) and 5-second discharging current EWMA to compute instantaneous cell Joule heating ($P_{\text{Joule}} = I^2 R_{\text{int}}$, `cellJouleLossMw`) and UVLO margin capping (`electrochemicalScaleCap`).
+- **Law 5 — Complete 6-Domain Causal Falsification (`CFEM3`, `src/v6/causal_verifier.cpp`, `src/v5/storage_memory_actuator.cpp`):**
+  - Extended `CFEM3` persistence and telemetry with explicit `bypassReason` diagnostics per causal domain, gated `StorageMemoryActuator` active flag strictly on genuine memory/I/O pressure, broadened `MemoryBusFloor` draw-call preconditions, added UX regression penalties to `ThermalUclampCap`, and raised non-gaming SkiaVK GPU-only jank corroboration thresholds.
+- **Companion App & WebUI Unified Physics Telemetry (`android/`, `webui/`):**
+  - Exposed `twinFlushes`, `gpuHeadroomScale`, `waterfillPowerTransferPct`, `cellJouleLossMw`, `electrochemicalScaleCap`, and `causalVerification.domains.*.bypassReason` across Android Companion (`LiveFeedTab`, `ControlHubTab`, `CoreFlowDialogueEngine`) and WebUI (`App.tsx`, `autonomousEngine.ts`) while preserving the monochrome industrial aesthetic (`versionCode = 65200`).
+
 ## v6.2.5 — ThermalModel Collinearity Guard, UI-Blur Jank Precision & Qualcomm GKI 6.6 `qcom-battery` / `bus_dcvs` Discovery
 - **ThermalModel Physical Collinearity Guard (`rust/src/thermal_model.rs`):**
   - Tightened mobile chassis thermal resistance plausibility to `1.0..=14.0 °C/W` and rejected simultaneous cold-ambient (`< 16.0 °C`) + high-`R_theta` (`> 10.5 °C/W`) collinearity drift under calm narrow-power excitation, keeping `ambientCelsius` and `rThetaCPerW` strictly physical while preserving genuine Peltier cooler and winter outdoor adaptation.
