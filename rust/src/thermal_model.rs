@@ -183,11 +183,13 @@ impl ThermalModelEstimator {
         self.prior_tau_s = tau_s;
         self.prior_confidence = confidence.clamp(50, 100);
         self.theta = [a0, b0, 0.0];
-        // Strictly PSD Bayesian prior: tight on intrinsic (a, b), wide on extrinsic ambient intercept c.
+        // Strictly PSD Bayesian prior: tightly lock validated intrinsic (a, b) while leaving
+        // extrinsic room ambient intercept c >8000x looser so room temperature changes on coarse
+        // 1 C integer sensors are absorbed cleanly by T_amb rather than corrupting (R_theta, tau).
         self.cov = [[0.0; 3]; 3];
-        self.cov[0][0] = 2.0e-4;
-        self.cov[1][1] = 6.0e-3;
-        self.cov[2][2] = 12.0;
+        self.cov[0][0] = 5.0e-6;
+        self.cov[1][1] = 2.5e-4;
+        self.cov[2][2] = 2.0;
         true
     }
 
@@ -539,6 +541,15 @@ impl ThermalModelEstimator {
             || (ambient < 16.0 && r_theta > 10.5)
         {
             return invalid(self.steps, self.avg_power_w);
+        }
+        if self.prior_seeded && !live_excited {
+            let r_lo = self.prior_r_theta * 0.65;
+            let r_hi = self.prior_r_theta * 1.45;
+            let tau_lo = self.prior_tau_s * 0.55;
+            let tau_hi = self.prior_tau_s * 1.75;
+            if !(r_lo..=r_hi).contains(&r_theta) || !(tau_lo..=tau_hi).contains(&tau) {
+                return invalid(self.steps, self.avg_power_w);
+            }
         }
 
         let damp_floor = 0.12_f64.max(0.25 * q_est);
@@ -1113,6 +1124,52 @@ mod tests {
             "ScreenOff nap must preserve intrinsic twin without 10-min amnesia (valid={} conf={})",
             after.valid,
             after.confidence
+        );
+    }
+
+    #[test]
+    fn seeded_prior_survives_coarse_1c_unexcited_browsing_in_new_room() {
+        let mut est = new_thermal_model_estimator();
+        let r_true = 5.3;
+        let tau_true = 425.0;
+        let c_true = tau_true / r_true;
+        assert!(est.seed_prior(r_true, tau_true, 80));
+
+        // Wake up on a coarse 1 C integer battery sensor (like PARROTPRO) in a +5 C warmer room (31 C)
+        // doing steady low-excitation browsing (std_p < 0.08 W) where cold-start would fail or drift.
+        let ta_new = 31.0;
+        let mut t: f64 = 36.2;
+        let mut last = invalid(0, 0.0);
+        for sec in 0..300u64 {
+            let p = 1.35 + ((sec % 30) as f64 / 30.0) * 0.12;
+            t += (p - (t - ta_new) / r_true) / c_true;
+            let meas_1c = t.round();
+            last = est.push_sample(1_000 + sec * 1_000, meas_1c, p, 38.0);
+        }
+        assert!(
+            last.valid && last.confidence >= 45,
+            "tightened prior must stay valid on 1C coarse sensor (valid={} conf={} steps={})",
+            last.valid,
+            last.confidence,
+            last.steps
+        );
+        assert!(
+            (last.r_theta_c_per_w - r_true).abs() < 0.85,
+            "tightened Bayesian prior must not corrupt R_theta on 1C sensor (got {}, true {})",
+            last.r_theta_c_per_w,
+            r_true
+        );
+        assert!(
+            (last.tau_s - tau_true).abs() < 85.0,
+            "tightened Bayesian prior must not corrupt tau on 1C sensor (got {}, true {})",
+            last.tau_s,
+            tau_true
+        );
+        assert!(
+            (last.ambient_c - ta_new).abs() < 2.5,
+            "extrinsic T_amb must absorb new room temp (got {}, expected ~{})",
+            last.ambient_c,
+            ta_new
         );
     }
 }

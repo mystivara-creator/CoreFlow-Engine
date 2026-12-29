@@ -678,7 +678,18 @@ void StorageMemoryActuator::apply(
             (void)prefetch_app_assets(ctx.foreground_pid, ctx.foreground_package,
                                       budget_basis, now_ms);
         }
-        stats_.vm_or_storage_active = active_pressure_intervention;
+        const bool genuine_mem_or_io_pressure =
+            refault_file_ps >= 200.0 ||
+            reclaim_storm ||
+            mem_psi >= 5.0 ||
+            io_psi >= 5.0 ||
+            thrashing >= 0.20 ||
+            avail_ratio < 0.30 ||
+            telemetry.io_supply_boost ||
+            stats_.burst_active;
+        stats_.vm_or_storage_active =
+            genuine_mem_or_io_pressure &&
+            (active_pressure_intervention || stats_.burst_active || telemetry.io_supply_boost);
     } else {
         rollback_managed_node(topo.vm.mglru_enabled_path);
         rollback_managed_node(topo.vm.mglru_min_ttl_path);

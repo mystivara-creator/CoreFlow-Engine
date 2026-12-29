@@ -465,6 +465,31 @@ BatteryPowerTelemetry read_battery_telemetry(
         }
     }
 
+    // Hardware fuel-gauge internal resistance (micro-ohms on Linux POWER_SUPPLY_PROP_RESISTANCE
+    // and Qualcomm PMIC /sys/class/qcom-battery/resistance). Converted cleanly to milliohms and
+    // bounded to realistic Li-ion/Li-poly cell range [15..2000 mOhm] (never reads resistance_id).
+    {
+        auto read_hw_rint_mohm = [&](const fs::path& p) -> double {
+            if (p.empty() || !regular_non_symlink(p)) return -1.0;
+            double raw = -1.0;
+            if (!parse_ascii_double(line(p.string()), raw) || !std::isfinite(raw) || raw <= 0.0) {
+                return -1.0;
+            }
+            const double mohm = (raw > 3000.0) ? (raw / 1000.0) : raw;
+            return (mohm >= 15.0 && mohm <= 2000.0) ? mohm : -1.0;
+        };
+        double hw_r = -1.0;
+        if (!qcom_battery_dir.empty()) {
+            hw_r = read_hw_rint_mohm(fs::path(qcom_battery_dir) / "resistance");
+        }
+        if (hw_r <= 0.0 && !battery_dir.empty()) {
+            hw_r = read_hw_rint_mohm(fs::path(battery_dir) / "resistance");
+        }
+        if (hw_r > 0.0) {
+            out.internal_resistance_mohm = hw_r;
+        }
+    }
+
     read_battery_identity(
         battery_dir, qcom_battery_dir,
         out.battery_technology, out.battery_authentic, out.battery_model);
@@ -869,21 +894,28 @@ void HardwareLongevityManager::evaluate_cell_health_step(
     }
 
     const bool soc_cliff = (state.soc_cliff_until_ms > 0ULL && now_ms < state.soc_cliff_until_ms);
-    const bool r_int_valid = (state.r_int_samples >= 3U && state.r_int_ewma_mohm > 0.0);
+    const double hw_rint_mohm =
+        (std::isfinite(tel.internal_resistance_mohm) &&
+         tel.internal_resistance_mohm >= 15.0 && tel.internal_resistance_mohm <= 2000.0)
+            ? tel.internal_resistance_mohm
+            : -1.0;
+    const bool online_rint_valid = (state.r_int_samples >= 3U && state.r_int_ewma_mohm > 0.0);
+    const double eff_rint_mohm = online_rint_valid ? state.r_int_ewma_mohm : hw_rint_mohm;
+    const bool r_int_valid = (eff_rint_mohm > 0.0);
     const bool bad_kernel_health =
         (tel.kernel_health == "Dead" ||
          tel.kernel_health == "Unspec failure" ||
          tel.kernel_health == "Over voltage");
-    const bool high_rint_crit = r_int_valid && state.r_int_ewma_mohm >= 450.0;
-    const bool high_rint_deg = r_int_valid && state.r_int_ewma_mohm >= 350.0;
+    const bool high_rint_crit = r_int_valid && eff_rint_mohm >= 450.0;
+    const bool high_rint_deg = r_int_valid && eff_rint_mohm >= 350.0;
     const bool low_soh_crit = (tel.soh_pct > 0.0 && tel.soh_pct < 65.0);
     const bool low_soh_deg = (tel.soh_pct > 0.0 && tel.soh_pct < 70.0);
     const bool aging_wear =
         (tel.soh_pct > 0.0 && tel.soh_pct < 82.0) ||
         (tel.cycle_count >= 600) ||
-        (r_int_valid && state.r_int_ewma_mohm >= 250.0);
+        (r_int_valid && eff_rint_mohm >= 250.0);
 
-    tel.internal_resistance_mohm = r_int_valid ? state.r_int_ewma_mohm : -1.0;
+    tel.internal_resistance_mohm = r_int_valid ? eff_rint_mohm : -1.0;
     tel.voltage_sag_active = state.voltage_sag_latched;
     tel.soc_cliff_detected = soc_cliff;
     tel.degraded_cell_shield =
@@ -1559,10 +1591,9 @@ BatteryPowerTelemetry HardwareLongevityManager::sample_battery_telemetry() const
         battery_stepped_, bypass_active_, bypass_reason_,
         active_charge_limit_pct_, last_charge_ua_, charge_baseline_ua_);
     out.charging_heat_rate_cpm = charging_heat_rate_cpm_;
-    out.internal_resistance_mohm =
-        (cell_health_state_.r_int_samples >= 3U && cell_health_state_.r_int_ewma_mohm > 0.0)
-            ? cell_health_state_.r_int_ewma_mohm
-            : -1.0;
+    if (cell_health_state_.r_int_samples >= 3U && cell_health_state_.r_int_ewma_mohm > 0.0) {
+        out.internal_resistance_mohm = cell_health_state_.r_int_ewma_mohm;
+    }
     out.voltage_sag_active = voltage_sag_active_;
     out.soc_cliff_detected = soc_cliff_detected_;
     out.degraded_cell_shield = degraded_cell_shield_;

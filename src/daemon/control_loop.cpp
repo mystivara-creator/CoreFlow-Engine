@@ -553,6 +553,7 @@ int ControlLoopOrchestrator::run() {
     uint8_t prev_symbiotic_regime = 0U;
     uint64_t last_symbiotic_episode_ms = 0U;
     double active_eq_chassis_c = -1.0;
+    double electro_current_ewma_a = -1.0;
 
     const auto compute_effective_thermal_lead = [&](const std::string& fg_pkg) noexcept {
         double lead = symbiotic_plan.thermal_stepdown_lead;
@@ -1565,19 +1566,26 @@ int ControlLoopOrchestrator::run() {
             // Law 4 — Electrochemical-Thermodynamic Coupling (I^2*R_int Joule heating & UVLO-margin):
             // Protects aged, cold, high-R_int, or swollen cells from peak current-spike brownouts and
             // internal electrolyte Joule heating while imposing 0% penalty on healthy cells.
+            // Joule heating uses a 5s current EWMA (thermal inertia) while UVLO sag margin is instant.
             double electro_cap = 1.0;
             double cell_joule_mw = 0.0;
             {
                 const auto& b = live_status.battery;
-                if (b.available && !b.charging &&
+                if (b.available && !b.charging && !screen_off &&
                     std::isfinite(b.internal_resistance_mohm) &&
-                    b.internal_resistance_mohm >= 10.0 && b.internal_resistance_mohm <= 1500.0 &&
+                    b.internal_resistance_mohm >= 10.0 && b.internal_resistance_mohm <= 2000.0 &&
                     std::isfinite(b.current_ma) && std::isfinite(b.voltage_mv) && b.voltage_mv > 2500.0) {
-                    const double i_amp = std::clamp(std::abs(b.current_ma) / 1000.0, 0.0, 15.0);
+                    const double i_inst = std::clamp(std::abs(b.current_ma) / 1000.0, 0.0, 15.0);
+                    if (electro_current_ewma_a < 0.0 || !std::isfinite(electro_current_ewma_a)) {
+                        electro_current_ewma_a = i_inst;
+                    } else {
+                        const double i_alpha = 1.0 - std::exp(-std::clamp(elapsed, 0.1, 15.0) / 5.0);
+                        electro_current_ewma_a += i_alpha * (i_inst - electro_current_ewma_a);
+                    }
                     const double r_ohm = b.internal_resistance_mohm / 1000.0;
-                    const double p_joule_w = i_amp * i_amp * r_ohm;
+                    const double p_joule_w = electro_current_ewma_a * electro_current_ewma_a * r_ohm;
                     cell_joule_mw = p_joule_w * 1000.0;
-                    const double v_drop = i_amp * r_ohm;
+                    const double v_drop = i_inst * r_ohm;
                     const double v_margin = std::max(0.0, (b.voltage_mv / 1000.0) - 3.35);
                     const double sag_ratio = v_drop / std::max(v_margin + v_drop, 0.15);
                     const double joule_cap = (p_joule_w > 0.35)
@@ -1587,6 +1595,8 @@ int ControlLoopOrchestrator::run() {
                         ? std::clamp(1.0 - (sag_ratio - 0.35) * 0.75, 0.68, 1.0)
                         : 1.0;
                     electro_cap = std::min(joule_cap, sag_cap);
+                } else {
+                    electro_current_ewma_a = -1.0;
                 }
             }
             live_status.cell_joule_loss_mw = cell_joule_mw;
@@ -1597,6 +1607,7 @@ int ControlLoopOrchestrator::run() {
         } else {
             pid_controller->reset();
             ladder_guard_latched = false;
+            electro_current_ewma_a = -1.0;
             live_status.charging_damped = false;
             live_status.thermal_model_closed_loop = false;
             live_status.effective_chassis_target_c = kChassisTargetCelsius;

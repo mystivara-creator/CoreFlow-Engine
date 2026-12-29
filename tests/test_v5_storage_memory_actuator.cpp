@@ -375,6 +375,12 @@ int main() {
         causal_act.apply(topo, eff_ctx, PerformanceProfile::Balanced, true, true, 1250000, calm_tel);
         assert(!causal_act.stats().vm_or_storage_active);
 
+        // Pressure-free Interactive & Gaming must ALSO stay false so CausalVerifier never latches prematurely!
+        causal_act.apply(topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1251000, calm_tel);
+        assert(!causal_act.stats().vm_or_storage_active);
+        causal_act.apply(topo, game_ctx, PerformanceProfile::Balanced, true, true, 1252000, calm_tel);
+        assert(!causal_act.stats().vm_or_storage_active);
+
         // Engage real file-refault pressure -> vm_or_storage_active becomes true!
         StorageMemoryTelemetry pressure_tel = calm_tel;
         pressure_tel.thrashing_pressure = 0.50;

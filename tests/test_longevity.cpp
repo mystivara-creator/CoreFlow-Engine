@@ -759,6 +759,20 @@ int main() {
         const auto tel_pp = mgr_chem.sample_and_update_cell_health(4000ULL);
         assert(tel_pp.bypass_mode == "power_path");
 
+        // Hardware fuel-gauge /sys/class/qcom-battery/resistance (uOhm -> mOhm) works immediately on boot!
+        put(chem_qcom / "resistance", "127233"); // 127.233 mOhm (PARROTPRO PM7250b)
+        const auto tel_hw_rint_ok = mgr_chem.sample_and_update_cell_health(5000ULL);
+        assert(std::abs(tel_hw_rint_ok.internal_resistance_mohm - 127.233) < 0.05);
+        assert(!tel_hw_rint_ok.degraded_cell_shield);
+
+        // Worn/swollen PMIC fuel-gauge resistance (420000 uOhm = 420 mOhm) immediately activates Brain 7 shield
+        put(chem_qcom / "resistance", "420000");
+        const auto tel_hw_rint_deg = mgr_chem.sample_and_update_cell_health(6000ULL);
+        assert(std::abs(tel_hw_rint_deg.internal_resistance_mohm - 420.0) < 0.05);
+        assert(tel_hw_rint_deg.degraded_cell_shield);
+        assert(tel_hw_rint_deg.cell_health_grade == "degraded");
+        assert(tel_hw_rint_deg.cell_health_reason == "high_resistance");
+
         mgr_chem.restore_oem_baseline();
         assert(get(chem_qcom / "input_suspend") == "0");
         assert(get(chem_bat / "constant_charge_current_max") == "4000000");
