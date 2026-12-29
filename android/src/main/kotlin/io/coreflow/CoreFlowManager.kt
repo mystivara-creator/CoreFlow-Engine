@@ -238,6 +238,8 @@ object CoreFlowManager {
         val bypassSupported: Boolean = false,
         val bypassActive: Boolean = false,
         val bypassReason: String = "off",
+        val bypassMode: String = "unsupported",
+        val bypassHardwareVerified: Boolean = false,
         val chargeLimitPct: Int = 0,
         val status: String = "Unknown",
         val chargingHeatRateCpm: Float = 0f,
@@ -251,6 +253,9 @@ object CoreFlowManager {
         val degradedCellShield: Boolean = false,
         val cellHealthGrade: String = "healthy",
         val cellHealthReason: String = "none",
+        val batteryTechnology: String = "Unknown",
+        val batteryAuthentic: String = "unknown",
+        val batteryModel: String = "",
     )
 
     data class AppRules(
@@ -605,7 +610,7 @@ object CoreFlowManager {
             "thermal_emergency" -> if (isIndonesian) "Darurat Termal" else "Thermal Emergency"
             "thermal_guard" -> "Thermal Guard"
             "boot_settle" -> if (isIndonesian) "Tenang Pasca-Boot" else "Boot Settle"
-            "system_learning" -> if (isIndonesian) "Mengamati Sistem (1-2 Hari)" else "Observing System (1-2 Days)"
+            "system_learning" -> if (isIndonesian) "Kalibrasi Aktif (1-2 Hari)" else "Active Calibration (1-2 Days)"
             "excluded_oem" -> if (isIndonesian) "Stock OEM (Dikecualikan)" else "Stock OEM (Excluded)"
             "screen_off" -> if (isIndonesian) "Layar Mati" else "Screen Off"
             "gaming_3d" -> if (isIndonesian) "3D Gaming Otomatis" else "Auto 3D Gaming"
@@ -830,7 +835,7 @@ object CoreFlowManager {
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.2.4"),
+                version = json.optString("version", "6.2.5"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),
@@ -1034,6 +1039,8 @@ object CoreFlowManager {
                     bypassSupported = battJson?.optBoolean("bypassSupported", false) ?: false,
                     bypassActive = battJson?.optBoolean("bypassActive", false) ?: false,
                     bypassReason = battJson?.optString("bypassReason", "off").orEmpty(),
+                    bypassMode = battJson?.optString("bypassMode", "unsupported").orEmpty().ifBlank { "unsupported" },
+                    bypassHardwareVerified = battJson?.optBoolean("bypassHardwareVerified", false) ?: false,
                     chargeLimitPct = battJson?.optInt("chargeLimitPct", 0) ?: 0,
                     status = battJson?.optString("status", "Unknown").orEmpty(),
                     chargingHeatRateCpm = battJson.optFiniteFloat("chargingHeatRateCpm", 0f),
@@ -1047,6 +1054,9 @@ object CoreFlowManager {
                     degradedCellShield = battJson?.optBoolean("degradedCellShield", false) ?: false,
                     cellHealthGrade = battJson?.optString("cellHealthGrade", "healthy").orEmpty().ifBlank { "healthy" },
                     cellHealthReason = battJson?.optString("cellHealthReason", "none").orEmpty().ifBlank { "none" },
+                    batteryTechnology = battJson?.optString("batteryTechnology", "Unknown").orEmpty().ifBlank { "Unknown" },
+                    batteryAuthentic = battJson?.optString("batteryAuthentic", "unknown").orEmpty().ifBlank { "unknown" },
+                    batteryModel = battJson?.optString("batteryModel", "").orEmpty(),
                 ),
                 hardware = HardwareInfo(
                     socModel = hardwareJson?.optString("socModel", "Unknown SoC").orEmpty().ifBlank { "Unknown SoC" },

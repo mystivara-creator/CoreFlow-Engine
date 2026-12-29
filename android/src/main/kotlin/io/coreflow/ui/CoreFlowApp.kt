@@ -857,14 +857,14 @@ fun CoreFlowApp(
                                         refreshStatus()
                                         snackbarHostState.showSnackbar(
                                             if (strings.isIndonesian) {
-                                                "Observasi dilewati · optimasi otonom & evaluasi mandiri aktif"
+                                                "Kalibrasi awal diselesaikan · evaluasi mandiri berkala 6 jam aktif"
                                             } else {
-                                                "Observation skipped · autonomous optimization active"
+                                                "Initial calibration finalized · 6-hour self-evaluation active"
                                             },
                                         )
                                     }
                                     .onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Failed to skip observation")
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to finalize calibration")
                                     }
                                 busyAction = false
                             }
@@ -877,9 +877,9 @@ fun CoreFlowApp(
                                         refreshStatus()
                                         snackbarHostState.showSnackbar(
                                             if (strings.isIndonesian) {
-                                                "Daemon mulai mengamati ulang sistem selama 1–2 hari penuh"
+                                                "Kalibrasi & koreksi mandiri 1–2 hari dimulai ulang (optimasi tetap aktif)"
                                             } else {
-                                                "Daemon restarted 1–2 day zero-mutation system observation"
+                                                "Restarted 1–2 day active calibration & self-correction overlay"
                                             },
                                         )
                                     }

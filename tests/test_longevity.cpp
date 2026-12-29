@@ -602,6 +602,169 @@ int main() {
         assert(get(worn_bat / "input_suspend") == "0");
     }
 
+    // 12. Qualcomm SM6475 / PARROTPRO qti_battery_charger (/sys/class/qcom-battery/input_suspend)
+    {
+        coreflow::CentralMutationCoordinator qcom_coord;
+        const auto qcom_bp_sys = root / "v6_qcom_battery_sys";
+        const auto qcom_bp_bat = qcom_bp_sys / "class/power_supply/battery";
+        const auto qcom_bp_dev = qcom_bp_sys / "devices/platform/qcom-battery";
+        put(qcom_bp_bat / "type", "Battery");
+        put(qcom_bp_bat / "temp", "350");
+        put(qcom_bp_bat / "status", "Charging");
+        put(qcom_bp_bat / "capacity", "72");
+        put(qcom_bp_dev / "input_suspend", "0");
+        fs::create_directories(qcom_bp_sys / "class");
+        fs::create_directory_symlink(qcom_bp_dev, qcom_bp_sys / "class/qcom-battery");
+
+        const auto qcom_ro = coreflow::HardwareLongevityManager::probe_battery_telemetry(qcom_bp_sys.string());
+        assert(qcom_ro.available);
+        assert(qcom_ro.bypass_supported);
+        assert(qcom_ro.bypass_node_path == (qcom_bp_dev / "input_suspend").string());
+
+        coreflow::HardwareLongevityManager mgr_qcom(qcom_coord, qcom_bp_sys.string(), (root / "proc").string());
+        mgr_qcom.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(mgr_qcom.is_bypass_supported());
+        assert(mgr_qcom.apply_power_control(true, false, false, 0));
+        assert(mgr_qcom.is_bypass_active());
+        assert(get(qcom_bp_dev / "input_suspend") == "1");
+        assert(mgr_qcom.apply_power_control(false, false, false, 0));
+        assert(!mgr_qcom.is_bypass_active());
+        assert(get(qcom_bp_dev / "input_suspend") == "0");
+        assert(qcom_coord.active_leases().empty());
+
+        // 12b. PM7250b real-hardware behavior:
+        //      - typec_mode="Source attached (medium current)" prevents 1Hz ping-pong when
+        //        input_suspend=1 flips battery/status to "Discharging" at 85% charge limit,
+        //        and releases immediately when cable is physically unplugged ("Nothing attached").
+        //      - restrict_chg + restrict_cur enables Smart Charging 2.0 step-charging when
+        //        constant_charge_current_max is absent, with full readback & rollback.
+        put(qcom_bp_bat / "status", "Charging");
+        put(qcom_bp_bat / "capacity", "86");
+        put(qcom_bp_bat / "temp", "425");
+        put(qcom_bp_dev / "typec_mode", "Source attached (medium current)");
+        put(qcom_bp_dev / "restrict_chg", "0");
+        put(qcom_bp_dev / "restrict_cur", "1000000");
+
+        const auto pm7250_ro = coreflow::HardwareLongevityManager::probe_battery_telemetry(qcom_bp_sys.string());
+        assert(pm7250_ro.available);
+        assert(pm7250_ro.charge_limit_ua == 1000000U); // atlas.powerControl.stepChargingSupported == true!
+
+        coreflow::HardwareLongevityManager mgr_pm7250(qcom_coord, qcom_bp_sys.string(), (root / "proc").string());
+        mgr_pm7250.initialize({true, false, 41.5f, 1500, 800, 50});
+        assert(!mgr_pm7250.battery_node_path().empty());
+        assert(mgr_pm7250.monitor_battery_thermals(45.0f));
+        assert(mgr_pm7250.is_battery_guarded());
+        assert(get(qcom_bp_dev / "restrict_chg") == "1");
+        assert(get(qcom_bp_dev / "restrict_cur") == "1500000");
+
+        // Cool down -> rolls back restrict_chg=0 and restrict_cur=1000000 cleanly
+        put(qcom_bp_bat / "temp", "370");
+        assert(mgr_pm7250.monitor_battery_thermals(38.0f));
+        assert(!mgr_pm7250.is_battery_guarded());
+        assert(get(qcom_bp_dev / "restrict_chg") == "0");
+        assert(get(qcom_bp_dev / "restrict_cur") == "1000000");
+
+        // Charge limit 85% engages at 86%; PM7250b flips status to "Discharging" under input_suspend=1
+        // -> MUST stay latched while typec_mode says "Source attached...", then release on "Nothing attached"
+        assert(mgr_pm7250.apply_power_control(false, false, false, 85, false));
+        assert(mgr_pm7250.is_bypass_active());
+        assert(get(qcom_bp_dev / "input_suspend") == "1");
+
+        put(qcom_bp_bat / "status", "Discharging");
+        assert(mgr_pm7250.apply_power_control(false, false, false, 85, false));
+        assert(mgr_pm7250.is_bypass_active()); // NO ping-pong while cable still attached!
+        assert(get(qcom_bp_dev / "input_suspend") == "1");
+
+        put(qcom_bp_dev / "typec_mode", "Nothing attached");
+        assert(mgr_pm7250.apply_power_control(false, false, false, 85, false));
+        assert(!mgr_pm7250.is_bypass_active()); // Released IMMEDIATELY on physical cable unplug!
+        assert(get(qcom_bp_dev / "input_suspend") == "0");
+        assert(qcom_coord.active_leases().empty());
+    }
+
+    // 13. Creator-Verified Hardware Gate, Honest Bypass Mode Classification, & Battery Chemistry/Authenticity Physics
+    {
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("PARROTPRO"));
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("parrotpro"));
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("SM6475"));
+        assert(coreflow::HardwareLongevityManager::is_verified_bypass_soc("Qualcomm Technologies, Inc PARROTPRO"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc("PARROT"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc("MT6769"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc("SM8550"));
+        assert(!coreflow::HardwareLongevityManager::is_verified_bypass_soc(""));
+
+        coreflow::CentralMutationCoordinator gate_coord;
+        const auto chem_sys = root / "v6_chem_gate_sys";
+        const auto chem_bat = chem_sys / "class/power_supply/battery";
+        const auto chem_qcom = chem_sys / "devices/platform/qcom-battery";
+        put(chem_bat / "type", "Battery");
+        put(chem_bat / "temp", "392"); // 39.2 C (below 41.5 C OEM Li-ion threshold, above 39.0 C Li-poly aftermarket threshold!)
+        put(chem_bat / "status", "Charging");
+        put(chem_bat / "capacity", "75");
+        put(chem_bat / "voltage_now", "4150000");
+        put(chem_bat / "current_now", "2200000");
+        put(chem_bat / "constant_charge_current_max", "4000000");
+        put(chem_bat / "technology", "Li-poly");
+        put(chem_qcom / "input_suspend", "0");
+        put(chem_qcom / "authentic", "0"); // Aftermarket / replacement battery
+        put(chem_qcom / "battery_type", "AFTERMARKET_CELL_5500mAh");
+        fs::create_directories(chem_sys / "class");
+        fs::create_directory_symlink(chem_qcom, chem_sys / "class/qcom-battery");
+
+        coreflow::HardwareLongevityManager mgr_chem(gate_coord, chem_sys.string(), (root / "proc").string());
+        // Configured with 2000 mA step current & 41.5 C threshold: aftermarket + Li-poly tightens to 39.0 C and caps <= 1500 mA!
+        mgr_chem.initialize({true, false, 41.5f, 2000U, 800U, 50U});
+        mgr_chem.set_bypass_hardware_verified(false);
+
+        const auto tel_unverified = mgr_chem.sample_battery_telemetry();
+        assert(tel_unverified.bypass_supported);
+        assert(!tel_unverified.bypass_hardware_verified);
+        assert(tel_unverified.bypass_mode == "charge_pause");
+        assert(tel_unverified.battery_technology == "Li-poly");
+        assert(tel_unverified.battery_authentic == "aftermarket");
+        assert(tel_unverified.battery_model == "AFTERMARKET_CELL_5500mAh");
+
+        // Passive default auto_gaming_thermal_bypass on unverified device keeps bypass_reason=="off"
+        assert(mgr_chem.apply_power_control(false, true, false, 0, true));
+        assert(!mgr_chem.is_bypass_active());
+        assert(get(chem_qcom / "input_suspend") == "0");
+        assert(mgr_chem.sample_battery_telemetry().bypass_reason == "off");
+
+        // Unverified device MUST refuse explicit manual bypass and charge ceiling fail-closed
+        assert(!mgr_chem.apply_power_control(true, false, false, 0, false));
+        assert(!mgr_chem.is_bypass_active());
+        assert(get(chem_qcom / "input_suspend") == "0");
+        assert(mgr_chem.sample_battery_telemetry().bypass_reason == "unverified_device");
+
+        // Aftermarket + Li-poly tightens thermal taper (-2.5 C -> 39.0 C) and caps current <= 1500 mA
+        assert(mgr_chem.monitor_battery_thermals(40.0f));
+        assert(mgr_chem.is_battery_guarded());
+        assert(get(chem_bat / "constant_charge_current_max") == "1500000");
+
+        // Unlocking for verified hardware allows actuation and dynamically classifies bypass_mode
+        mgr_chem.set_bypass_hardware_verified(true);
+        assert(mgr_chem.apply_power_control(true, false, false, 0, false));
+        assert(mgr_chem.is_bypass_active());
+        assert(get(chem_qcom / "input_suspend") == "1");
+
+        // Live PM7250b VBUS-cut telemetry (-384 mA Discharging) stays "charge_pause"
+        put(chem_bat / "status", "Discharging");
+        put(chem_bat / "current_now", "-384000");
+        const auto tel_pause = mgr_chem.sample_and_update_cell_health(2000ULL);
+        assert(tel_pause.bypass_mode == "charge_pause");
+
+        // True power-path PMIC telemetry ("Not charging", 0 mA) upgrades honestly to "power_path"
+        put(chem_bat / "status", "Not charging");
+        put(chem_bat / "current_now", "12000"); // 12 mA <= 80 mA
+        const auto tel_pp = mgr_chem.sample_and_update_cell_health(4000ULL);
+        assert(tel_pp.bypass_mode == "power_path");
+
+        mgr_chem.restore_oem_baseline();
+        assert(get(chem_qcom / "input_suspend") == "0");
+        assert(get(chem_bat / "constant_charge_current_max") == "4000000");
+        assert(gate_coord.active_leases().empty());
+    }
+
     fs::remove_all(root);
 }
 

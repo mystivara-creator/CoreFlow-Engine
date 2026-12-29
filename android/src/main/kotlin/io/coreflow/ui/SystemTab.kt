@@ -333,21 +333,46 @@ fun SystemTab(
                 }
                 item {
                     IosGroupedCard {
+                        val bypassVerified = status.batteryPower.bypassHardwareVerified
+                        val isChargePause = status.batteryPower.bypassMode == "charge_pause"
                         IosSwitchRow(
-                            checked = status.powerConfig.autoGamingThermalBypass,
+                            checked = bypassVerified && status.powerConfig.autoGamingThermalBypass,
                             onCheckedChange = onToggleAutoGamingThermalBypass,
-                            title = if (strings.isIndonesian) {
-                                "Bypass Otomatis Gaming ≥39.5°C"
+                            title = if (isChargePause) {
+                                if (strings.isIndonesian) {
+                                    "Jeda Cas Otomatis Gaming ≥39.5°C"
+                                } else {
+                                    "Auto Gaming Charge Pause (≥39.5°C)"
+                                }
                             } else {
-                                "Auto Gaming Thermal Bypass (≥39.5°C)"
+                                if (strings.isIndonesian) {
+                                    "Bypass Otomatis Gaming ≥39.5°C"
+                                } else {
+                                    "Auto Gaming Thermal Bypass (≥39.5°C)"
+                                }
                             },
-                            summary = if (strings.isIndonesian) {
-                                "Alihkan daya charger langsung ke sistem saat gaming + cas menyentuh 39.5°C"
-                            } else {
-                                "Route charger power directly to system if gaming + charging reaches 39.5°C"
+                            summary = when {
+                                status.batteryPower.bypassSupported && !bypassVerified ->
+                                    if (strings.isIndonesian) {
+                                        "Belum bisa diaktifkan secara luas — hanya pada perangkat yang sudah diuji langsung oleh pembuat (PARROTPRO)"
+                                    } else {
+                                        "Not broadly enabled yet — restricted to creator-verified hardware (PARROTPRO) for PMIC & battery safety"
+                                    }
+                                isChargePause ->
+                                    if (strings.isIndonesian) {
+                                        "Hentikan pengisian sementara (VBUS Cut) jika gaming + cas mencapai 39.5°C"
+                                    } else {
+                                        "Temporarily pause charging (VBUS Cut) if gaming + charging reaches 39.5°C"
+                                    }
+                                else ->
+                                    if (strings.isIndonesian) {
+                                        "Alihkan daya charger langsung ke sistem saat gaming + cas menyentuh 39.5°C"
+                                    } else {
+                                        "Route charger power directly to system if gaming + charging reaches 39.5°C"
+                                    }
                             },
                             leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = orangeInk) },
-                            enabled = !busy && status.batteryPower.bypassSupported,
+                            enabled = !busy && status.batteryPower.bypassSupported && bypassVerified,
                         )
                         IosInsetDivider(startIndent = 60.dp)
                         IosSwitchRow(
@@ -417,11 +442,11 @@ fun SystemTab(
                     IosSwitchRow(
                         checked = notifLearningEnabled,
                         onCheckedChange = onToggleNotifLearning,
-                        title = if (strings.isIndonesian) "Observasi & Evaluasi Mandiri" else "Observation & Self-Evaluation",
+                        title = if (strings.isIndonesian) "Kalibrasi & Evaluasi Mandiri" else "Calibration & Self-Evaluation",
                         summary = if (strings.isIndonesian) {
-                            "Status selesai observasi 24–48 jam dan deteksi drift sistem"
+                            "Status selesai kalibrasi 24–48 jam dan deteksi drift sistem"
                         } else {
-                            "24–48h observation completion and self-evaluation drift alerts"
+                            "24–48h calibration completion and self-evaluation drift alerts"
                         },
                         leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
                     )

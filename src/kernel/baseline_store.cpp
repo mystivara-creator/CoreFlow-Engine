@@ -151,6 +151,7 @@ bool is_allowed_sysfs_write_path(const std::string& path) noexcept {
         "/sys/class/block/",
         "/sys/block/",
         "/sys/class/power_supply/",
+        "/sys/class/qcom-battery/",
         "/sys/class/thermal/",
         "/sys/kernel/mm/lru_gen/",
         "/sys/kernel/gpu/",
@@ -167,9 +168,11 @@ bool is_allowed_sysfs_write_path(const std::string& path) noexcept {
         return is_managed_cgroup_leaf(path);
     }
     if (path.rfind("/sys/devices/", 0) == 0) {
-        // Canonicalized /sys/class/* targets (power_supply, devfreq, kgsl, block, thermal, cpufreq).
+        // Canonicalized /sys/class/* targets (power_supply, qcom-battery, devfreq, kgsl, block, thermal, cpufreq).
         static constexpr std::string_view kAllowedDeviceSegments[] = {
             "/power_supply/",
+            "/qcom-battery/",
+            "/qcom,battery_charger/",
             "/devfreq/",
             "/kgsl/",
             "/block/",

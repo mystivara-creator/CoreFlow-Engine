@@ -343,6 +343,32 @@ int main() {
         assert(!baseline.has_active_mutations());
     }
 
+    // 11. PARROTPRO v6.2.5 field regression: during THERMAL_GUARD, hispeed_freq MUST NEVER be raised
+    //     above OEM factory value (e.g. factory 1190000 kHz vs OPP table entry 1344000 kHz)!
+    {
+        const fs::path walt_dir = root / "cpufreq/policy4/walt";
+        const fs::path walt_hs = walt_dir / "hispeed_freq";
+        write_file(walt_hs, "1190000\n");
+
+        HardwareTopology ptopo{};
+        ptopo.refresh_hz = 60;
+        CpuClusterInfo big{};
+        big.governor = "walt";
+        big.role = ClusterRole::Big;
+        big.capacity = 1024;
+        // Simulate PARROTPRO policy4 OPP table where 25% tier picks 1344000 > OEM factory 1190000
+        big.opps_khz = {691200, 1344000, 1651200, 1900800, 2400000};
+        big.hispeed_freq_path = walt_hs.string();
+        ptopo.cpu_clusters.push_back(big);
+
+        act.reset_contention();
+        act.apply(ptopo, ContextMode::Efficiency, PerformanceProfile::Balanced, 0.56, true, true, {}, 90000);
+        assert(std::stoull(read_file(walt_hs)) <= 1190000U);
+        act.apply(ptopo, ContextMode::Excluded, PerformanceProfile::Balanced, 1.0, false, false, {}, 91000);
+        assert(read_file(walt_hs) == "1190000");
+        assert(!baseline.has_active_mutations());
+    }
+
     assert(baseline.verify_and_persist_clear_state());
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
     fs::remove_all(root);

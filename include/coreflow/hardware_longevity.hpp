@@ -46,6 +46,8 @@ struct BatteryPowerTelemetry {
     bool bypass_active{false};
     uint32_t charge_limit_pct{0};
     std::string bypass_reason{"off"};
+    std::string bypass_mode{"unsupported"};    // "power_path" | "charge_pause" | "unsupported"
+    bool bypass_hardware_verified{false};      // true only on creator-verified hardware (PARROTPRO / SM6475)
     std::string bypass_node_path{};
     std::string status{"Unknown"};
     double charging_heat_rate_cpm{0.0};
@@ -60,6 +62,9 @@ struct BatteryPowerTelemetry {
     bool degraded_cell_shield{false};      // unified active protection shield for worn/swollen cells
     std::string cell_health_grade{"healthy"}; // "healthy" | "aging" | "degraded" | "critical"
     std::string cell_health_reason{"none"};   // primary measured cause
+    std::string battery_technology{"Unknown"};// /sys/class/power_supply/battery/technology (Li-poly, Li-ion, etc.)
+    std::string battery_authentic{"unknown"}; // "authentic" | "aftermarket" | "unknown" (from kernel authentic node)
+    std::string battery_model{};              // qcom-battery/battery_type or power_supply/battery/model_name
 };
 
 struct CellHealthTrackerState {
@@ -87,6 +92,11 @@ public:
 
     /// Dynamically discover battery and storage control nodes
     void initialize(const LongevityConfig& config);
+
+    /// Gate bypass/charge-pause actuation to creator-verified hardware platforms
+    void set_bypass_hardware_verified(bool verified) noexcept;
+    [[nodiscard]] bool is_bypass_hardware_verified() const noexcept;
+    [[nodiscard]] static bool is_verified_bypass_soc(std::string_view soc_model) noexcept;
 
     /// Evaluate battery thermal load and step-charge if overheating (or gentle-charging degraded cell)
     bool monitor_battery_thermals(float current_soc_temp);
@@ -148,7 +158,9 @@ private:
 
     LongevityConfig config_;
     std::string battery_dir_;
+    std::string qcom_battery_dir_;
     std::string battery_node_;
+    std::string restrict_chg_node_;
     std::string battery_temp_node_;
     std::string battery_status_node_;
     std::string battery_current_node_;
@@ -157,6 +169,11 @@ private:
     std::string bypass_node_;
     std::string bypass_enable_val_;
     std::string bypass_disable_val_;
+    std::string bypass_mode_{"unsupported"};
+    bool bypass_hardware_verified_{true};
+    std::string typec_mode_node_;
+    bool battery_is_lipoly_{false};
+    bool battery_is_aftermarket_{false};
     bool battery_stepped_{false};
     bool bypass_active_{false};
     bool ceiling_latched_{false};
@@ -189,6 +206,7 @@ private:
     std::string cell_health_reason_{"none"};
 
     void discover_battery_node();
+    void refresh_battery_identity_locked() noexcept;
     void flush_releases(std::vector<PendingLeaseRelease>& releases) noexcept;
     void queue_power_release_if_idle_locked(std::vector<PendingLeaseRelease>& releases);
     bool rollback_battery_locked(std::vector<PendingLeaseRelease>& releases) noexcept;

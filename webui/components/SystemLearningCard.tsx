@@ -21,14 +21,14 @@ const STEP_COPY: Record<string, StepCopy> = {
   hardware_baseline: {
     titleId: '1. Pemetaan Hardware & Baseline OEM',
     titleEn: '1. Hardware & OEM Baseline Mapping',
-    descId: 'Membaca SoC, kernel (termasuk kontrak Umbrella Kernel), klaster CPU/GPU, ZRAM, serta nilai bawaan swappiness & MGLRU pabrikan tanpa mengubah sistem.',
-    descEn: 'Reads SoC, kernel (including Umbrella Kernel contract), CPU/GPU clusters, ZRAM, and factory swappiness & MGLRU baselines without mutating the system.',
+    descId: 'Membaca SoC, kernel (termasuk kontrak Umbrella Kernel), klaster CPU/GPU, ZRAM, serta mengunci baseline swappiness & MGLRU pabrikan agar rollback selalu 100% utuh.',
+    descEn: 'Reads SoC, kernel (including Umbrella Kernel contract), CPU/GPU clusters, ZRAM, and snapshots factory swappiness & MGLRU baselines for 100% lossless rollback.',
   },
   thermal_characterization: {
     titleId: '2. Karakterisasi Termal & Daya Sasis',
     titleEn: '2. Thermal & Chassis Power Characterization',
-    descId: 'Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) agar pengendalian suhu kelak akurat dan tidak terlalu agresif.',
-    descEn: 'Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) so future thermal pacing is accurate.',
+    descId: 'Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) untuk memperhalus pengendalian suhu secara mandiri.',
+    descEn: 'Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) to sharpen live thermal pacing.',
   },
   silicon_edp_profiling: {
     titleId: '3. Pemetaan Kurva Efisiensi Silikon (EDP)',
@@ -39,8 +39,8 @@ const STEP_COPY: Record<string, StepCopy> = {
   memory_storage_baseline: {
     titleId: '4. Observasi Pola Memori, ZRAM & Storage',
     titleEn: '4. Memory, ZRAM & Storage Pattern Observation',
-    descId: 'Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM bawaan agar penyesuaian memori tidak pernah memicu thrashing.',
-    descEn: 'Records baseline RAM pressure, file refaults, direct reclaim, and ZRAM usage so future VM tuning never causes thrashing.',
+    descId: 'Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM agar koreksi memori otomatis mencegah thrashing.',
+    descEn: 'Records live RAM pressure, file refaults, direct reclaim, and ZRAM patterns so self-correcting VM tuning prevents thrashing.',
   },
   usage_app_dna: {
     titleId: '5. Pembelajaran Kebiasaan & App DNA Pengguna',
@@ -49,23 +49,23 @@ const STEP_COPY: Record<string, StepCopy> = {
     descEn: 'Learns frequently used apps across daily periods, interactive vs gaming habits, and natural display frame cadence.',
   },
   autonomous_readiness: {
-    titleId: '6. Validasi Kesiapan & Aktivasi Otonom',
-    titleEn: '6. Autonomous Readiness & Activation',
-    descId: 'Memastikan observasi penuh 24–48 jam terpenuhi, lalu mengaktifkan optimasi otonom dengan evaluasi mandiri berkala setiap 6 jam.',
-    descEn: 'Verifies the full 24–48h observation cycle, then activates autonomous optimization with continuous 6-hour self-evaluation.',
+    titleId: '6. Validasi Kalibrasi & Evaluasi Mandiri 6 Jam',
+    titleEn: '6. Calibration Validation & 6h Self-Evaluation',
+    descId: 'CoreFlow sudah aktif mengoptimasi sejak awal; setelah 24–48 jam kalibrasi selesai, daemon beralih ke audit & koreksi drift otomatis setiap 6 jam.',
+    descEn: 'CoreFlow is already actively tuning; once 24–48h calibration completes, it graduates to continuous 6-hour drift self-correction.',
   },
 };
 
 function formatRemaining(sec: number, isId: boolean): string {
   if (!Number.isFinite(sec) || sec <= 0) {
-    return isId ? 'Menyelesaikan validasi akhir...' : 'Finalizing readiness check...';
+    return isId ? 'Finalisasi...' : 'Finalizing...';
   }
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   if (h > 0) {
-    return isId ? `~${h}j ${m}m tersisa (target 24–48 jam)` : `~${h}h ${m}m left (24–48h window)`;
+    return isId ? `~${h}j ${m}m tersisa` : `~${h}h ${m}m left`;
   }
-  return isId ? `~${Math.max(1, m)} menit tersisa` : `~${Math.max(1, m)} min left`;
+  return isId ? `~${Math.max(1, m)}m tersisa` : `~${Math.max(1, m)}m left`;
 }
 
 function formatTrigger(trigger: string, prevVersion: string, isId: boolean): string {
@@ -74,16 +74,16 @@ function formatTrigger(trigger: string, prevVersion: string, isId: boolean): str
       return isId ? 'Instalasi Baru' : 'Fresh Install';
     case 'version_upgrade':
       return prevVersion
-        ? (isId ? `Pembaruan dari v${prevVersion}` : `Upgraded from v${prevVersion}`)
-        : (isId ? 'Pembaruan Versi' : 'Version Upgrade');
+        ? (isId ? `Upgrade v${prevVersion}` : `From v${prevVersion}`)
+        : (isId ? 'Pembaruan' : 'Upgraded');
     case 'kernel_changed':
-      return isId ? 'Perubahan Kernel Terdeteksi' : 'Kernel Change Detected';
+      return isId ? 'Kernel Baru' : 'Kernel Changed';
     case 'rom_changed':
-      return isId ? 'Pembaruan ROM Terdeteksi' : 'ROM Update Detected';
+      return isId ? 'ROM Baru' : 'ROM Updated';
     case 'manual_restart':
-      return isId ? 'Kalibrasi Ulang Manual' : 'Manual Re-Observation';
+      return isId ? 'Kalibrasi Ulang' : 'Recalibrating';
     default:
-      return isId ? 'Observasi Sistem' : 'System Observation';
+      return isId ? 'Kalibrasi' : 'Calibration';
   }
 }
 
@@ -94,7 +94,7 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
   onSkip,
   onRestart,
 }) => {
-  const [expanded, setExpanded] = useState<boolean>(learning.active);
+  const [expanded, setExpanded] = useState<boolean>(false);
 
   const renderStep = (step: SystemLearningStep) => {
     const copy = STEP_COPY[step.id];
@@ -106,11 +106,8 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
     return (
       <div
         key={step.id}
-        className="rounded-2xl border p-3 transition-colors"
+        className="rounded-2xl p-3 transition-colors"
         style={{
-          borderColor: isCurrent
-            ? 'color-mix(in srgb, var(--cf-accent, #0a84ff) 45%, transparent)'
-            : 'var(--cf-border, rgba(128,128,128,0.2))',
           background: isCurrent
             ? 'color-mix(in srgb, var(--cf-accent, #0a84ff) 8%, transparent)'
             : 'color-mix(in srgb, var(--cf-surface, rgba(128,128,128,0.06)) 65%, transparent)',
@@ -129,7 +126,7 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">{title}</span>
-              <span className="shrink-0 text-[11px] font-medium opacity-75">
+              <span className="shrink-0 whitespace-nowrap text-[11px] font-medium opacity-75">
                 {isDone
                   ? (isId ? 'Selesai' : 'Done')
                   : isCurrent
@@ -152,52 +149,59 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
   };
 
   if (learning.active) {
+    const currentStep =
+      learning.steps.find((s) => s.id === learning.currentStepId) ??
+      learning.steps.find((s) => s.status === 'in_progress');
+    const currentCopy = currentStep ? STEP_COPY[currentStep.id] : undefined;
+    const currentTitle = currentCopy
+      ? (isId ? currentCopy.titleId : currentCopy.titleEn)
+      : (currentStep?.id ?? '');
+
     return (
       <section
-        className="rounded-3xl border p-4 shadow-sm"
+        className="rounded-3xl p-4 shadow-sm"
         style={{
-          borderColor: 'color-mix(in srgb, var(--cf-accent, #0a84ff) 40%, transparent)',
           background: 'color-mix(in srgb, var(--cf-accent, #0a84ff) 7%, var(--cf-card, transparent))',
         }}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2.5">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-500">
               <Sparkles className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-300">
+                <span className="whitespace-nowrap rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-600 dark:text-sky-300">
                   {formatTrigger(learning.trigger, learning.previousVersion, isId)}
                 </span>
-                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
-                  {isId ? 'Mode Aman (Tanpa Mutasi)' : 'Safe Observe-Only'}
+                <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300">
+                  {isId ? 'Aktif · Kalibrasi' : 'Active · Calibrating'}
                 </span>
               </div>
               <h3 className="mt-1.5 text-sm font-bold leading-snug">
-                {isId
-                  ? 'Daemon sedang mengamati dan mempelajari bagaimana sistem Anda bekerja'
-                  : 'Daemon is observing and learning how your system works'}
+                {isId ? 'Kalibrasi & Koreksi Mandiri Aktif' : 'Active Calibration & Self-Correction'}
               </h3>
               <p className="mt-1 text-xs opacity-75">
                 {isId
-                  ? 'CoreFlow mengamati karakteristik perangkat dan pola pemakaian Anda selama 1–2 hari penuh sebelum mulai mengatur sistem secara otonom.'
-                  : 'CoreFlow observes your device characteristics and daily usage for 1–2 full days before taking autonomous control.'}
+                  ? 'Optimasi sudah bekerja sejak awal. Kalibrasi 24–48 jam berjalan di latar untuk memperhalus koreksi otomatis.'
+                  : 'Optimization is already live. 24–48h background calibration continuously sharpens self-correction.'}
               </p>
             </div>
           </div>
         </div>
 
         <div className="mt-3.5">
-          <div className="flex items-center justify-between text-xs font-medium">
-            <span>
+          <div className="flex items-center justify-between gap-2 text-xs font-medium">
+            <span className="truncate">
               {isId
-                ? `Langkah ${learning.completedSteps}/${learning.totalSteps} selesai`
-                : `${learning.completedSteps}/${learning.totalSteps} steps completed`}
+                ? `${learning.completedSteps}/${learning.totalSteps} langkah · ${learning.overallProgressPct}%`
+                : `${learning.completedSteps}/${learning.totalSteps} steps · ${learning.overallProgressPct}%`}
             </span>
-            <span className="opacity-75">{formatRemaining(learning.remainingSec, isId)}</span>
+            <span className="shrink-0 whitespace-nowrap opacity-75">
+              {formatRemaining(learning.remainingSec, isId)}
+            </span>
           </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
             <div
               className="h-full rounded-full bg-sky-500 transition-all duration-500"
               style={{ width: `${Math.max(4, learning.overallProgressPct)}%` }}
@@ -205,27 +209,42 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
           </div>
         </div>
 
-        <div className="mt-3.5 space-y-2">
-          {learning.steps.map(renderStep)}
-        </div>
-
-        {onSkip && (
-          <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-black/10 pt-3 dark:border-white/10">
-            <span className="text-[11px] opacity-70">
-              {isId
-                ? 'Disarankan menunggu 24–48 jam agar data akurat.'
-                : 'Waiting 24–48h is recommended for accurate tuning.'}
+        {!expanded && currentStep && (
+          <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-black/5 px-3 py-2 text-xs dark:bg-white/5">
+            <span className="truncate font-medium">{currentTitle}</span>
+            <span className="shrink-0 whitespace-nowrap font-semibold text-sky-500">
+              {currentStep.progressPct}%
             </span>
+          </div>
+        )}
+
+        {expanded && (
+          <div className="mt-3 space-y-2">
+            {learning.steps.map(renderStep)}
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="shrink-0 whitespace-nowrap rounded-xl bg-black/5 px-3 py-1.5 text-xs font-medium opacity-80 transition hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15"
+          >
+            {expanded
+              ? (isId ? 'Sembunyikan' : 'Hide Steps')
+              : (isId ? `Detail (${learning.totalSteps})` : `Details (${learning.totalSteps})`)}
+          </button>
+          {onSkip && (
             <button
               type="button"
               disabled={busy}
               onClick={onSkip}
-              className="shrink-0 rounded-xl border border-black/15 px-3 py-1.5 text-xs font-semibold transition hover:bg-black/5 disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/10"
+              className="shrink-0 whitespace-nowrap rounded-xl bg-black/10 px-3.5 py-1.5 text-xs font-semibold transition hover:bg-black/15 disabled:opacity-50 dark:bg-white/15 dark:hover:bg-white/20"
             >
-              {isId ? 'Lewati & Aktifkan' : 'Skip & Activate'}
+              {isId ? 'Selesaikan' : 'Finish'}
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     );
   }
@@ -261,8 +280,8 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
             <p className="truncate text-[11px] opacity-70">
               {learning.selfEvaluation.summary ||
                 (isId
-                  ? 'Observasi awal selesai · mengevaluasi sistem secara berkala'
-                  : 'Initial observation complete · evaluating system periodically')}
+                  ? 'Kalibrasi awal selesai · evaluasi & koreksi sistem secara berkala'
+                  : 'Initial calibration complete · self-evaluating system periodically')}
             </p>
             {learning.selfEvaluation.driftDetected && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -288,21 +307,21 @@ export const SystemLearningCard: React.FC<SystemLearningCardProps> = ({
 
       {expanded && (
         <div className="mt-3 space-y-2 border-t border-black/10 pt-3 dark:border-white/10">
-          <div className="flex items-center justify-between text-[11px] opacity-75">
-            <span>
+          <div className="flex items-center justify-between gap-2 text-[11px] opacity-75">
+            <span className="truncate">
               {isId
-                ? `Jejak pembelajaran (${learning.completedSteps}/${learning.totalSteps} langkah) · ${learning.selfEvaluation.evalCount}x evaluasi mandiri`
-                : `Learning trail (${learning.completedSteps}/${learning.totalSteps} steps) · ${learning.selfEvaluation.evalCount} self-evaluations`}
+                ? `Jejak (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount}x eval`
+                : `Trail (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount} evals`}
             </span>
             {onRestart && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={onRestart}
-                className="inline-flex items-center gap-1 rounded-lg border border-black/15 px-2 py-1 text-[11px] font-semibold hover:bg-black/5 disabled:opacity-50 dark:border-white/15 dark:hover:bg-white/10"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-black/5 px-2.5 py-1 text-[11px] font-semibold hover:bg-black/10 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/15"
               >
                 <RefreshCw className="h-3 w-3" />
-                {isId ? 'Amati Ulang' : 'Re-Observe'}
+                {isId ? 'Kalibrasi Ulang' : 'Recalibrate'}
               </button>
             )}
           </div>

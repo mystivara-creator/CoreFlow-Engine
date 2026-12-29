@@ -607,10 +607,12 @@ FramePacingSample FramePacingSensor::sample(
     const double rq_ms_check = (std::isfinite(runqueue_delay_ms) && runqueue_delay_ms > 0.0)
         ? runqueue_delay_ms : 0.0;
     const bool gpu_idle_known = std::isfinite(gpu_busy_pct) && gpu_busy_pct >= 0.0 && gpu_busy_pct < 10.0;
+    const bool gpu_light_compositor = std::isfinite(gpu_busy_pct) && gpu_busy_pct >= 0.0 && gpu_busy_pct < 28.0;
     const bool content_driven_idle_dip =
         live_demand_known && measured < cadence_target * 0.92 &&
         ((render_load_ratio < 0.22 && rq_ms_check < 2.0) ||
-         (gpu_idle_known && rq_ms_check < 1.0 && render_load_ratio < 0.60));
+         (gpu_idle_known && rq_ms_check < 1.0 && render_load_ratio < 0.60) ||
+         (gpu_light_compositor && rq_ms_check < 0.40 && render_load_ratio < 0.52));
     if (content_driven_idle_dip) {
         stutter_streak_ = 0U;
         prev_measured_fps_ = measured;

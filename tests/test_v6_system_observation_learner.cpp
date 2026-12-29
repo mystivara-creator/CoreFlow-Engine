@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 
 namespace fs = std::filesystem;
@@ -116,11 +117,16 @@ int main() {
     assert(reloaded.snapshot().self_evaluation.eval_count == prev_eval_count + 1U);
 
     // 6. Version upgrade automatically re-enters observation phase with trigger="version_upgrade"
+    //    and resets stale self_evaluation counters/drift flags from the previous version.
     SystemObservationLearner upgraded;
     upgraded.initialize(root.string(), "6.3.0", "6.6.144-Umbrella", "rom_fp_1", in.now_epoch_ms + 10000ULL, false);
     assert(upgraded.is_observing());
     assert(upgraded.snapshot().trigger == "version_upgrade");
     assert(upgraded.snapshot().previous_version == "6.2.1");
+    assert(upgraded.snapshot().self_evaluation.eval_count == 0U);
+    assert(!upgraded.snapshot().self_evaluation.drift_detected);
+    assert(!upgraded.snapshot().self_evaluation.memory_drift_detected);
+    assert(!upgraded.snapshot().self_evaluation.thermal_drift_detected);
 
     // 7. CLI skip & restart helpers work cleanly
     assert(SystemObservationLearner::write_skip_command(root.string(), "6.3.0", "6.6.144-Umbrella", "rom_fp_1", in.now_epoch_ms + 20000ULL));
@@ -131,6 +137,46 @@ int main() {
     upgraded.reload_from_disk("6.3.0", "6.6.144-Umbrella", "rom_fp_1", in.now_epoch_ms + 30000ULL);
     assert(upgraded.is_observing());
     assert(upgraded.snapshot().trigger == "manual_restart");
+
+    // 8. Loading a legacy CFSL1 file with observing=1 and stale pre-upgrade self_eval drift flags
+    //    must auto-sanitize self_evaluation without resetting elapsed calibration progress.
+    {
+        const fs::path legacy_dir = root / "legacy_cfsl";
+        fs::create_directories(legacy_dir);
+        std::ofstream out(legacy_dir / SystemObservationLearner::kStateFilename);
+        out << "format=CFSL1\n"
+            << "engine_version=6.2.5\n"
+            << "previous_version=6.2.4\n"
+            << "kernel_version=6.6.144-Umbrella\n"
+            << "rom_fingerprint=rom_fp_1\n"
+            << "observing=1\n"
+            << "trigger=version_upgrade\n"
+            << "started_epoch_ms=" << t0 << "\n"
+            << "completed_epoch_ms=0\n"
+            << "active_observed_sec=24000\n"
+            << "mem_samples=12000\n"
+            << "time_buckets_mask=7\n"
+            << "baseline_avg_mem_health=88\n"
+            << "baseline_reclaim_storm_rate=0\n"
+            << "self_eval_count=88\n"
+            << "last_eval_epoch_ms=" << t0 << "\n"
+            << "self_eval_health_score=96\n"
+            << "self_eval_drift=1\n"
+            << "self_eval_mem_drift=1\n"
+            << "self_eval_thermal_drift=0\n"
+            << "self_eval_summary=Re-observing system after upgrade from v6.2.4\n";
+        out.close();
+
+        SystemObservationLearner sanitized;
+        sanitized.initialize(legacy_dir.string(), "6.2.5", "6.6.144-Umbrella", "rom_fp_1", t0 + 40000ULL * 1000ULL, false);
+        assert(sanitized.is_observing());
+        assert(sanitized.snapshot().active_observed_sec == 24000ULL);
+        assert(sanitized.snapshot().self_evaluation.eval_count == 0U);
+        assert(!sanitized.snapshot().self_evaluation.drift_detected);
+        assert(!sanitized.snapshot().self_evaluation.memory_drift_detected);
+        assert(!sanitized.snapshot().self_evaluation.thermal_drift_detected);
+        assert(sanitized.snapshot().self_evaluation.summary == "Active calibration overlay after upgrade from v6.2.4");
+    }
 
     fs::remove_all(root);
     std::cout << "v6 SystemObservationLearner tests passed\n";

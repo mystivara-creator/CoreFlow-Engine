@@ -179,13 +179,17 @@ object CoreFlowDialogueEngine {
                 val tempStr = formatTemp(status?.socTempCelsius ?: -1f)
                 val scalePct = ((status?.capacityScale ?: 1f) * 100f).toInt().coerceIn(0, 100)
                 val busNodes = status?.coupledOrchestration?.memoryBusNodes ?: 0
-                val bypassNote = if (status?.batteryPower?.bypassSupported == true) {
+                val bypassNote = if (status?.batteryPower?.bypassSupported == true &&
+                    status.batteryPower.bypassHardwareVerified
+                ) {
+                    val labelId = if (status.batteryPower.bypassMode == "charge_pause") "Jeda Cas (VBUS Cut)" else "Bypass Charging"
+                    val labelEn = if (status.batteryPower.bypassMode == "charge_pause") "Charge Pause (VBUS Cut)" else "Bypass Charging"
                     if (isIndonesian) {
-                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · Bypass Charging siap/aktif"
-                        else " · Bypass Charging tersedia di tab Sistem"
+                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · $labelId siap/aktif"
+                        else " · $labelId tersedia di tab Kontrol"
                     } else {
-                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · Bypass Charging armed/active"
-                        else " · Bypass Charging available in System tab"
+                        if (status.powerConfig.bypassOnGaming || status.batteryPower.bypassActive) " · $labelEn armed/active"
+                        else " · $labelEn available in Control tab"
                     }
                 } else ""
                 val reply = if (isIndonesian) {
@@ -368,6 +372,13 @@ object CoreFlowDialogueEngine {
         val cellSummary = buildString {
             append(batt.cellHealthGrade.uppercase(Locale.US))
             if (batt.degradedCellShield) append(" · SHIELD (${batt.cellHealthReason})")
+            if (batt.batteryTechnology.isNotBlank() && !batt.batteryTechnology.equals("Unknown", ignoreCase = true)) {
+                append(" · ${batt.batteryTechnology}")
+            }
+            when (batt.batteryAuthentic) {
+                "authentic" -> append(if (isIndonesian) " · OEM Ori" else " · OEM")
+                "aftermarket" -> append(if (isIndonesian) " · Non-OEM" else " · Aftermarket")
+            }
             if (batt.voltageMv > 0f) append(" · ${batt.voltageMv.toInt()}mV")
             batt.sohPct?.let { append(" · SoH ${it.toInt()}%") }
             batt.internalResistanceMohm?.let { append(" · R_int ${it.toInt()}mΩ") }
@@ -504,7 +515,7 @@ object CoreFlowDialogueEngine {
         isIndonesian: Boolean,
         journalEntryCount: Int?,
     ): DialogueResolution {
-        val ver = status?.version ?: "6.2.4"
+        val ver = status?.version ?: "6.2.5"
         val regime = status?.autonomousRegimeLabel(isIndonesian) ?: if (isIndonesian) "Offline" else "Offline"
         val temp = formatTemp(status?.socTempCelsius ?: -1f)
         val journalPart = journalEntryCount?.let { " · CFJ4: $it node" }.orEmpty()

@@ -70,10 +70,10 @@ Single-pass runtime topology and capability discovery with zero hardcoded SoC ta
   5. **Memory & Compression**: Available RAM ratio, memory PSI, file refaults, direct-reclaim storms, and self-evaluation memory drift defense.
   6. **Storage & I/O**: I/O PSI and launch-burst asset supply demand.
   7. **Power & Longevity**: Live charger status, lithium-ion SOC safety floor (`20%` cutoff / `25%` resume hysteresis), and battery temperature.
-  8. **Sovereign & Integrity**: Observation sanctuary gating, tamper event alertness, OEM contention awareness, and system health tracking.
+  8. **Sovereign & Integrity**: Active calibration overlay, tamper event alertness, OEM contention awareness, and system health tracking.
 
-### 3. Observation Sanctuary, App DNA & Causal Verification
-- **Boot-Calm & 1–2 Day Observation Sanctuary**: On cold boot, `BootCalmSanctuary` waits for OEM init (`perf-hal`, `mi_thermald`) to settle before capturing true factory baselines. On fresh installs, version upgrades, or kernel/ROM changes, `SystemObservationLearner` observes device thermals, silicon EDP curves, memory patterns, and user habits for 24–48 hours with zero sysfs mutations, then graduates to autonomous control with periodic 6-hour self-audits and fast 15-minute drift recovery checks.
+### 3. Boot-Calm Sanctuary, Active Calibration Overlay, App DNA & Causal Verification
+- **Boot-Calm Sanctuary & 1–2 Day Active Calibration Overlay**: On cold boot, `BootCalmSanctuary` waits ~30 seconds for OEM init (`perf-hal`, `mi_thermald`) to settle before capturing true factory baselines. Immediately afterward, full autonomous tuning activates while `SystemObservationLearner` runs as a non-blocking 24–48h calibration overlay (on fresh installs, version upgrades, or kernel/ROM changes) that characterizes device thermals, silicon EDP curves, memory patterns, and user habits, then graduates to continuous 6-hour self-audits and 15-minute drift self-correction.
 - **Zero-Wear On-Device App DNA**: Learns each app's optimal UClamp bias, natural FPS ceiling, positive heating sensitivity (`°C/min`), and cost-to-gain efficiency weight in RAM — flushing atomically to flash only during `ScreenOff` when meaningful drift occurs.
 - **Self-Verifying Causal Effectiveness**: Continuously measures before/after causal impact of tuning domains under matched load with confounder guards; ineffective domains auto-bypass cleanly and self-heal via periodic re-probing.
 
@@ -178,7 +178,7 @@ All version-specific release history lives in **[CHANGELOG.md](CHANGELOG.md)** a
 | Document | Description |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | High-level system architecture and subsystem interactions |
-| [docs/ARCHITECTURE_UNIFIED.md](docs/ARCHITECTURE_UNIFIED.md) | Unified runtime architecture: modular daemon, observation sanctuary, Multi-SoC parity & invariants |
+| [docs/ARCHITECTURE_UNIFIED.md](docs/ARCHITECTURE_UNIFIED.md) | Unified runtime architecture: modular daemon, active calibration overlay, Multi-SoC parity & invariants |
 | [docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md](docs/architecture/CFW2_ONNX_NEURAL_ENGINE.md) | Hybrid 3-tier `CFW2` + ONNX Runtime spec, binary layout & Colab guide |
 | [docs/DESIGN.md](docs/DESIGN.md) | Companion App & WebUI design language and Telemetry Honesty Contract |
 | [docs/EQUILIBRIUM_BLUEPRINT.md](docs/EQUILIBRIUM_BLUEPRINT.md) | Thermal equilibrium, PID dynamics, and headroom control blueprint |
@@ -228,8 +228,8 @@ coreflowd --journal           # Inspect CFJ4 baseline rollback journal
 coreflowd --diag              # One-shot privacy-safe diagnostic bundle
 coreflowd --recover-only      # Replay pending same-boot CFJ4 journal without starting daemon
 coreflowd --set-config key=v  # Atomic configuration update + live SIGHUP reload
-coreflowd --learning-skip     # Skip 1–2 day observation sanctuary & activate autonomous control
-coreflowd --learning-restart  # Restart fresh 1–2 day zero-mutation observation cycle
+coreflowd --learning-skip     # Finalize 1–2 day calibration overlay & enter 6h self-evaluation
+coreflowd --learning-restart  # Reset learned maps & restart 1–2 day active calibration overlay
 coreflowd --rollback-baseline # Stop daemon & restore every modified kernel node to captured baseline
 sh action.sh clear-safety     # Clear boot-loop SAFE_MODE/disable markers & reset boot_attempts
 ```

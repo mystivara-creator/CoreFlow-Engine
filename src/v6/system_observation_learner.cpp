@@ -248,57 +248,69 @@ void SystemObservationLearner::initialize(const std::string& state_dir,
         return;
     }
 
-    if (!loaded) {
+    auto reset_fresh_observation_state = [&]() noexcept {
         observing_ = true;
-        trigger_ = "fresh_install";
-        previous_version_.clear();
         started_epoch_ms_ = now_epoch_ms;
         completed_epoch_ms_ = 0ULL;
         active_observed_sec_ = 0ULL;
         mem_samples_ = 0ULL;
         time_buckets_mask_ = 0U;
+        baseline_avg_mem_health_ = 80.0;
+        baseline_reclaim_storm_rate_ = 0.0;
+        storm_ticks_window_ = 0ULL;
+        eval_ticks_window_ = 0ULL;
+        thermal_guard_ticks_window_ = 0ULL;
+        mem_health_sum_window_ = 0.0;
         self_eval_ = SelfEvaluationSnapshot{};
         last_persist_epoch_ms_ = now_epoch_ms;
+    };
+
+    if (!loaded) {
+        reset_fresh_observation_state();
+        trigger_ = "fresh_install";
+        previous_version_.clear();
         (void)persist_state_file();
     } else if (!stored_engine.empty() && stored_engine != engine_version) {
-        observing_ = true;
+        reset_fresh_observation_state();
         trigger_ = "version_upgrade";
         previous_version_ = stored_engine;
-        started_epoch_ms_ = now_epoch_ms;
-        completed_epoch_ms_ = 0ULL;
-        active_observed_sec_ = 0ULL;
-        mem_samples_ = 0ULL;
-        time_buckets_mask_ = 0U;
-        self_eval_.summary = "Re-observing system after upgrade from v" + stored_engine;
-        last_persist_epoch_ms_ = now_epoch_ms;
+        self_eval_.summary = "Active calibration overlay after upgrade from v" + stored_engine;
         (void)persist_state_file();
     } else if (!stored_kernel.empty() && !kernel_version.empty() && stored_kernel != kernel_version) {
-        observing_ = true;
+        reset_fresh_observation_state();
         trigger_ = "kernel_changed";
         previous_version_ = stored_engine;
-        started_epoch_ms_ = now_epoch_ms;
-        completed_epoch_ms_ = 0ULL;
-        active_observed_sec_ = 0ULL;
-        mem_samples_ = 0ULL;
-        time_buckets_mask_ = 0U;
-        self_eval_.summary = "Re-observing system after kernel change";
-        last_persist_epoch_ms_ = now_epoch_ms;
+        self_eval_.summary = "Active calibration overlay after kernel change";
         (void)persist_state_file();
     } else if (!stored_rom.empty() && !rom_fingerprint.empty() && stored_rom != rom_fingerprint) {
-        observing_ = true;
+        reset_fresh_observation_state();
         trigger_ = "rom_changed";
         previous_version_ = stored_engine;
-        started_epoch_ms_ = now_epoch_ms;
-        completed_epoch_ms_ = 0ULL;
-        active_observed_sec_ = 0ULL;
-        mem_samples_ = 0ULL;
-        time_buckets_mask_ = 0U;
-        self_eval_.summary = "Re-observing system after ROM update";
-        last_persist_epoch_ms_ = now_epoch_ms;
+        self_eval_.summary = "Active calibration overlay after ROM update";
         (void)persist_state_file();
     } else {
         if (started_epoch_ms_ == 0ULL) started_epoch_ms_ = now_epoch_ms;
         last_persist_epoch_ms_ = now_epoch_ms;
+        // Auto-sanitize legacy pre-upgrade self_evaluation flags if loaded from an older CFSL1 file
+        // while the active calibration overlay is still running.
+        if (observing_ &&
+            (self_eval_.eval_count > 0U ||
+             self_eval_.drift_detected ||
+             self_eval_.memory_drift_detected ||
+             self_eval_.thermal_drift_detected ||
+             self_eval_.summary.rfind("Re-observing", 0U) == 0U)) {
+            self_eval_ = SelfEvaluationSnapshot{};
+            if (trigger_ == "version_upgrade" && !previous_version_.empty()) {
+                self_eval_.summary = "Active calibration overlay after upgrade from v" + previous_version_;
+            } else if (trigger_ == "kernel_changed") {
+                self_eval_.summary = "Active calibration overlay after kernel change";
+            } else if (trigger_ == "rom_changed") {
+                self_eval_.summary = "Active calibration overlay after ROM update";
+            } else {
+                self_eval_.summary = "Active calibration overlay";
+            }
+            (void)persist_state_file();
+        }
     }
 
     refresh_snapshot(nullptr, now_epoch_ms);
@@ -314,6 +326,14 @@ void SystemObservationLearner::reload_from_disk(const std::string& engine_versio
     kernel_version_ = kernel_version;
     rom_fingerprint_ = rom_fingerprint;
     if (started_epoch_ms_ == 0ULL) started_epoch_ms_ = now_epoch_ms;
+    if (observing_ &&
+        (self_eval_.eval_count > 0U ||
+         self_eval_.drift_detected ||
+         self_eval_.memory_drift_detected ||
+         self_eval_.thermal_drift_detected)) {
+        self_eval_ = SelfEvaluationSnapshot{};
+        self_eval_.summary = "Active calibration overlay";
+    }
     refresh_snapshot(nullptr, now_epoch_ms);
 }
 
@@ -480,8 +500,14 @@ bool SystemObservationLearner::restart_observation(uint64_t now_epoch_ms, const 
     active_observed_sec_ = 0ULL;
     mem_samples_ = 0ULL;
     time_buckets_mask_ = 0U;
+    baseline_avg_mem_health_ = 80.0;
+    baseline_reclaim_storm_rate_ = 0.0;
+    storm_ticks_window_ = 0ULL;
+    eval_ticks_window_ = 0ULL;
+    thermal_guard_ticks_window_ = 0ULL;
+    mem_health_sum_window_ = 0.0;
     self_eval_ = SelfEvaluationSnapshot{};
-    self_eval_.summary = "Re-observing system (1-2 day calibration cycle)";
+    self_eval_.summary = "Active calibration & self-correction overlay (1-2 day cycle)";
     refresh_snapshot(nullptr, now_epoch_ms);
     return persist_state_file();
 }
@@ -602,7 +628,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
             st.status = done ? LearningStepStatus::Completed
                              : (s.steps[0].status == LearningStepStatus::Completed ? LearningStepStatus::InProgress : LearningStepStatus::Pending);
             st.progress_pct = done ? 100U : static_cast<uint32_t>(std::clamp(std::lround(std::max(bin_p, time_p) * 100.0), 5L, 99L));
-            st.detail = std::to_string(bins) + "/6 V/f bins populated (" + std::to_string(conf) + "% conf)";
+            st.detail = std::to_string(bins) + "/8 V/f bins populated (" + std::to_string(conf) + "% conf)";
         }
     }
 
@@ -668,7 +694,7 @@ void SystemObservationLearner::refresh_snapshot(const SystemObservationInput* in
                 ? LearningStepStatus::InProgress
                 : LearningStepStatus::Pending;
             st.progress_pct = static_cast<uint32_t>(std::clamp(std::lround(time_p * 95.0), 0L, 95L));
-            st.detail = "Activating after 24-48h full-cycle observation (" + format_hours(s.remaining_sec) + " left)";
+            st.detail = "Engine active now | self-correction calibration (" + format_hours(s.remaining_sec) + " left)";
         }
     }
 

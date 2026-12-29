@@ -799,6 +799,7 @@ object NonRootAutonomousEngine {
         var plugged = 0
         var sysCurrentRaw: Float? = null
         var sysVoltageRaw: Float? = null
+        var batteryTechnology = "Unknown"
         for (line in raw.lineSequence()) {
             val t = line.trim()
             when {
@@ -810,6 +811,10 @@ object NonRootAutonomousEngine {
                 t.startsWith("sys_voltage_now:") -> sysVoltageRaw = t.substringAfter(':').trim().toFloatOrNull()
                 t.startsWith("status:") -> statusCode = t.substringAfter(':').trim().toIntOrNull() ?: 1
                 t.startsWith("health:") -> healthCode = t.substringAfter(':').trim().toIntOrNull() ?: 1
+                t.startsWith("technology:") -> {
+                    val tech = t.substringAfter(':').trim()
+                    if (tech.isNotEmpty()) batteryTechnology = tech
+                }
                 t.startsWith("AC powered: true") || t.startsWith("USB powered: true") || t.startsWith("Wireless powered: true") ->
                     plugged = 1
             }
@@ -819,7 +824,7 @@ object NonRootAutonomousEngine {
         if (voltageMv <= 0f && sysVoltageRaw != null && sysVoltageRaw > 0f) {
             voltageMv = if (fuelGaugeUsesMicroUnits) sysVoltageRaw / 1000f else sysVoltageRaw
         }
-        if (voltageMv <= 0f || healthCode == 1) {
+        if (voltageMv <= 0f || healthCode == 1 || batteryTechnology == "Unknown") {
             val stickyIntent = runCatching {
                 context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             }.getOrNull()
@@ -831,6 +836,10 @@ object NonRootAutonomousEngine {
             }
             if (healthCode == 1 && stickyIntent != null) {
                 healthCode = stickyIntent.getIntExtra(BatteryManager.EXTRA_HEALTH, 1)
+            }
+            if (batteryTechnology == "Unknown" && stickyIntent != null) {
+                val stickyTech = stickyIntent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.trim().orEmpty()
+                if (stickyTech.isNotEmpty()) batteryTechnology = stickyTech
             }
         }
         var currentMa = when {
@@ -991,6 +1000,8 @@ object NonRootAutonomousEngine {
             capacityPct = level,
             bypassSupported = false,
             bypassReason = "root_required",
+            bypassMode = "unsupported",
+            bypassHardwareVerified = false,
             status = statusLabel,
             kernelHealth = kernelHealth,
             internalResistanceMohm = rintValidMohm,
@@ -999,6 +1010,9 @@ object NonRootAutonomousEngine {
             degradedCellShield = degradedShield,
             cellHealthGrade = grade,
             cellHealthReason = if (reasons.isEmpty()) "none" else reasons.joinToString("+"),
+            batteryTechnology = batteryTechnology,
+            batteryAuthentic = "unknown",
+            batteryModel = "",
         )
     }
 

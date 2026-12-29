@@ -17,9 +17,9 @@ daemon_files = sorted((repo / "src/daemon").glob("*.cpp")) + [p for p in daemon_
 source = "\n".join(p.read_text() for p in daemon_files)
 config = (repo / "include/coreflow/config.hpp").read_text()
 
-# Core v6.2.4 Unified Zero-Profile Autonomous architecture & safety invariants
-assert 'constexpr char kVersion[] = "6.2.4";' in source
-assert 'std::string version{"6.2.4"};' in config
+# Core v6.2.5 Unified Zero-Profile Autonomous architecture & safety invariants
+assert 'constexpr char kVersion[] = "6.2.5";' in source
+assert 'std::string version{"6.2.5"};' in config
 assert "VulkanController" not in source
 assert "DeviceValidationRecorder" not in source
 assert "ThreadSchedulerActuator" in source
@@ -71,7 +71,7 @@ if len(sys.argv) >= 2:
         payload = json.loads(lines[-1])
         assert isinstance(payload, dict), f"{flag} JSON root is not an object"
         if flag == "--status":
-            assert payload.get("version") == "6.2.4"
+            assert payload.get("version") == "6.2.5"
             assert "profile" in payload
             assert "effectiveProfile" in payload
             assert "autonomousRegime" in payload and isinstance(payload["autonomousRegime"], str)
@@ -171,7 +171,7 @@ if len(sys.argv) >= 2:
                 assert isinstance(se.get(se_key), bool), f"Missing bool selfEvaluation.{se_key}"
             assert "vulkan" not in payload
         elif flag == "--capabilities":
-            assert payload.get("version") == "6.2.4"
+            assert payload.get("version") == "6.2.5"
             assert payload.get("rustPidEngine") is True
             assert "perThreadUclampSupported" in payload
             assert "bypassChargingSupported" in payload
@@ -180,21 +180,21 @@ if len(sys.argv) >= 2:
             assert isinstance(payload.get("umbrellaKernel"), dict)
         elif flag == "--atlas":
             assert payload.get("atlasFormat") == "coreflow-atlas-v6"
-            assert payload.get("version") == "6.2.4"
+            assert payload.get("version") == "6.2.5"
             assert isinstance(payload.get("umbrellaKernel"), dict)
             assert isinstance(payload.get("cpuClusters"), list)
             assert isinstance(payload.get("gpu"), dict)
             assert isinstance(payload.get("powerControl"), dict)
             assert isinstance(payload.get("thermalZones"), list)
         elif flag == "--episodes":
-            assert payload.get("version") == "6.2.4"
+            assert payload.get("version") == "6.2.5"
             assert isinstance(payload.get("episodes"), list)
         elif flag == "--journal":
             assert payload.get("format") == "CFJ4"
             assert isinstance(payload.get("entries"), list)
         elif flag == "--diag":
             assert payload.get("reportFormat") == "coreflow-diag-v6"
-            assert payload.get("version") == "6.2.4"
+            assert payload.get("version") == "6.2.5"
             assert isinstance(payload.get("capabilities"), dict)
             assert isinstance(payload.get("atlas"), dict)
             assert isinstance(payload.get("status"), dict)
