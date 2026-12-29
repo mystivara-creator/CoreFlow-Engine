@@ -342,6 +342,7 @@ CliDispatchResult dispatch_cli_command(int argc, char* argv[]) {
             std::filesystem::remove(std::string(kStateDir) + "/app_dna.map", rec);
             std::filesystem::remove(std::string(kStateDir) + "/silicon_edp.map", rec);
             std::filesystem::remove(std::string(kStateDir) + "/device_effectiveness.map", rec);
+            std::filesystem::remove(std::string(kStateDir) + "/thermal_twin.map", rec);
             std::filesystem::remove(std::string(kStateDir) + "/app_dna.dat", rec);
             std::filesystem::remove(std::string(kStateDir) + "/silicon_edp.dat", rec);
             std::filesystem::remove(std::string(kStateDir) + "/causal_memory.dat", rec);

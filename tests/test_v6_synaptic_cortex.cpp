@@ -572,6 +572,47 @@ int main() {
         assert((c_floor.veto_mask & CortexVeto::kLowSocFloor) != 0U);
     }
 
-    std::cout << "v6.2.4 9-Brain SynapticCortex (CentralCortex + 8 Ganglia + 7-Neuron ContextGanglion) tests passed\n";
+    // 17. Law 1 Single Causal Control Bus: sync_orchestrator_bottleneck maps Rust regimes 1..4
+    //     when Brain 0 is None while unconditionally preserving ThermalLimited & MemoryBound overrides.
+    {
+        cortex.reset();
+        auto f = make_base_frame(860000ULL);
+        (void)cortex.evaluate(f);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::None);
+
+        cortex.sync_orchestrator_bottleneck(1U); // REGIME_GPU_BOUND
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::GpuBound);
+
+        // Fresh None -> REGIME_CPU_DRAW_BOUND (2) & REGIME_SINGLE_HOTSPOT_SPREAD (4) -> CpuStarved
+        (void)cortex.evaluate(f);
+        cortex.sync_orchestrator_bottleneck(2U);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::CpuStarved);
+        (void)cortex.evaluate(f);
+        cortex.sync_orchestrator_bottleneck(4U);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::CpuStarved);
+
+        // Fresh None -> REGIME_MEMORY_IO_STARVED (3) -> IoBound
+        (void)cortex.evaluate(f);
+        cortex.sync_orchestrator_bottleneck(3U);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::IoBound);
+
+        // High-priority ThermalLimited override MUST NEVER be overwritten by Rust regime 1
+        auto f_thm = make_base_frame(861000ULL);
+        f_thm.thermal_guard = true;
+        (void)cortex.evaluate(f_thm);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::ThermalLimited);
+        cortex.sync_orchestrator_bottleneck(1U);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::ThermalLimited);
+
+        // High-priority MemoryBound override MUST NEVER be overwritten by Rust regime 2
+        auto f_mem = make_base_frame(862000ULL);
+        f_mem.direct_reclaim_storm = true;
+        (void)cortex.evaluate(f_mem);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::MemoryBound);
+        cortex.sync_orchestrator_bottleneck(2U);
+        assert(cortex.snapshot().consensus.bottleneck == WorkloadBottleneck::MemoryBound);
+    }
+
+    std::cout << "v6.3.0 9-Brain SynapticCortex (CentralCortex + 8 Ganglia + Unified Bottleneck Sync) tests passed\n";
     return 0;
 }

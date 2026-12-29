@@ -369,9 +369,55 @@ int main() {
         assert(!baseline.has_active_mutations());
     }
 
+    // 12. Law 3 Marginal FPS-per-Watt Water-Filling: gpu_headroom_scale modulates KGSL & devfreq GPU
+    //     ceilings smoothly during warm non-guard pacing, and stays strictly neutral under thermal_guard.
+    {
+        const fs::path wf_gpu_max = root / "wf_gpu/max_freq";
+        write_file(wf_gpu_max, "900000000\n");
+
+        HardwareTopology wftopo{};
+        wftopo.refresh_hz = 60;
+        wftopo.gpu.available = true;
+        wftopo.gpu.is_kgsl = false;
+        wftopo.gpu.devfreq_opps_hz = {250000000, 350000000, 450000000, 550000000, 650000000, 750000000, 825000000, 900000000};
+        wftopo.gpu.devfreq_max_freq_path = wf_gpu_max.string();
+
+        // Neutral warm Gaming (scale=0.72, gpu_headroom_scale=1.0)
+        EnvelopeTelemetry neutral_tel{};
+        neutral_tel.gpu_busy_pct = 80.0;
+        neutral_tel.gpu_headroom_scale = 1.0;
+        act.apply(wftopo, ContextMode::Gaming, PerformanceProfile::Balanced, 0.72, false, true, neutral_tel, 95000);
+        const uint64_t neutral_hz = std::stoull(read_file(wf_gpu_max));
+
+        // GPU-bound water-filling (gpu_headroom_scale=1.12 -> shifts CPU watts into GPU ceiling)
+        EnvelopeTelemetry gpu_boost_tel = neutral_tel;
+        gpu_boost_tel.gpu_headroom_scale = 1.12;
+        act.apply(wftopo, ContextMode::Gaming, PerformanceProfile::Balanced, 0.72, false, true, gpu_boost_tel, 96000);
+        const uint64_t boosted_hz = std::stoull(read_file(wf_gpu_max));
+        assert(boosted_hz > neutral_hz);
+
+        // CPU draw-call water-filling (gpu_headroom_scale=0.85 -> trims excess GPU watts for CPU)
+        EnvelopeTelemetry gpu_trim_tel = neutral_tel;
+        gpu_trim_tel.gpu_headroom_scale = 0.85;
+        act.apply(wftopo, ContextMode::Gaming, PerformanceProfile::Balanced, 0.72, false, true, gpu_trim_tel, 97000);
+        const uint64_t trimmed_hz = std::stoull(read_file(wf_gpu_max));
+        assert(trimmed_hz < neutral_hz);
+
+        // Safety invariant: under thermal_guard=true, gpu_headroom_scale > 1.0 MUST NEVER lift GPU ceiling!
+        act.apply(wftopo, ContextMode::Gaming, PerformanceProfile::Balanced, 0.65, true, true, neutral_tel, 98000);
+        const uint64_t guard_neutral_hz = std::stoull(read_file(wf_gpu_max));
+        act.apply(wftopo, ContextMode::Gaming, PerformanceProfile::Balanced, 0.65, true, true, gpu_boost_tel, 99000);
+        const uint64_t guard_boost_hz = std::stoull(read_file(wf_gpu_max));
+        assert(guard_boost_hz == guard_neutral_hz);
+
+        act.apply(wftopo, ContextMode::Efficiency, PerformanceProfile::Balanced, 1.0, false, true, {}, 100000);
+        assert(read_file(wf_gpu_max) == "900000000");
+        assert(!baseline.has_active_mutations());
+    }
+
     assert(baseline.verify_and_persist_clear_state());
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
     fs::remove_all(root);
-    std::cout << "v5/v6.1 Multi-Cgroup EAS ThermalEnvelopeActuator tests passed\n";
+    std::cout << "v5/v6.3 Multi-Cgroup EAS + Water-Filling ThermalEnvelopeActuator tests passed\n";
     return 0;
 }

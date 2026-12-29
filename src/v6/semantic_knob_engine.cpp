@@ -875,6 +875,7 @@ void SemanticKnobEngine::apply(
         thermal_guard ||
         scale < 0.90 ||
         passive_media_only ||
+        !hints.allow_speculative_boost ||
         mode == v5::ContextMode::Efficiency;
 
     const bool bypass_boost = causal_verifier_ != nullptr &&

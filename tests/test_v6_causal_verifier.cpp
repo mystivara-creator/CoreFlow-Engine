@@ -1320,6 +1320,132 @@ void test_cfem3_anti_premature_bypass_and_self_healing_reprobe() {
     std::cout << "[PASS] CFEM3 high-SNR preconditions, LaunchBurst guard, mixed-evidence hysteresis & 24h self-healing re-probe\n";
 }
 
+void test_cfem3_bypass_reason_classification_and_memory_bus_precondition() {
+    const fs::path tmp = fs::temp_directory_path() / ("cf_test_cfem3_reason_" + std::to_string(::getpid()));
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    fs::create_directories(tmp, ec);
+
+    CausalVerifier v;
+    v.initialize(tmp.string(), "6.6.118", "REASON_TEST");
+    uint64_t now_ms = 10000ULL;
+    uint64_t wall_ms = 1'750'000'000'000ULL;
+    CausalObserveResult res{};
+
+    // 1. NoMeasurableGain: stubbed no-op SemanticCpuGpuBoost -> BypassedIneffective + NoMeasurableGain
+    {
+        CausalObservation pre{};
+        pre.cpu_util_pct = 68.0;
+        pre.gpu_busy_pct = 70.0;
+        pre.power_available = true;
+        pre.charging = false;
+        pre.power_mw = 3200.0;
+        pre.jank_ratio = 0.08;
+        pre.starvation_pressure = 0.35;
+        pre.cpu_psi = 12.0;
+
+        CausalObservation post = pre;
+        post.semantic_boost_active = true;
+        for (int k = 0; k < 5; ++k) {
+            pre.wall_epoch_ms = wall_ms;
+            post.wall_epoch_ms = wall_ms + 15000ULL;
+            run_matched_trial(v, now_ms, pre, post, res);
+            wall_ms += 20000ULL;
+        }
+        const auto snap = v.domain_snapshot(CausalDomain::SemanticCpuGpuBoost);
+        assert(snap.state == CausalState::BypassedIneffective);
+        assert(snap.bypass_reason == CausalBypassReason::NoMeasurableGain);
+        assert(std::string(CausalVerifier::bypass_reason_name(snap.bypass_reason)) == "no_measurable_gain");
+    }
+
+    // 2. PowerRegression: MemoryBusFloor raises power (+22%) with zero CPU PSI/starvation/jank relief
+    //    AND verifies broadened draw-call precondition (cpu_psi=10%, gpu=12% -> previously ignored!).
+    {
+        CausalObservation gap{};
+        gap.now_ms = (now_ms += 1000ULL);
+        gap.dt_sec = 1.0;
+        gap.screen_off = true;
+        (void)v.observe(gap);
+
+        CausalObservation pre{};
+        pre.cpu_util_pct = 55.0;
+        pre.gpu_busy_pct = 12.0; // Low GPU, but cpu_psi=10% & starvation=0.22 satisfy broadened precondition!
+        pre.power_available = true;
+        pre.charging = false;
+        pre.power_mw = 2000.0;
+        pre.jank_ratio = 0.06;
+        pre.starvation_pressure = 0.22;
+        pre.cpu_psi = 10.0;
+
+        CausalObservation post = pre;
+        post.memory_bus_active = true;
+        post.power_mw = 2440.0; // +22% power waste, zero smoothness improvement -> PowerRegression
+        for (int k = 0; k < 5; ++k) {
+            pre.wall_epoch_ms = wall_ms;
+            post.wall_epoch_ms = wall_ms + 15000ULL;
+            run_matched_trial(v, now_ms, pre, post, res);
+            wall_ms += 20000ULL;
+        }
+        const auto snap = v.domain_snapshot(CausalDomain::MemoryBusFloor);
+        assert(snap.samples == 5U);
+        assert(snap.state == CausalState::BypassedIneffective);
+        assert(snap.bypass_reason == CausalBypassReason::PowerRegression);
+        assert(std::string(CausalVerifier::bypass_reason_name(snap.bypass_reason)) == "power_regression");
+    }
+
+    // 3. NegativeUxImpact: ThermalUclampCap worsens jank significantly without meaningful power savings
+    {
+        CausalObservation gap{};
+        gap.now_ms = (now_ms += 1000ULL);
+        gap.dt_sec = 1.0;
+        gap.screen_off = true;
+        (void)v.observe(gap);
+        CausalObservation pre{};
+        pre.cpu_util_pct = 72.0;
+        pre.gpu_busy_pct = 60.0;
+        pre.power_available = true;
+        pre.charging = false;
+        pre.power_mw = 3000.0;
+        pre.jank_ratio = 0.02;
+        pre.starvation_pressure = 0.10;
+        pre.cpu_psi = 10.0;
+
+        CausalObservation post = pre;
+        post.uclamp_cap_active = true;
+        post.uclamp_cap_pct = 75U;
+        post.jank_ratio = 0.20; // Severe UX regression!
+        post.starvation_pressure = 0.55;
+        for (int k = 0; k < 5; ++k) {
+            pre.wall_epoch_ms = wall_ms;
+            post.wall_epoch_ms = wall_ms + 15000ULL;
+            run_matched_trial(v, now_ms, pre, post, res);
+            wall_ms += 20000ULL;
+        }
+        const auto snap = v.domain_snapshot(CausalDomain::ThermalUclampCap);
+        assert(snap.state == CausalState::BypassedIneffective);
+        assert(snap.bypass_reason == CausalBypassReason::NegativeUxImpact);
+        assert(std::string(CausalVerifier::bypass_reason_name(snap.bypass_reason)) == "negative_ux_impact");
+    }
+
+    // 4. CFEM3 persistence preserves bypass_reason across reboot, and 24h re-probe resets it to None
+    assert(v.flush_if_significant());
+    CausalVerifier reloaded;
+    reloaded.initialize(tmp.string(), "6.6.118", "REASON_TEST");
+    assert(reloaded.domain_snapshot(CausalDomain::SemanticCpuGpuBoost).bypass_reason == CausalBypassReason::NoMeasurableGain);
+    assert(reloaded.domain_snapshot(CausalDomain::MemoryBusFloor).bypass_reason == CausalBypassReason::PowerRegression);
+    assert(reloaded.domain_snapshot(CausalDomain::ThermalUclampCap).bypass_reason == CausalBypassReason::NegativeUxImpact);
+
+    CausalObservation reprobe_tick{};
+    reprobe_tick.now_ms = now_ms + 5000ULL;
+    reprobe_tick.wall_epoch_ms = wall_ms + CausalVerifier::kBypassReprobeCooldownMs + 60'000ULL;
+    const auto rr = reloaded.observe(reprobe_tick);
+    assert((rr.newly_reprobed_mask & (1U << static_cast<uint32_t>(CausalDomain::MemoryBusFloor))) != 0U);
+    assert(reloaded.domain_snapshot(CausalDomain::MemoryBusFloor).bypass_reason == CausalBypassReason::None);
+
+    fs::remove_all(tmp, ec);
+    std::cout << "[PASS] CFEM3 CausalBypassReason classification, persistence & broadened MemoryBusFloor precondition\n";
+}
+
 } // namespace
 
 int main() {
@@ -1331,6 +1457,7 @@ int main() {
     test_all_domain_actuator_rollbacks_and_emergency_immunity();
     test_thermal_uclamp_cap_light_load_and_shallow_cap_precondition();
     test_cfem3_anti_premature_bypass_and_self_healing_reprobe();
+    test_cfem3_bypass_reason_classification_and_memory_bus_precondition();
     std::cout << "ALL V6 CAUSAL VERIFIER & CHASSIS FUSER TESTS PASSED!\n";
     return 0;
 }

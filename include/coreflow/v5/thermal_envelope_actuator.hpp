@@ -37,6 +37,7 @@ struct EnvelopeTelemetry {
     double thermal_stepdown_lead{0.0};          // 0.00..0.15 (shifts thermal envelope step-down earlier)
     double jank_ratio{-1.0};                    // live frame drop ratio (0..1); >=0.03 lifts top-app cap
     bool low_battery_eco{false};                // battery <=20% off-charger automatic eco pacing
+    double gpu_headroom_scale{1.0};             // 0.85..1.12 Lagrange water-filling GPU power-transfer multiplier
 };
 
 class ThermalEnvelopeActuator {

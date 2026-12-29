@@ -45,6 +45,7 @@
 #include "coreflow/v6/semantic_knob_engine.hpp"
 #include "coreflow/v6/synaptic_cortex.hpp"
 #include "coreflow/v6/system_observation_learner.hpp"
+#include "coreflow/v6/thermal_twin_store.hpp"
 #include "coreflow/v6/vmstat_thrashing_sensor.hpp"
 #include "coreflow-engine/src/bridge.rs.h"
 
@@ -155,6 +156,7 @@ int ControlLoopOrchestrator::run() {
             std::filesystem::remove(state_dir + "/causal_memory.dat", uec);
             if (ls.trigger == "kernel_changed" || ls.trigger == "rom_changed") {
                 std::filesystem::remove(state_dir + "/oem_collab.map", uec);
+                std::filesystem::remove(state_dir + "/thermal_twin.map", uec);
             }
         }
         // Immutable Cold-Boot Baseline per (kernel_version, rom_fingerprint):
@@ -192,6 +194,8 @@ int ControlLoopOrchestrator::run() {
     causal_verifier.initialize(state_dir, topo.kernel_version, rom_fp);
     v6::EdpKneeCalibrator edp_calibrator;
     edp_calibrator.initialize(state_dir, topo.kernel_version, rom_fp);
+    v6::ThermalTwinStore thermal_twin;
+    thermal_twin.initialize(state_dir, topo.kernel_version, rom_fp);
     v6::ChassisTempFuser chassis_fuser;
     StorageMemoryActuator storage_memory(baseline, procfs_root, &oem_map, &causal_verifier, &coordinator);
     ThermalEnvelopeActuator thermal_envelope(baseline, &oem_map, &causal_verifier);
@@ -479,6 +483,12 @@ int ControlLoopOrchestrator::run() {
 
     auto thermal_trend = engine::new_thermal_trend_analyzer();
     auto thermal_model = engine::new_thermal_model_estimator();
+    if (const auto twin_prior = thermal_twin.prior(); twin_prior.valid) {
+        (void)thermal_model->seed_prior(
+            twin_prior.r_theta_c_per_w,
+            twin_prior.tau_s,
+            twin_prior.confidence);
+    }
     double thermal_trend_ewma_c = -1.0;
     double closed_loop_power_ewma_w = -1.0;
     double closed_loop_scale_ewma = 1.0;
@@ -534,12 +544,12 @@ int ControlLoopOrchestrator::run() {
             : v6::EngineSignature::StandardUi;
     };
 
-    // Feed-Forward Pre-Emptive Cancel & Coupled Multi-Domain Symbiotic Orchestrator state
+    // Feed-Forward Pre-Emptive Cancel & Coupled Multi-Domain Water-Filling Orchestrator state
     uint64_t feedforward_freeze_until_ms = 0U;
     double prev_gpu_busy_ff = -1.0;
     double prev_cpu_psi_ff = -1.0;
     double prev_io_psi_ff = -1.0;
-    engine::SymbioticPlan symbiotic_plan{0, 0.0, 1.0, 0.65, false, false, false, 1.0, 1.0, 0.0, 0};
+    engine::SymbioticPlan symbiotic_plan{0, 0.0, 1.0, 1.0, 0.65, false, false, false, 1.0, 1.0, 0.0, 0.0, 0};
     uint8_t prev_symbiotic_regime = 0U;
     uint64_t last_symbiotic_episode_ms = 0U;
     double active_eq_chassis_c = -1.0;
@@ -633,6 +643,7 @@ int ControlLoopOrchestrator::run() {
         h.memory_bus_scale = symbiotic_plan.memory_bus_scale;
         h.scheduler_responsiveness_scale = symbiotic_plan.scheduler_responsiveness_scale;
         h.thermal_stepdown_lead = compute_effective_thermal_lead(active_pkg);
+        h.allow_speculative_boost = last_cortex_consensus.allow_speculative_boost;
         return h;
     };
     const auto is_passive_media_only = [&](const ContextDecision& ctx) noexcept {
@@ -655,6 +666,7 @@ int ControlLoopOrchestrator::run() {
         e.thermal_stepdown_lead = compute_effective_thermal_lead(active_pkg);
         e.jank_ratio = live_status.jank_ratio;
         e.low_battery_eco = live_status.low_battery_eco;
+        e.gpu_headroom_scale = symbiotic_plan.gpu_headroom_scale;
         return e;
     };
 
@@ -944,6 +956,10 @@ int ControlLoopOrchestrator::run() {
             app_dna.initialize(state_dir);
             edp_calibrator.initialize(state_dir, topo.kernel_version, rom_fp);
             causal_verifier.initialize(state_dir, topo.kernel_version, rom_fp);
+            thermal_twin.clear_all();
+            thermal_twin.initialize(state_dir, topo.kernel_version, rom_fp);
+            thermal_model->reset();
+            live_status.thermal_twin_flushes = 0U;
             live_status.app_dna_learned = app_dna.learned_count();
             live_status.app_dna_entries = app_dna.snapshot_entries();
             live_status.silicon_edp = edp_calibrator.snapshot();
@@ -1183,9 +1199,12 @@ int ControlLoopOrchestrator::run() {
             live_status.tamper_events = coordinator.recent_tamper_events(12U);
             live_status.symbiotic_regime = symbiotic_plan.regime;
             live_status.memory_bus_scale = symbiotic_plan.memory_bus_scale;
+            live_status.gpu_headroom_scale = symbiotic_plan.gpu_headroom_scale;
+            live_status.waterfill_power_transfer_pct = symbiotic_plan.waterfill_power_transfer_pct;
             live_status.scheduler_responsiveness_scale = symbiotic_plan.scheduler_responsiveness_scale;
             live_status.thermal_stepdown_lead = compute_effective_thermal_lead(last_fg.package_name);
             live_status.coupling_mask = symbiotic_plan.coupling_mask;
+            live_status.thermal_twin_flushes = thermal_twin.prior().flush_count;
             live_status.app_dna_flush_count = app_dna.flush_count();
             live_status.causal_domains = causal_verifier.snapshot_all();
             live_status.causal_effective_count = causal_verifier.effective_count();
@@ -1252,6 +1271,11 @@ int ControlLoopOrchestrator::run() {
                     now_ms, model_temp,
                     power_ok ? live_status.battery.power_mw / 1000.0 : -1.0,
                     kChassisTargetCelsius);
+                thermal_twin.observe_live_model(
+                    live_status.thermal_model.valid,
+                    live_status.thermal_model.r_theta_c_per_w,
+                    live_status.thermal_model.tau_s,
+                    live_status.thermal_model.confidence);
             }
             // Adaptive Screen-Off Sleep: disarm 200ms foreground timer and slow control cadence
             // during ScreenOff (10s cool / 4s charging-or-warm), restoring immediately on wake.
@@ -1393,6 +1417,11 @@ int ControlLoopOrchestrator::run() {
         active_outdoor_shift_c = (tick_ambient_est_c > 35.0)
             ? std::clamp((tick_ambient_est_c - 35.0) * 0.30, 0.0, 1.5)
             : 0.0;
+        double physics_target_scale = 1.0;
+        double tick_electro_cap = 1.0;
+        const double tick_prev_scale = std::isfinite(live_status.capacity_scale)
+            ? std::clamp(live_status.capacity_scale, 0.25, 1.0)
+            : 1.0;
         if (pid_dec.valid) {
             double scale = pid_dec.capacity_scale;
             if (ai.valid && ai.confidence >= 0.60 && ai.predicted_pressure_10s > 76.0) {
@@ -1417,9 +1446,6 @@ int ControlLoopOrchestrator::run() {
             edp_knee_ewma += edp_ewma_k * (std::clamp(edp_now.knee_scale, 0.55, 0.88) - edp_knee_ewma);
             edp_blend_ewma += edp_ewma_k * (std::clamp(edp_now.blend, 0.0, 1.0) - edp_blend_ewma);
             const double edp_alpha = std::clamp(edp_alpha_ewma, 1.35, 2.80);
-            const double prev_scale = std::isfinite(live_status.capacity_scale)
-                ? std::clamp(live_status.capacity_scale, 0.25, 1.0)
-                : 1.0;
             const bool discharging_power_ok =
                 live_status.battery.available && !live_status.battery.charging &&
                 std::isfinite(live_status.battery.power_mw) && live_status.battery.power_mw > 50.0;
@@ -1427,11 +1453,11 @@ int ControlLoopOrchestrator::run() {
                 const double p_now_w = std::clamp(live_status.battery.power_mw / 1000.0, 0.1, 30.0);
                 if (closed_loop_power_ewma_w <= 0.0 || !std::isfinite(closed_loop_power_ewma_w)) {
                     closed_loop_power_ewma_w = p_now_w;
-                    closed_loop_scale_ewma = prev_scale;
+                    closed_loop_scale_ewma = tick_prev_scale;
                 } else {
                     const double alpha = 1.0 - std::exp(-std::clamp(elapsed, 0.1, 30.0) / 30.0);
                     closed_loop_power_ewma_w += alpha * (p_now_w - closed_loop_power_ewma_w);
-                    closed_loop_scale_ewma += alpha * (prev_scale - closed_loop_scale_ewma);
+                    closed_loop_scale_ewma += alpha * (tick_prev_scale - closed_loop_scale_ewma);
                 }
             }
             const double demand_power_w =
@@ -1536,43 +1562,38 @@ int ControlLoopOrchestrator::run() {
                 ladder_guard_latched = false;
             }
 
-            // Slew-rate limit post-PID AI/equilibrium scale changes (max 0.08/s down, 0.06/s up)
-            // with 2.5% asymmetric reversal deadband so 0.1 C quantization & confidence ramp blips never
-            // cause chatter while same-direction tracking and urgent thermal guard drops remain immediate.
-            const double target_scale = std::clamp(std::min(eq.effective_scale, ladder_scale_cap), 0.25, 1.0);
-            const double max_drop = std::clamp(0.08 * elapsed, 0.02, 0.20);
-            const double max_rise = std::clamp(0.06 * elapsed, 0.02, 0.15);
-            double desired_delta = target_scale - prev_scale;
-            const int proposed_dir = (desired_delta > 0.002) ? 1 : (desired_delta < -0.002 ? -1 : 0);
-            const bool reversing = (last_scale_dir != 0 && proposed_dir != 0 && proposed_dir != last_scale_dir);
-            const bool urgent_guard_drop = (thermal_guard || equilibrium_guard) && (desired_delta < 0.0);
-            const bool cooling_hold =
-                !urgent_guard_drop && last_scale_dir > 0 && desired_delta < 0.0 &&
-                live_status.thermal_velocity_cpm <= -0.30;
-            if ((reversing && !urgent_guard_drop && std::abs(desired_delta) < 0.025) || cooling_hold) {
-                desired_delta = 0.0;
-            }
-            const double applied_delta = std::clamp(desired_delta, -max_drop, max_rise);
-            double next_scale = std::clamp(prev_scale + applied_delta, 0.25, 1.0);
-            if (!system_learner.is_observing()) {
-                const auto& se = system_learner.snapshot().self_evaluation;
-                if (se.thermal_drift_detected) {
-                    const double drift_cap = (se.health_score < 60U) ? 0.90 : 0.93;
-                    next_scale = std::min(next_scale, drift_cap);
+            // Law 4 — Electrochemical-Thermodynamic Coupling (I^2*R_int Joule heating & UVLO-margin):
+            // Protects aged, cold, high-R_int, or swollen cells from peak current-spike brownouts and
+            // internal electrolyte Joule heating while imposing 0% penalty on healthy cells.
+            double electro_cap = 1.0;
+            double cell_joule_mw = 0.0;
+            {
+                const auto& b = live_status.battery;
+                if (b.available && !b.charging &&
+                    std::isfinite(b.internal_resistance_mohm) &&
+                    b.internal_resistance_mohm >= 10.0 && b.internal_resistance_mohm <= 1500.0 &&
+                    std::isfinite(b.current_ma) && std::isfinite(b.voltage_mv) && b.voltage_mv > 2500.0) {
+                    const double i_amp = std::clamp(std::abs(b.current_ma) / 1000.0, 0.0, 15.0);
+                    const double r_ohm = b.internal_resistance_mohm / 1000.0;
+                    const double p_joule_w = i_amp * i_amp * r_ohm;
+                    cell_joule_mw = p_joule_w * 1000.0;
+                    const double v_drop = i_amp * r_ohm;
+                    const double v_margin = std::max(0.0, (b.voltage_mv / 1000.0) - 3.35);
+                    const double sag_ratio = v_drop / std::max(v_margin + v_drop, 0.15);
+                    const double joule_cap = (p_joule_w > 0.35)
+                        ? std::clamp(1.0 - (p_joule_w - 0.35) * 0.35, 0.72, 1.0)
+                        : 1.0;
+                    const double sag_cap = (sag_ratio > 0.35)
+                        ? std::clamp(1.0 - (sag_ratio - 0.35) * 0.75, 0.68, 1.0)
+                        : 1.0;
+                    electro_cap = std::min(joule_cap, sag_cap);
                 }
             }
-            // Brain 7 Anti-UVLO Peak-Current Spike Limiter for worn / swollen / high-R_int cells
-            if (live_status.battery.voltage_sag_active) {
-                next_scale = std::min(next_scale, 0.70);
-            } else if (live_status.battery.degraded_cell_shield && !live_status.battery.charging) {
-                next_scale = std::min(next_scale, 0.78);
-            }
-            live_status.capacity_scale = next_scale;
-            if (applied_delta > 0.002) {
-                last_scale_dir = 1;
-            } else if (applied_delta < -0.002) {
-                last_scale_dir = -1;
-            }
+            live_status.cell_joule_loss_mw = cell_joule_mw;
+            live_status.electrochemical_scale_cap = electro_cap;
+            tick_electro_cap = electro_cap;
+            physics_target_scale = std::clamp(
+                std::min({eq.effective_scale, ladder_scale_cap, electro_cap}), 0.25, 1.0);
         } else {
             pid_controller->reset();
             ladder_guard_latched = false;
@@ -1580,6 +1601,8 @@ int ControlLoopOrchestrator::run() {
             live_status.thermal_model_closed_loop = false;
             live_status.effective_chassis_target_c = kChassisTargetCelsius;
             live_status.power_budget_mw = -1.0;
+            live_status.cell_joule_loss_mw = 0.0;
+            live_status.electrochemical_scale_cap = 1.0;
         }
         const bool effective_thermal_guard = thermal_guard || equilibrium_guard;
         live_status.thermal_guard = effective_thermal_guard;
@@ -1680,57 +1703,10 @@ int ControlLoopOrchestrator::run() {
                 "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
         }
 
-        // Coupled Multi-Domain Symbiotic Orchestrator: cross-cluster saturation + Compute<->Bus, Render<->Sched, Headroom<->Thermal
-        if (!screen_off && boot_dec.allow_storage_and_symbiotic) {
-            double little_r = 0.0, mid_r = 0.0, big_r = 0.0;
-            for (size_t i = 0; i < topo.cpu_clusters.size() && i < live_status.cluster_cur_khz.size(); ++i) {
-                const auto& c = topo.cpu_clusters[i];
-                const uint64_t max_khz = c.opps_khz.empty() ? 0U : c.opps_khz.back();
-                if (max_khz == 0U) continue;
-                const double ratio = std::clamp(
-                    static_cast<double>(live_status.cluster_cur_khz[i]) / static_cast<double>(max_khz),
-                    0.0, 1.0);
-                if (c.role == ClusterRole::Little) little_r = std::max(little_r, ratio);
-                else if (c.role == ClusterRole::Mid) mid_r = std::max(mid_r, ratio);
-                else if (c.role == ClusterRole::Big) big_r = std::max(big_r, ratio);
-            }
-            symbiotic_plan = engine::compute_symbiotic_plan({
-                little_r, mid_r, big_r,
-                cpu_util,
-                live_status.render_pressure,
-                gpu_busy.value_or(0.0),
-                cpu_psi.value_or(0.0),
-                mem_psi.value_or(0.0),
-                io_psi.value_or(0.0),
-                last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
-                live_status.capacity_scale,
-                effective_thermal_guard,
-                live_status.starvation_pressure});
-            const bool symbiotic_actuation_allowed = !config.inspection_mode;
-            if (symbiotic_actuation_allowed &&
-                symbiotic_plan.regime != 0U && symbiotic_plan.regime != prev_symbiotic_regime &&
-                (last_symbiotic_episode_ms == 0U || now_ms >= last_symbiotic_episode_ms + 30'000ULL)) {
-                last_symbiotic_episode_ms = now_ms;
-                const std::string desc = symbiotic_plan.regime == 4U
-                    ? ("Spread single-cluster hotspot (" +
-                       std::to_string(static_cast<unsigned>(std::round(symbiotic_plan.cluster_imbalance * 100.0))) +
-                       "% skew) across companion clusters")
-                    : symbiotic_plan.regime == 1U
-                        ? "GPU-bound co-pacing: shifted headroom & bus supply to GPU"
-                        : symbiotic_plan.regime == 2U
-                            ? "CPU draw-call bound: lifted parallel worker headroom"
-                            : "I/O supply co-pacing: boosted asset read-ahead";
-                decision_journal.record(
-                    clock_epoch_ms(), "uclamp", "SymbioticBalance", desc,
-                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
-            }
-            prev_symbiotic_regime = symbiotic_actuation_allowed ? symbiotic_plan.regime : 0U;
-        } else {
-            symbiotic_plan = {0, 0.0, 1.0, 0.65, false, false, false, 1.0, 1.0, 0.0, 0};
-            prev_symbiotic_regime = 0U;
-        }
-
-        // 9-Brain Octopus Architecture: evaluate all 8 Specialist Ganglia + Brain 0 Central Cortex
+        // 9-Brain Octopus Architecture (Single Causal Control Bus):
+        // Evaluate all 8 Specialist Ganglia + Brain 0 Central Cortex FIRST so headroom ceilings,
+        // speculative-boost vetoes, and workload beliefs govern the Rust Water-Filling Orchestrator
+        // and all actuators on the SAME tick (zero 1-tick causality lag).
         v6::CortexSensorFrame cortex_frame{};
         cortex_frame.now_ms = now_ms;
         cortex_frame.screen_off = screen_off;
@@ -1804,6 +1780,114 @@ int ControlLoopOrchestrator::run() {
         cortex_frame.system_health_score = learner_active_mode ? self_eval_now.health_score : 100U;
 
         last_cortex_consensus = synaptic_cortex.evaluate(cortex_frame);
+        if (pid_dec.valid) {
+            // Single Unified Headroom Filter (Slew-Rate + 2.5% Asymmetric Reversal Deadband + Cooling-Hold):
+            // Combines the overdamped Rust RC Digital Twin + EDP-calibrated Thermal Ladder + Electrochemical
+            // I^2*R_int coupling + Self-Eval Drift + Brain 0 authoritative hard/power ceilings into ONE
+            // target_scale BEFORE filtering so zero two-stage oscillation or derivative kick can occur.
+            double cortex_authority_cap = 1.0;
+            if (!screen_off && !boot_dec.boot_settle_active && !config.inspection_mode) {
+                if ((last_cortex_consensus.veto_mask & v6::CortexVeto::kThermalHard) != 0U &&
+                    std::isfinite(last_cortex_consensus.recommended_headroom)) {
+                    cortex_authority_cap = std::min(
+                        cortex_authority_cap, std::clamp(last_cortex_consensus.recommended_headroom, 0.25, 1.0));
+                }
+                if (live_status.low_battery_eco) {
+                    cortex_authority_cap = std::min(cortex_authority_cap, 0.85);
+                }
+            }
+            double unified_target = std::clamp(std::min(physics_target_scale, cortex_authority_cap), 0.25, 1.0);
+            if (!system_learner.is_observing()) {
+                const auto& se = system_learner.snapshot().self_evaluation;
+                if (se.thermal_drift_detected) {
+                    const double drift_cap = (se.health_score < 60U) ? 0.90 : 0.93;
+                    unified_target = std::min(unified_target, drift_cap);
+                }
+            }
+            const double max_drop = std::clamp(0.08 * elapsed, 0.02, 0.20);
+            double max_rise = std::clamp(0.06 * elapsed, 0.02, 0.15);
+            if (tick_electro_cap < 0.99) {
+                max_rise *= std::clamp(tick_electro_cap, 0.45, 1.0);
+            }
+            double desired_delta = unified_target - tick_prev_scale;
+            const int proposed_dir = (desired_delta > 0.002) ? 1 : (desired_delta < -0.002 ? -1 : 0);
+            const bool reversing = (last_scale_dir != 0 && proposed_dir != 0 && proposed_dir != last_scale_dir);
+            const bool urgent_guard_drop = effective_thermal_guard && (desired_delta < 0.0);
+            const bool cooling_hold =
+                !urgent_guard_drop && last_scale_dir > 0 && desired_delta < 0.0 &&
+                live_status.thermal_velocity_cpm <= -0.30;
+            if ((reversing && !urgent_guard_drop && std::abs(desired_delta) < 0.025) || cooling_hold) {
+                desired_delta = 0.0;
+            }
+            const double applied_delta = std::clamp(desired_delta, -max_drop, max_rise);
+            double next_scale = std::clamp(tick_prev_scale + applied_delta, 0.25, 1.0);
+            // Brain 7 Anti-UVLO Peak-Current Spike Limiter for worn / swollen / high-R_int cells
+            if (live_status.battery.voltage_sag_active) {
+                next_scale = std::min(next_scale, 0.70);
+            } else if (live_status.battery.degraded_cell_shield && !live_status.battery.charging) {
+                next_scale = std::min(next_scale, 0.78);
+            }
+            live_status.capacity_scale = next_scale;
+            if (applied_delta > 0.002) {
+                last_scale_dir = 1;
+            } else if (applied_delta < -0.002) {
+                last_scale_dir = -1;
+            }
+        }
+
+        // Coupled Multi-Domain Symbiotic Orchestrator (Marginal FPS-per-Watt Lagrange Water-Filling):
+        // Receives Brain 0's unified capacity_scale, calibrated silicon EDP exponent, and speculative-boost veto.
+        if (!screen_off && boot_dec.allow_storage_and_symbiotic) {
+            double little_r = 0.0, mid_r = 0.0, big_r = 0.0;
+            for (size_t i = 0; i < topo.cpu_clusters.size() && i < live_status.cluster_cur_khz.size(); ++i) {
+                const auto& c = topo.cpu_clusters[i];
+                const uint64_t max_khz = c.opps_khz.empty() ? 0U : c.opps_khz.back();
+                if (max_khz == 0U) continue;
+                const double ratio = std::clamp(
+                    static_cast<double>(live_status.cluster_cur_khz[i]) / static_cast<double>(max_khz),
+                    0.0, 1.0);
+                if (c.role == ClusterRole::Little) little_r = std::max(little_r, ratio);
+                else if (c.role == ClusterRole::Mid) mid_r = std::max(mid_r, ratio);
+                else if (c.role == ClusterRole::Big) big_r = std::max(big_r, ratio);
+            }
+            symbiotic_plan = engine::compute_symbiotic_plan({
+                little_r, mid_r, big_r,
+                cpu_util,
+                live_status.render_pressure,
+                gpu_busy.value_or(0.0),
+                cpu_psi.value_or(0.0),
+                mem_psi.value_or(0.0),
+                io_psi.value_or(0.0),
+                last_mem_snap.valid ? last_mem_snap.available_ratio() : 0.45,
+                live_status.capacity_scale,
+                effective_thermal_guard,
+                live_status.starvation_pressure,
+                std::clamp(edp_alpha_ewma, 1.35, 2.80),
+                last_cortex_consensus.allow_speculative_boost});
+            const bool symbiotic_actuation_allowed = !config.inspection_mode;
+            if (symbiotic_actuation_allowed &&
+                symbiotic_plan.regime != 0U && symbiotic_plan.regime != prev_symbiotic_regime &&
+                (last_symbiotic_episode_ms == 0U || now_ms >= last_symbiotic_episode_ms + 30'000ULL)) {
+                last_symbiotic_episode_ms = now_ms;
+                const std::string desc = symbiotic_plan.regime == 4U
+                    ? ("Spread single-cluster hotspot (" +
+                       std::to_string(static_cast<unsigned>(std::round(symbiotic_plan.cluster_imbalance * 100.0))) +
+                       "% skew) across companion clusters")
+                    : symbiotic_plan.regime == 1U
+                        ? "GPU-bound water-filling: shifted CPU watts & bus supply to GPU"
+                        : symbiotic_plan.regime == 2U
+                            ? "CPU draw-call water-filling: shifted GPU watts to parallel CPU workers"
+                            : "I/O supply co-pacing: boosted asset read-ahead";
+                decision_journal.record(
+                    clock_epoch_ms(), "uclamp", "SymbioticBalance", desc,
+                    "verified", live_status.soc_temp, live_status.render_pressure, live_status.capacity_scale);
+            }
+            prev_symbiotic_regime = symbiotic_actuation_allowed ? symbiotic_plan.regime : 0U;
+        } else {
+            symbiotic_plan = {0, 0.0, 1.0, 1.0, 0.65, false, false, false, 1.0, 1.0, 0.0, 0.0, 0};
+            prev_symbiotic_regime = 0U;
+        }
+        synaptic_cortex.sync_orchestrator_bottleneck(symbiotic_plan.regime);
         live_status.synaptic_cortex = synaptic_cortex.snapshot();
 
         ContextSignalInput sig{};
@@ -2015,6 +2099,8 @@ int ControlLoopOrchestrator::run() {
                 (void)app_dna.flush_if_significant();
                 (void)causal_verifier.flush_if_significant();
                 (void)edp_calibrator.flush_if_significant();
+                (void)thermal_twin.flush_if_significant();
+                live_status.thermal_twin_flushes = thermal_twin.prior().flush_count;
                 live_status.silicon_edp = edp_calibrator.snapshot();
                 if (preloader_dirty && save_preloader_state(*preloader, preloader_pkg_map, state_dir)) {
                     preloader_dirty = false;
@@ -2580,6 +2666,7 @@ int ControlLoopOrchestrator::run() {
     (void)app_dna.flush_if_dirty();
     (void)causal_verifier.flush_if_dirty();
     (void)edp_calibrator.flush_now();
+    (void)thermal_twin.flush_now();
     (void)system_learner.flush_now();
     if (preloader_dirty) {
         (void)save_preloader_state(*preloader, preloader_pkg_map, state_dir);

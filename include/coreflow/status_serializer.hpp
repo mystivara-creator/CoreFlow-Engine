@@ -145,12 +145,18 @@ struct RuntimeStatusData {
     uint64_t total_tamper_events{0};
     std::vector<TamperEvent> tamper_events{};
     std::string conflicting_modules_json{"[]"};
-    // Pillar 2: Coupled Multi-Domain Orchestration
+    // Pillar 2: Coupled Multi-Domain Orchestration & Marginal FPS-per-Watt Water-Filling
     uint8_t symbiotic_regime{0};
     double memory_bus_scale{1.0};
+    double gpu_headroom_scale{1.0};
+    double waterfill_power_transfer_pct{0.0};
     double scheduler_responsiveness_scale{1.0};
     double thermal_stepdown_lead{0.0};
     uint8_t coupling_mask{0};
+    // Electrochemical I^2*R_int & Persistent Digital Thermal Twin telemetry
+    double cell_joule_loss_mw{0.0};
+    double electrochemical_scale_cap{1.0};
+    uint64_t thermal_twin_flushes{0};
     // Hybrid CFW2 + ONNX Neural Engine telemetry
     double ai_jank_risk{0.0};
     std::string ai_workload_class{"balanced"};

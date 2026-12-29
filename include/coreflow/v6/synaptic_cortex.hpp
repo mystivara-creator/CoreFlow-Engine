@@ -231,6 +231,10 @@ public:
     // Runs all 8 Specialist Ganglia onto the SynapticBus, then arbitrates consensus in Brain 0.
     [[nodiscard]] CortexConsensus evaluate(const CortexSensorFrame& frame) noexcept;
 
+    // Unifies Brain 0's exported bottleneck with the Rust Water-Filling Orchestrator regime
+    // whenever no higher-priority Thermal/MemoryStorm override is active.
+    void sync_orchestrator_bottleneck(uint8_t symbiotic_regime) noexcept;
+
     // Read-only diagnostic snapshot for --status / --diag JSON serialization.
     [[nodiscard]] const SynapticBusSnapshot& snapshot() const noexcept { return bus_; }
 
