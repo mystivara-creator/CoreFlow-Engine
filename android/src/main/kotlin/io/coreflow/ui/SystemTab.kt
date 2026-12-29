@@ -1173,19 +1173,32 @@ private fun XiaomiThemePreviewTile(
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val activeInk = IosPalette.blue(dark)
-    val inactiveBorder = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
     val outerShape = RoundedCornerShape(22.dp)
     val innerShape = RoundedCornerShape(17.dp)
 
-    val canvasBrush = if (isDarkPreview) {
-        Brush.verticalGradient(listOf(Color(0xFF0A0D18), Color(0xFF141B2D)))
+    // Native HyperOS 4 Display & Brightness sky-to-royal-blue preview gradient
+    val canvasBrush = Brush.verticalGradient(
+        if (isDarkPreview) {
+            listOf(Color(0xFF3F7BFF), Color(0xFF54A8FF), Color(0xFF6AC6FF))
+        } else {
+            listOf(Color(0xFF4783FF), Color(0xFF5CB0FF), Color(0xFF73CCFF))
+        },
+    )
+    val mockCardBg = if (isDarkPreview) {
+        Color(0xFF1D4F91).copy(alpha = 0.56f)
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFEAF2FF), Color(0xFFF2F5FA)))
+        Color.White.copy(alpha = 0.44f)
     }
-    val mockCardBg = if (isDarkPreview) Color(0xFF1C1C1E) else Color.White
-    val mockCardBorder = if (isDarkPreview) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
-    val mockLinePrimary = if (isDarkPreview) Color(0xFFE5E5EA).copy(alpha = 0.85f) else Color(0xFF1C1C1E).copy(alpha = 0.78f)
-    val mockLineSecondary = if (isDarkPreview) Color(0xFF8E8E93).copy(alpha = 0.55f) else Color(0xFF8E8E93).copy(alpha = 0.50f)
+    val mockLinePrimary = if (isDarkPreview) {
+        Color.White.copy(alpha = 0.34f)
+    } else {
+        Color(0xFF3B6AB8).copy(alpha = 0.34f)
+    }
+    val mockLineSecondary = if (isDarkPreview) {
+        Color.White.copy(alpha = 0.24f)
+    } else {
+        Color(0xFF3B6AB8).copy(alpha = 0.24f)
+    }
 
     Column(
         modifier = modifier
@@ -1196,12 +1209,14 @@ private fun XiaomiThemePreviewTile(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.06f)
+                .aspectRatio(0.96f)
                 .clip(outerShape)
-                .border(
-                    width = if (selected) 2.dp else 0.9.dp,
-                    color = if (selected) activeInk else inactiveBorder,
-                    shape = outerShape,
+                .then(
+                    if (selected) {
+                        Modifier.border(width = 2.dp, color = activeInk, shape = outerShape)
+                    } else {
+                        Modifier
+                    },
                 )
                 .padding(4.dp),
         ) {
@@ -1210,39 +1225,30 @@ private fun XiaomiThemePreviewTile(
                     .fillMaxSize()
                     .clip(innerShape)
                     .background(canvasBrush)
-                    .padding(horizontal = 12.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterVertically),
+                    .padding(horizontal = 12.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Miniature Dynamic Island / iOS status pill
-                Box(
-                    modifier = Modifier
-                        .size(width = 30.dp, height = 5.dp)
-                        .clip(CircleShape)
-                        .background(if (isDarkPreview) Color(0xFF2C2C2E) else Color(0xFF1C1C1E).copy(alpha = 0.82f)),
-                )
-                Spacer(Modifier.height(2.dp))
                 repeat(2) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(11.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(mockCardBg)
-                            .border(0.6.dp, mockCardBorder, RoundedCornerShape(11.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                            .padding(horizontal = 11.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth(0.76f)
-                                .height(4.dp)
+                                .height(4.5.dp)
                                 .clip(CircleShape)
                                 .background(mockLinePrimary),
                         )
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.50f)
-                                .height(4.dp)
+                                .fillMaxWidth(0.56f)
+                                .height(4.5.dp)
                                 .clip(CircleShape)
                                 .background(mockLineSecondary),
                         )
@@ -1253,19 +1259,18 @@ private fun XiaomiThemePreviewTile(
         Spacer(Modifier.height(9.dp))
         Text(
             text = label,
-            fontSize = 13.sp,
+            fontSize = 13.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) activeInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            color = if (selected) activeInk else MiuixTheme.colorScheme.onSurface,
         )
     }
 }
 
 /**
- * Apple iOS 26 Extreme Crystal Clear Liquid Glass Settings panel (Clear vs Tinted):
- * - Top concentric 26.dp high-contrast monochrome architectural ribbon & geometric grid banner
- *   hosting a live AGSL Liquid Glass capsule with 3 monochrome icons updating instantaneously.
- * - Concentric grouped card with monochrome iOS checkmark rows ("Clear" / "Tinted") + GPU AGSL switch.
- * - Explanatory Apple-style section footnote directly beneath.
+ * Native HyperOS 4 Visual Style Picker (Soft glass vs Frosted glass):
+ * - Side-by-side squircle preview tiles with HyperOS 4 glossy blue/pearl wave wallpaper and
+ *   live AGSL floating glass pill (Soft glass crystal refraction vs Frosted glass creamy diffusion).
+ * - Crisp 2.dp MIUIX Blue selection ring + clean Advanced textures toggle beneath.
  */
 @Composable
 private fun XiaomiHyperOsGlassStyleCard(
@@ -1276,367 +1281,273 @@ private fun XiaomiHyperOsGlassStyleCard(
     onGlassStyleChange: (Int) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val isTinted = glassStyleIndex == 1
-    val bannerShape = RoundedCornerShape(26.dp)
-    val pillShape = RoundedCornerShape(999.dp)
-    val density = LocalDensity.current
 
-    val bannerBackdropLayer = rememberGraphicsLayer()
-    var bannerPosInRoot by remember { mutableStateOf(Offset.Zero) }
-    var pillPosInRoot by remember { mutableStateOf(Offset.Zero) }
-    var previewPillSize by remember { mutableStateOf(IntSize.Zero) }
-    var previewActiveSlot by remember { mutableIntStateOf(0) }
-
-    val previewAnimatedSlot by animateFloatAsState(
-        targetValue = previewActiveSlot.toFloat(),
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 460f),
-        label = "previewGlassSlot",
-    )
-
-    // Extreme Crystal Clear Glass optical parameters (matches HyperOsFloatingPillNavBar v3)
-    val previewBlurPx = with(density) { (if (isTinted) 22.dp else 3.dp).toPx() }
-    val previewRefractPx = with(density) { (if (isTinted) 4.dp else 22.dp).toPx() }
-    val previewChromaPx = with(density) { (if (isTinted) 0.35.dp else 3.5.dp).toPx() }
-    val previewGlassEffect = remember(previewPillSize, previewBlurPx, previewRefractPx, previewChromaPx, isTinted, dark) {
-        buildHyperOsGlassRenderEffect(
-            sizePx = previewPillSize,
-            blurRadiusPx = previewBlurPx,
-            refractionPx = previewRefractPx,
-            chromaticPx = previewChromaPx,
-            isFrostedGlass = isTinted,
-            dark = dark,
-        )
-    }
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Live Pixel-Exact Apple Monochrome Liquid Glass Preview Banner
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(156.dp)
-                .clip(bannerShape)
-                .graphicsLayer { alpha = if (advancedTextures) 1f else 0.58f }
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    if ((pos - bannerPosInRoot).getDistanceSquared() > 0.25f) {
-                        bannerPosInRoot = pos
-                    }
-                },
-            contentAlignment = Alignment.Center,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AppleLiquidGlassBannerArtwork(
-                dark = dark,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithContent {
-                        if (advancedTextures && size.width >= 1f && size.height >= 1f) {
-                            bannerBackdropLayer.record {
-                                this@drawWithContent.drawContent()
-                            }
-                            drawLayer(bannerBackdropLayer)
-                        } else {
-                            drawContent()
-                        }
-                    },
-            )
-
-            // Floating Live AGSL Extreme Crystal Clear Liquid Glass Capsule Preview
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .height(58.dp)
-                    .clip(pillShape)
-                    .onGloballyPositioned { coords ->
-                        val pos = coords.positionInRoot()
-                        if ((pos - pillPosInRoot).getDistanceSquared() > 0.25f) {
-                            pillPosInRoot = pos
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (advancedTextures) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .onSizeChanged { if (it != previewPillSize) previewPillSize = it }
-                            .graphicsLayer {
-                                clip = true
-                                renderEffect = previewGlassEffect
-                            }
-                            .drawWithContent {
-                                if (bannerBackdropLayer.size.width > 0 && bannerBackdropLayer.size.height > 0) {
-                                    translate(
-                                        left = bannerPosInRoot.x - pillPosInRoot.x,
-                                        top = bannerPosInRoot.y - pillPosInRoot.y,
-                                    ) {
-                                        drawLayer(bannerBackdropLayer)
-                                    }
-                                }
-                            },
-                    )
-                }
-
-                // Optical material veil + blazing diagonal dual-corner Fresnel specular rim
-                val veilBrush = when {
-                    !advancedTextures -> Brush.verticalGradient(
-                        listOf(
-                            if (dark) Color(0xFF1F2024).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.92f),
-                            if (dark) Color(0xFF17181B).copy(alpha = 0.90f) else Color(0xFFF2F2F7).copy(alpha = 0.90f),
-                        ),
-                    )
-                    isTinted && dark -> Brush.verticalGradient(
-                        listOf(Color(0xFF1C1C1E).copy(alpha = 0.68f), Color(0xFF121214).copy(alpha = 0.64f)),
-                    )
-                    isTinted -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.66f), Color(0xFFF2F2F7).copy(alpha = 0.58f)),
-                    )
-                    dark -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.16f), Color(0xFF0A0A0C).copy(alpha = 0.22f)),
-                    )
-                    else -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f)),
-                    )
-                }
-                val rimBrush = Brush.linearGradient(
-                    0.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.34f else 0.72f) else 0.98f),
-                    0.40f to Color.White.copy(alpha = if (dark) 0.08f else (if (isTinted) 0.34f else 0.42f)),
-                    0.66f to Color.White.copy(alpha = if (dark) 0.07f else 0.24f),
-                    1.00f to Color.White.copy(alpha = if (dark) (if (isTinted) 0.22f else 0.48f) else 0.86f),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(veilBrush)
-                        .border(if (isTinted) 0.9.dp else 1.25.dp, rimBrush, pillShape),
-                )
-
-                // Interactive 3-icon strip with spring-animated Liquid Glass active droplet
-                val activePreviewInk = IosPalette.blue(dark)
-                val mutedTint = if (dark) Color.White.copy(alpha = 0.72f) else Color(0xFF111113).copy(alpha = 0.65f)
-                val previewIcons = remember { listOf(MiuixIcons.Home, MiuixIcons.Tune, MiuixIcons.Settings) }
-
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 5.dp, vertical = 5.dp),
-                ) {
-                    val slotW = maxWidth / previewIcons.size
-                    val slotWPx = (constraints.maxWidth.toFloat() / previewIcons.size).coerceAtLeast(1f)
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .offset { IntOffset(x = (previewAnimatedSlot * slotWPx).roundToInt(), y = 0) }
-                            .size(width = slotW, height = 48.dp)
-                            .clip(pillShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = if (dark) {
-                                        listOf(
-                                            Color.White.copy(alpha = if (isTinted) 0.22f else 0.24f),
-                                            Color.White.copy(alpha = 0.06f),
-                                            Color.White.copy(alpha = 0.16f),
-                                        )
-                                    } else {
-                                        listOf(
-                                            Color.White.copy(alpha = if (isTinted) 0.78f else 0.48f),
-                                            Color.White.copy(alpha = if (isTinted) 0.42f else 0.16f),
-                                            Color.White.copy(alpha = if (isTinted) 0.64f else 0.36f),
-                                        )
-                                    },
-                                ),
-                            )
-                            .border(
-                                width = 1.15.dp,
-                                brush = Brush.linearGradient(
-                                    0.00f to Color.White.copy(alpha = if (dark) 0.68f else 0.98f),
-                                    0.44f to Color.White.copy(alpha = if (dark) 0.14f else 0.34f),
-                                    1.00f to Color.White.copy(alpha = if (dark) 0.40f else 0.84f),
-                                ),
-                                shape = pillShape,
-                            ),
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        previewIcons.forEachIndexed { idx, iconVec ->
-                            val isSelected = previewActiveSlot == idx
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .clip(pillShape)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                    ) {
-                                        if (!isSelected) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            previewActiveSlot = idx
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = iconVec,
-                                    contentDescription = null,
-                                    tint = if (isSelected) activePreviewInk else mutedTint,
-                                    modifier = Modifier.size(21.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Apple iOS 26/27 Checkmark Selection Card (Clear / Tinted + Advanced Textures)
-        IosGroupedCard {
-            IosCheckmarkRow(
-                title = "Clear",
+            HyperOs4VisualStyleTile(
+                label = "Soft glass",
+                isFrosted = false,
                 selected = glassStyleIndex == 0,
-                enabled = true,
-                dimmed = !advancedTextures,
+                advancedTextures = advancedTextures,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (!advancedTextures) onAdvancedTexturesChange(true)
                     onGlassStyleChange(0)
                 },
+                modifier = Modifier.weight(1f),
             )
-            IosInsetDivider(startIndent = 16.dp)
-            IosCheckmarkRow(
-                title = "Tinted",
+            HyperOs4VisualStyleTile(
+                label = "Frosted glass",
+                isFrosted = true,
                 selected = glassStyleIndex == 1,
-                enabled = true,
-                dimmed = !advancedTextures,
+                advancedTextures = advancedTextures,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if (!advancedTextures) onAdvancedTexturesChange(true)
                     onGlassStyleChange(1)
                 },
+                modifier = Modifier.weight(1f),
             )
-            IosInsetDivider(startIndent = 16.dp)
+        }
+
+        IosGroupedCard {
             IosSwitchRow(
-                title = if (isIndonesian) "Tekstur lanjutan (GPU AGSL)" else "Advanced textures (GPU AGSL)",
+                title = if (isIndonesian) "Tekstur lanjutan" else "Advanced textures",
                 summary = if (isIndonesian) {
-                    "Aktifkan refraksi kaca cair real-time dan efek blur tepi saat menggulir"
+                    "Menambahkan efek rendering seperti blur dan refraksi kaca HyperOS 4 di seluruh aplikasi"
                 } else {
-                    "Enable real-time Liquid Glass refraction and scroll edge blur"
+                    "Adds HyperOS 4 rendering effects like optical glass refraction and blur across the app"
                 },
                 checked = advancedTextures,
                 onCheckedChange = { enabled ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAdvancedTexturesChange(enabled)
                 },
-                leadingIcon = { IosIconBadge(MiuixIcons.Theme, tint = IosPalette.teal(dark)) },
             )
         }
 
-        // Apple-style explanatory footnote
         IosSectionFooter(
             text = if (isIndonesian) {
-                "Clear lebih jernih dan membiaskan konten di bawahnya secara dramatis layaknya lensa kaca cair. Tinted menambah opasitas untuk kontras lebih tinggi."
+                "Soft glass membiaskan latar belakang secara jernih ala lensa optik HyperOS 4. Frosted glass menghadirkan difusi buram halus untuk keterbacaan maksimal."
             } else {
-                "Clear is crystal-transparent, dramatically refracting the content beneath like a curved glass lens. Tinted increases opacity for higher contrast."
+                "Soft glass smoothly refracts underlying surfaces with HyperOS 4 optical clarity. Frosted glass delivers creamy Gaussian diffusion for higher legibility."
             },
         )
     }
 }
 
+@Composable
+private fun HyperOs4VisualStyleTile(
+    label: String,
+    isFrosted: Boolean,
+    selected: Boolean,
+    advancedTextures: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+    val activeInk = IosPalette.blue(dark)
+    val outerShape = RoundedCornerShape(22.dp)
+    val innerShape = RoundedCornerShape(17.dp)
+    val pillShape = RoundedCornerShape(999.dp)
+    val density = LocalDensity.current
+
+    val tileBackdropLayer = rememberGraphicsLayer()
+    var tilePosInRoot by remember { mutableStateOf(Offset.Zero) }
+    var pillPosInRoot by remember { mutableStateOf(Offset.Zero) }
+    var pillSizePx by remember { mutableStateOf(IntSize.Zero) }
+
+    val blurPx = with(density) { (if (isFrosted) 18.dp else 3.dp).toPx() }
+    val refractPx = with(density) { (if (isFrosted) 3.dp else 16.dp).toPx() }
+    val chromaPx = with(density) { (if (isFrosted) 0.25.dp else 2.2.dp).toPx() }
+    val pillEffect = remember(pillSizePx, blurPx, refractPx, chromaPx, isFrosted) {
+        buildHyperOsGlassRenderEffect(
+            sizePx = pillSizePx,
+            blurRadiusPx = blurPx,
+            refractionPx = refractPx,
+            chromaticPx = chromaPx,
+            isFrostedGlass = isFrosted,
+            dark = false,
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .clip(outerShape)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.96f)
+                .clip(outerShape)
+                .then(
+                    if (selected) {
+                        Modifier.border(width = 2.dp, color = activeInk, shape = outerShape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(innerShape)
+                    .graphicsLayer { alpha = if (advancedTextures) 1f else 0.62f },
+                contentAlignment = Alignment.Center,
+            ) {
+                HyperOs4WaveBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            if ((pos - tilePosInRoot).getDistanceSquared() > 0.25f) {
+                                tilePosInRoot = pos
+                            }
+                        }
+                        .drawWithContent {
+                            if (advancedTextures && size.width >= 1f && size.height >= 1f) {
+                                tileBackdropLayer.record {
+                                    this@drawWithContent.drawContent()
+                                }
+                                drawLayer(tileBackdropLayer)
+                            } else {
+                                drawContent()
+                            }
+                        },
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.78f)
+                        .height(42.dp)
+                        .clip(pillShape)
+                        .onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            if ((pos - pillPosInRoot).getDistanceSquared() > 0.25f) {
+                                pillPosInRoot = pos
+                            }
+                        }
+                        .onSizeChanged { if (it != pillSizePx) pillSizePx = it },
+                ) {
+                    if (advancedTextures) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .graphicsLayer {
+                                    clip = true
+                                    renderEffect = pillEffect
+                                }
+                                .drawWithContent {
+                                    if (tileBackdropLayer.size.width > 0 && tileBackdropLayer.size.height > 0) {
+                                        translate(
+                                            left = tilePosInRoot.x - pillPosInRoot.x,
+                                            top = tilePosInRoot.y - pillPosInRoot.y,
+                                        ) {
+                                            drawLayer(tileBackdropLayer)
+                                        }
+                                    }
+                                },
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    if (isFrosted) {
+                                        listOf(Color.White.copy(alpha = 0.44f), Color(0xFFEAF3FF).copy(alpha = 0.28f))
+                                    } else {
+                                        listOf(Color.White.copy(alpha = 0.20f), Color(0xFFEAF4FF).copy(alpha = 0.08f))
+                                    },
+                                ),
+                            )
+                            .border(
+                                width = 0.85.dp,
+                                brush = Brush.linearGradient(
+                                    0.0f to Color.White.copy(alpha = 0.85f),
+                                    0.5f to Color.White.copy(alpha = 0.18f),
+                                    1.0f to Color.White.copy(alpha = 0.65f),
+                                ),
+                                shape = pillShape,
+                            ),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Text(
+            text = label,
+            fontSize = 13.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) activeInk else MiuixTheme.colorScheme.onSurface,
+        )
+    }
+}
+
 /**
- * Luminous Apple iOS 26/27 Sapphire-Cyan-Indigo Glass Wave Wallpaper Backdrop for the live preview.
- * High-contrast fluid gradients and crisp studio grid lines maximize visible Snell edge bending,
- * convex lens magnification, and RGB prism dispersion inside the live glass pill.
+ * Native HyperOS 4 Visual Style glossy pearl-sky-cobalt ribbon wallpaper artwork.
  */
 @Composable
-private fun AppleLiquidGlassBannerArtwork(
-    dark: Boolean,
+private fun HyperOs4WaveBackdrop(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Nothing Phone Monochrome Industrial backdrop
         drawRect(
             brush = Brush.linearGradient(
-                colors = if (dark) {
-                    listOf(Color(0xFF080808), Color(0xFF141414), Color(0xFF0A0A0A))
-                } else {
-                    listOf(Color(0xFFECECEC), Color(0xFFF7F7F7), Color(0xFFE3E3E3))
-                },
+                colors = listOf(Color(0xFFEBF2FA), Color(0xFFD6E6F8), Color(0xFF91C8F8)),
                 start = Offset(0f, 0f),
                 end = Offset(w, h),
             ),
         )
-        // Precision Swiss architectural grid lines
-        val gridColor = if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.07f)
-        val step = 18.dp.toPx()
-        var gx = step * 0.5f
-        while (gx < w) {
-            drawLine(color = gridColor, start = Offset(gx, 0f), end = Offset(gx, h), strokeWidth = 1f)
-            gx += step
-        }
-        var gy = step * 0.5f
-        while (gy < h) {
-            drawLine(color = gridColor, start = Offset(0f, gy), end = Offset(w, gy), strokeWidth = 1f)
-            gy += step
-        }
-
-        // Monochrome brushed titanium wave
-        val topWave = Path().apply {
-            moveTo(-w * 0.05f, h * 0.24f)
-            cubicTo(w * 0.28f, -h * 0.08f, w * 0.56f, h * 0.58f, w * 1.06f, h * 0.16f)
-            lineTo(w * 1.06f, h * 0.62f)
-            cubicTo(w * 0.62f, h * 0.88f, w * 0.28f, h * 0.30f, -w * 0.05f, h * 0.60f)
+        val lowerWave = Path().apply {
+            moveTo(-w * 0.08f, h * 0.56f)
+            cubicTo(w * 0.24f, h * 0.30f, w * 0.64f, h * 0.84f, w * 1.08f, h * 0.44f)
+            lineTo(w * 1.08f, h * 1.08f)
+            lineTo(-w * 0.08f, h * 1.08f)
             close()
         }
         drawPath(
-            path = topWave,
+            path = lowerWave,
             brush = Brush.linearGradient(
-                colors = if (dark) {
-                    listOf(Color(0xFF262626), Color(0xFF454545), Color(0xFF1C1C1C))
-                } else {
-                    listOf(Color(0xFFC8C8C8), Color(0xFF9E9E9E), Color(0xFFD6D6D6))
-                },
-                start = Offset(0f, h * 0.10f),
-                end = Offset(w, h * 0.85f),
+                colors = listOf(Color(0xFF0A7AFF), Color(0xFF3FA6FF), Color(0xFF8CD5FF)),
+                start = Offset(0f, h * 0.45f),
+                end = Offset(w, h),
             ),
         )
-        // High-contrast obsidian/silver diagonal swoop
-        val deepArc = Path().apply {
-            moveTo(w * 0.10f, h * 1.08f)
-            cubicTo(w * 0.34f, h * 0.38f, w * 0.66f, h * 0.64f, w * 0.94f, -h * 0.10f)
+        val ribbonArc = Path().apply {
+            moveTo(-w * 0.06f, h * 0.14f)
+            cubicTo(w * 0.26f, h * 0.28f, w * 0.52f, h * 0.72f, w * 0.96f, h * 0.96f)
         }
         drawPath(
-            path = deepArc,
+            path = ribbonArc,
             brush = Brush.linearGradient(
-                colors = if (dark) {
-                    listOf(Color(0xFF1F1F1F), Color(0xFFD4D4D4), Color(0xFF3A3A3A))
-                } else {
-                    listOf(Color(0xFF2B2B2B), Color(0xFF707070), Color(0xFFCFCFCF))
-                },
-                start = Offset(w * 0.10f, h),
-                end = Offset(w * 0.94f, 0f),
+                colors = listOf(Color(0xFF062C7A), Color(0xFF1D80F5), Color(0xFF83D0FF)),
+                start = Offset(0f, h * 0.12f),
+                end = Offset(w, h),
             ),
-            style = Stroke(width = h * 0.18f, cap = StrokeCap.Round),
+            style = Stroke(width = w * 0.16f, cap = StrokeCap.Round),
         )
-        // Signature Nothing Red razor highlight arc
-        val glowArc = Path().apply {
-            moveTo(-w * 0.04f, h * 0.82f)
-            cubicTo(w * 0.32f, h * 0.46f, w * 0.66f, h * 0.90f, w * 1.04f, h * 0.44f)
+        val darkCrest = Path().apply {
+            moveTo(w * 0.88f, -h * 0.06f)
+            cubicTo(w * 0.70f, h * 0.36f, w * 0.94f, h * 0.66f, w * 0.76f, h * 1.06f)
         }
         drawPath(
-            path = glowArc,
-            color = IosPalette.nothingRed.copy(alpha = if (dark) 0.78f else 0.72f),
-            style = Stroke(width = h * 0.055f, cap = StrokeCap.Round),
+            path = darkCrest,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0xFF041438), Color(0xFF1358C6), Color(0xFF5CB6FF)),
+            ),
+            style = Stroke(width = w * 0.09f, cap = StrokeCap.Round),
         )
     }
 }
+
 
 

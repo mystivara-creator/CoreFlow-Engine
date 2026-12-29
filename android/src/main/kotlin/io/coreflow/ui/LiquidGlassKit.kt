@@ -153,11 +153,11 @@ internal object IosPalette {
 
     fun blue(dark: Boolean) = if (dark) Color(0xFF277AF7) else Color(0xFF3482FF)
     fun green(dark: Boolean) = if (dark) Color(0xFF30D158) else Color(0xFF24A84E)
-    fun indigo(dark: Boolean) = if (dark) Color(0xFF5E8BFF) else Color(0xFF3B6BE0)
-    fun orange(dark: Boolean) = if (dark) Color(0xFFFF9F0A) else Color(0xFFD97706)
+    fun indigo(dark: Boolean) = if (dark) Color(0xFF9EA6B2) else Color(0xFF5E6672)
+    fun orange(dark: Boolean) = if (dark) Color(0xFFE5A13E) else Color(0xFFC47A12)
     fun red(dark: Boolean) = if (dark) Color(0xFFF12522) else Color(0xFFD93025)
-    fun teal(dark: Boolean) = if (dark) Color(0xFF4CC2B0) else Color(0xFF1F8A7C)
-    fun purple(dark: Boolean) = if (dark) Color(0xFF9E8CFF) else Color(0xFF6B5CE7)
+    fun teal(dark: Boolean) = if (dark) Color(0xFF96A0AC) else Color(0xFF5A636E)
+    fun purple(dark: Boolean) = if (dark) Color(0xFFA4ACB8) else Color(0xFF636B78)
     fun pink(dark: Boolean) = if (dark) Color(0xFFF12522) else Color(0xFFD93025)
     fun gray(dark: Boolean) = if (dark) Color(0xFF8E8E93) else Color(0xFF76767A)
 }
@@ -536,10 +536,10 @@ internal fun HyperOsFloatingPillNavBar(
     val pillShape = RoundedCornerShape(999.dp)
     val activeInk = MiuixTheme.colorScheme.onSurface
     val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val dockHeight = 58.dp
-    val indicatorBaseHeight = 50.dp
+    val dockHeight = 62.dp
+    val indicatorBaseHeight = 52.dp
     val dockHeightPx = with(density) { dockHeight.toPx() }
-    val dockInsetPx = with(density) { 4.dp.toPx() }
+    val dockInsetPx = with(density) { 5.dp.toPx() }
 
     Box(
         modifier = Modifier
@@ -799,7 +799,7 @@ internal fun HyperOsFloatingPillNavBar(
                                         .matchParentSize()
                                         .background(glassVeilBrush)
                                         .border(
-                                            BorderStroke(if (isFrostedGlass) 0.9.dp else 1.2.dp, capsuleRimBrush),
+                                            BorderStroke(0.6.dp, capsuleRimBrush),
                                             pillShape,
                                         ),
                                 )
@@ -989,7 +989,7 @@ internal fun HyperOsFloatingPillNavBar(
                                                     imageVector = tab.icon,
                                                     contentDescription = tab.label,
                                                     tint = contentTint,
-                                                    modifier = Modifier.size(20.dp),
+                                                    modifier = Modifier.size(22.dp),
                                                 )
                                                 if (tab.badgeCount > 0) {
                                                     Box(
@@ -1011,10 +1011,10 @@ internal fun HyperOsFloatingPillNavBar(
                                                     }
                                                 }
                                             }
-                                            Spacer(Modifier.height(2.dp))
+                                            Spacer(Modifier.height(2.5.dp))
                                             Text(
                                                 text = tab.label,
-                                                fontSize = if (latchedShowSearchOrb) 9.5.sp else 10.sp,
+                                                fontSize = if (latchedShowSearchOrb) 10.sp else 10.5.sp,
                                                 letterSpacing = if (latchedShowSearchOrb) (-0.15).sp else 0.sp,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 color = contentTint,
@@ -2301,14 +2301,19 @@ internal fun IosIconBadge(
     modifier: Modifier = Modifier,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val accent = tint ?: IosPalette.blue(dark)
-    val isAlertRed = accent == IosPalette.nothingRed || accent == IosPalette.red(dark)
+    val isAlertRed = tint == IosPalette.nothingRed || tint == IosPalette.red(dark)
+    val isPrimaryBlue = tint == IosPalette.blue(dark)
     val shape = RoundedCornerShape(10.dp)
     val bgColor = when {
-        isAlertRed -> accent.copy(alpha = if (dark) 0.22f else 0.14f)
-        else -> accent.copy(alpha = if (dark) 0.16f else 0.12f)
+        isAlertRed -> IosPalette.red(dark).copy(alpha = if (dark) 0.20f else 0.12f)
+        isPrimaryBlue -> IosPalette.blue(dark).copy(alpha = if (dark) 0.18f else 0.12f)
+        else -> MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
     }
-    val iconColor = accent
+    val iconColor = when {
+        isAlertRed -> IosPalette.red(dark)
+        isPrimaryBlue -> IosPalette.blue(dark)
+        else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.88f)
+    }
     Box(
         modifier = modifier
             .size(30.dp)

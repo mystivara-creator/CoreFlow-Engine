@@ -795,20 +795,24 @@ fun HomeTab(
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
+                        val statusCircleAccent = when {
+                            !isRunning -> redInk
+                            isPaused || isThermalGuard -> orangeInk
+                            else -> MiuixTheme.colorScheme.onSurface
+                        }
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .size(50.dp)
+                                .size(46.dp)
                                 .clip(CircleShape)
-                                .border(1.5.dp, dotColor.copy(alpha = 0.35f), CircleShape)
-                                .background(dotColor.copy(alpha = 0.12f)),
+                                .background(statusCircleAccent.copy(alpha = if (isRunning && !isPaused && !isThermalGuard) 0.08f else 0.14f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = if (isPaused) MiuixIcons.Pause else MiuixIcons.Ok,
                                 contentDescription = null,
-                                tint = dotColor,
-                                modifier = Modifier.size(24.dp),
+                                tint = statusCircleAccent,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
 
@@ -816,13 +820,13 @@ fun HomeTab(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(end = 58.dp),
+                                    .padding(end = 56.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(9.dp)
+                                        .size(8.dp)
                                         .clip(CircleShape)
                                         .background(dotColor),
                                 )
@@ -844,11 +848,12 @@ fun HomeTab(
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(end = 58.dp),
+                                modifier = Modifier.padding(end = 56.dp),
                             )
 
-                            // Compact Live Badges: Refresh Hz + Co-Pilot Knobs + Pillars
+                            // Compact Live Badges: Restrained Neutral HyperOS 4 Pills
                             Spacer(Modifier.height(10.dp))
+                            val neutralBadgeInk = MiuixTheme.colorScheme.onSurfaceSecondary
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -856,7 +861,7 @@ fun HomeTab(
                                 val hz = status?.hardware?.refreshHz ?: 60
                                 HeroStatusBadge(
                                     text = "$hz Hz",
-                                    accent = blueInk,
+                                    accent = neutralBadgeInk,
                                 )
                                 val discovered = status?.semanticKnobsDiscovered ?: 0
                                 val activeKnobs = status?.semanticKnobsActive ?: 0
@@ -868,22 +873,23 @@ fun HomeTab(
                                     } else {
                                         strings.copilotStandby
                                     },
-                                    accent = indigoInk,
+                                    accent = neutralBadgeInk,
                                 )
                                 HeroStatusBadge(
                                     text = status?.let { "${it.activePillars}/4 Pillars" } ?: "--/4",
-                                    accent = tealInk,
+                                    accent = neutralBadgeInk,
                                 )
                             }
                         }
                     }
 
-                    // Uniform 4-Metric Row
+                    // Uniform 4-Metric Row (Restrained HyperOS 4 neutral accents; amber/red only on heat)
                     Spacer(Modifier.height(14.dp))
+                    val neutralMetricInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     val tempColor = when {
                         (status?.socTempCelsius ?: 0f) >= 50f -> redInk
                         (status?.socTempCelsius ?: 0f) >= 41f -> orangeInk
-                        else -> tealInk
+                        else -> neutralMetricInk
                     }
                     Row(
                         modifier = Modifier
@@ -903,7 +909,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Render",
                             value = status?.let { "${(it.renderPressure * 100f).toInt().coerceIn(0, 100)}%" } ?: "--",
-                            accent = purpleInk,
+                            accent = neutralMetricInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -911,7 +917,7 @@ fun HomeTab(
                         MetricPill(
                             label = "UClamp",
                             value = status?.let { "${it.uclampMin}" } ?: "--",
-                            accent = indigoInk,
+                            accent = neutralMetricInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -919,7 +925,7 @@ fun HomeTab(
                         MetricPill(
                             label = "Headroom",
                             value = status?.let { "${(it.capacityScale * 100f).toInt().coerceIn(0, 100)}%" } ?: "--",
-                            accent = blueInk,
+                            accent = neutralMetricInk,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight(),
@@ -1582,7 +1588,11 @@ private fun PillarChip(
     modifier: Modifier = Modifier,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val dotColor = if (active) IosPalette.green(dark) else IosPalette.gray(dark)
+    val dotColor = if (active) {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+    } else {
+        IosPalette.gray(dark).copy(alpha = 0.45f)
+    }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
