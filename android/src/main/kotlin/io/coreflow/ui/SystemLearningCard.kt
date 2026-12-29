@@ -1,9 +1,6 @@
 package io.coreflow.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,9 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,16 +15,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.coreflow.CoreFlowManager
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private data class LearningStepCopy(
@@ -42,55 +36,42 @@ private data class LearningStepCopy(
 
 private val LEARNING_STEP_COPY = mapOf(
     "hardware_baseline" to LearningStepCopy(
-        titleId = "1. Pemetaan Hardware & Baseline OEM",
-        titleEn = "1. Hardware & OEM Baseline Mapping",
-        descId = "Membaca SoC, kernel (termasuk Umbrella Kernel), CPU/GPU, ZRAM, serta mengunci baseline swappiness & MGLRU pabrikan agar rollback selalu 100% utuh.",
-        descEn = "Reads SoC, kernel (including Umbrella Kernel), CPU/GPU, ZRAM, and snapshots factory swappiness & MGLRU baselines for 100% lossless rollback.",
+        titleId = "Pemetaan Hardware & Baseline OEM",
+        titleEn = "Hardware & OEM Baseline Mapping",
+        descId = "Membaca SoC, kernel, CPU/GPU, ZRAM, serta mengunci baseline pabrikan untuk rollback 100% utuh.",
+        descEn = "Snapshots SoC, kernel, CPU/GPU, ZRAM, and factory baselines for 100% lossless rollback.",
     ),
     "thermal_characterization" to LearningStepCopy(
-        titleId = "2. Karakterisasi Termal & Daya Sasis",
-        titleEn = "2. Thermal & Chassis Power Characterization",
-        descId = "Mempelajari laju panas sasis, hambatan termal (R_theta), dan batas daya berkelanjutan (mW) untuk memperhalus pengendalian suhu secara mandiri.",
-        descEn = "Learns chassis heating rate, thermal resistance (R_theta), and sustainable power budget (mW) to sharpen live thermal pacing.",
+        titleId = "Karakterisasi Termal & Daya Sasis",
+        titleEn = "Thermal & Chassis Power Characterization",
+        descId = "Mempelajari laju panas sasis, hambatan termal, dan batas daya berkelanjutan.",
+        descEn = "Learns chassis heating rate, thermal resistance, and sustainable power budget.",
     ),
     "silicon_edp_profiling" to LearningStepCopy(
-        titleId = "3. Pemetaan Kurva Efisiensi Silikon (EDP)",
-        titleEn = "3. Silicon Efficiency Curve (EDP) Profiling",
-        descId = "Mengamati titik efisiensi terbaik antara frekuensi CPU/GPU dan konsumsi daya pada perangkat ini.",
-        descEn = "Observes the optimal efficiency knee between CPU/GPU frequencies and power draw on this silicon.",
+        titleId = "Kurva Efisiensi Silikon (EDP)",
+        titleEn = "Silicon Efficiency Curve (EDP)",
+        descId = "Mengamati titik efisiensi optimal antara frekuensi CPU/GPU dan konsumsi daya.",
+        descEn = "Profiles the efficiency knee between CPU/GPU frequencies and power draw.",
     ),
     "memory_storage_baseline" to LearningStepCopy(
-        titleId = "4. Observasi Pola Memori, ZRAM & Storage",
-        titleEn = "4. Memory, ZRAM & Storage Pattern Observation",
-        descId = "Merekam pola penggunaan RAM, refault file, direct reclaim, dan ZRAM agar koreksi memori otomatis mencegah thrashing.",
-        descEn = "Records live RAM pressure, file refaults, direct reclaim, and ZRAM patterns so self-correcting VM tuning prevents thrashing.",
+        titleId = "Pola Memori, ZRAM & Storage",
+        titleEn = "Memory, ZRAM & Storage Baseline",
+        descId = "Merekam pola tekanan RAM, refault file, dan ZRAM agar koreksi VM mencegah thrashing.",
+        descEn = "Observes RAM pressure, file refaults, and ZRAM patterns to prevent thrashing.",
     ),
     "usage_app_dna" to LearningStepCopy(
-        titleId = "5. Pembelajaran Kebiasaan & App DNA Pengguna",
-        titleEn = "5. User Habits & App DNA Learning",
-        descId = "Mengamati aplikasi yang sering dibuka di berbagai waktu, pola scroll/gaming, dan ritme frame layar.",
-        descEn = "Learns frequently used apps across daily periods, interactive vs gaming habits, and natural display frame cadence.",
+        titleId = "Kebiasaan & App DNA Pengguna",
+        titleEn = "Usage Habits & App DNA",
+        descId = "Mempelajari aplikasi yang sering dibuka, pola scroll/gaming, dan ritme layar.",
+        descEn = "Learns frequently used apps, scroll/gaming habits, and natural display cadence.",
     ),
     "autonomous_readiness" to LearningStepCopy(
-        titleId = "6. Validasi Kalibrasi & Evaluasi Mandiri 6 Jam",
-        titleEn = "6. Calibration Validation & 6h Self-Evaluation",
-        descId = "CoreFlow sudah aktif mengoptimasi sejak awal; setelah 24–48 jam kalibrasi selesai, daemon beralih ke audit & koreksi drift otomatis setiap 6 jam.",
-        descEn = "CoreFlow is already actively tuning; once 24–48h calibration completes, it graduates to continuous 6-hour drift self-correction.",
+        titleId = "Validasi Kalibrasi & Evaluasi 6 Jam",
+        titleEn = "Calibration Validation & 6h Self-Evaluation",
+        descId = "Setelah kalibrasi 24–48 jam selesai, daemon beralih ke evaluasi drift otomatis tiap 6 jam.",
+        descEn = "Graduates to continuous 6-hour drift self-evaluation once 24–48h calibration completes.",
     ),
 )
-
-private fun formatTriggerLabel(trigger: String, prevVersion: String, isId: Boolean): String = when (trigger) {
-    "fresh_install" -> if (isId) "Instalasi Baru" else "Fresh Install"
-    "version_upgrade" -> if (prevVersion.isNotBlank()) {
-        if (isId) "Upgrade v$prevVersion" else "From v$prevVersion"
-    } else {
-        if (isId) "Pembaruan" else "Upgraded"
-    }
-    "kernel_changed" -> if (isId) "Kernel Baru" else "Kernel Changed"
-    "rom_changed" -> if (isId) "ROM Baru" else "ROM Updated"
-    "manual_restart" -> if (isId) "Kalibrasi Ulang" else "Recalibrating"
-    else -> if (isId) "Kalibrasi" else "Calibration"
-}
 
 private fun formatRemainingText(remainingSec: Long, isId: Boolean): String {
     if (remainingSec <= 0L) {
@@ -114,270 +95,138 @@ fun SystemLearningCard(
     onRestart: () -> Unit,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val blueInk = IosPalette.blue(dark)
-    val greenInk = IosPalette.green(dark)
-    val orangeInk = IosPalette.orange(dark)
+    val warnInk = IosPalette.orange(dark)
     var expanded by remember(learning.active) { mutableStateOf(false) }
 
-    if (learning.active) {
-        val currentStep = learning.steps.firstOrNull { it.id == learning.currentStepId }
-            ?: learning.steps.firstOrNull { it.status == "in_progress" }
-        val currentCopy = currentStep?.let { LEARNING_STEP_COPY[it.id] }
-        val currentTitle = currentCopy?.let { if (isIndonesian) it.titleId else it.titleEn }
-            ?: currentStep?.id.orEmpty()
-
-        IosGroupedCard(
-            insideMargin = PaddingValues(16.dp),
-            onClick = { expanded = !expanded },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (isIndonesian) "Kalibrasi Aktif" else "Active Calibration",
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "${learning.overallProgressPct}%",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = blueInk,
-                    )
-                    Text(
-                        text = if (expanded) "⌃" else "⌄",
-                        fontSize = 14.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = if (isIndonesian) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp),
+    ) {
+        if (learning.active) {
+            val progressFraction = (learning.overallProgressPct.coerceIn(0, 100)) / 100f
+            BasicComponent(
+                title = if (isIndonesian) "Kalibrasi Aktif" else "Active Calibration",
+                summary = if (isIndonesian) {
                     "Langkah ${learning.completedSteps}/${learning.totalSteps} · ${formatRemainingText(learning.remainingSec, true)}"
                 } else {
                     "Step ${learning.completedSteps}/${learning.totalSteps} · ${formatRemainingText(learning.remainingSec, false)}"
                 },
-                fontSize = 12.5.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                onClick = { expanded = !expanded },
+                endActions = {
+                    Text(
+                        text = "${learning.overallProgressPct}%",
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium,
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                },
             )
-
-            Spacer(Modifier.height(10.dp))
-
-            val progressFraction = (learning.overallProgressPct.coerceIn(4, 100)) / 100f
-            Box(
+            LinearProgressIndicator(
+                progress = progressFraction.coerceIn(0.02f, 1f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progressFraction)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(blueInk),
-                )
-            }
-
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            )
             if (expanded) {
                 if (learning.steps.isNotEmpty()) {
-                    Spacer(Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         learning.steps.forEach { step ->
                             LearningStepRow(
                                 step = step,
                                 isIndonesian = isIndonesian,
-                                blueInk = blueInk,
-                                greenInk = greenInk,
                             )
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
                 }
-
-                Spacer(Modifier.height(12.dp))
-
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IosSecondaryButton(
+                    TextButton(
                         text = if (isIndonesian) "Selesaikan" else "Finish",
                         onClick = onSkip,
                         enabled = !busy,
-                        height = 36.dp,
-                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        insideMargin = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                     )
                 }
             }
-        }
-    } else {
-        val accent = if (learning.selfEvaluation.driftDetected) orangeInk else greenInk
-        IosGroupedCard(
-            insideMargin = PaddingValues(16.dp),
-            onClick = { expanded = !expanded },
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(accent),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = if (isIndonesian) "Evaluasi Mandiri Aktif" else "Autonomous Self-Evaluation",
-                            style = MiuixTheme.textStyles.body2,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(accent.copy(alpha = 0.16f))
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = "${learning.selfEvaluation.healthScore}/100",
-                                style = MiuixTheme.textStyles.footnote1,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                    Text(
-                        text = learning.selfEvaluation.summary.ifBlank {
-                            if (isIndonesian) {
-                                "Kalibrasi selesai · evaluasi & koreksi berkala setiap 6 jam"
-                            } else {
-                                "Calibration complete · self-evaluating every 6h"
-                            }
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    if (learning.selfEvaluation.driftDetected) {
-                        Spacer(Modifier.height(6.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (learning.selfEvaluation.memoryDriftDetected) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(orangeInk.copy(alpha = 0.14f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = if (isIndonesian) "Drift Memori · Preload Dijeda" else "Memory Drift · Preload Paused",
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = orangeInk,
-                                    )
-                                }
-                            }
-                            if (learning.selfEvaluation.thermalDriftDetected) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(orangeInk.copy(alpha = 0.14f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = if (isIndonesian) "Drift Termal · Headroom Diredam" else "Thermal Drift · Headroom Damped",
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = orangeInk,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (isIndonesian) "Audit pemulihan otomatis tiap 15 menit" else "Auto-recovery re-audit every 15 min",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                Text(
-                    text = if (expanded) "▲" else "▼",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-
-            if (expanded && learning.steps.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (isIndonesian) {
-                            "Jejak (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount}x eval"
+        } else {
+            val driftDetected = learning.selfEvaluation.driftDetected
+            val summaryText = buildString {
+                append(
+                    learning.selfEvaluation.summary.ifBlank {
+                        if (isIndonesian) {
+                            "Evaluasi & koreksi berkala setiap 6 jam"
                         } else {
-                            "Trail (${learning.completedSteps}/${learning.totalSteps}) · ${learning.selfEvaluation.evalCount} evals"
-                        },
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                            .clickable(enabled = !busy, onClick = onRestart)
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (isIndonesian) "Kalibrasi Ulang" else "Recalibrate",
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontWeight = FontWeight.SemiBold,
-                            color = blueInk,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                            "Self-evaluating every 6h"
+                        }
+                    },
+                )
+                if (learning.selfEvaluation.memoryDriftDetected) {
+                    append(if (isIndonesian) " · Drift memori" else " · Memory drift")
                 }
-                Spacer(Modifier.height(8.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (learning.selfEvaluation.thermalDriftDetected) {
+                    append(if (isIndonesian) " · Drift termal" else " · Thermal drift")
+                }
+            }
+            BasicComponent(
+                title = if (isIndonesian) "Evaluasi Mandiri" else "Self-Evaluation",
+                summary = summaryText,
+                onClick = { expanded = !expanded },
+                endActions = {
+                    Text(
+                        text = "${learning.selfEvaluation.healthScore}/100",
+                        style = MiuixTheme.textStyles.body2,
+                        fontWeight = FontWeight.Medium,
+                        color = if (driftDetected) warnInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                },
+            )
+            if (expanded && learning.steps.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     learning.steps.forEach { step ->
                         LearningStepRow(
                             step = step,
                             isIndonesian = isIndonesian,
-                            blueInk = blueInk,
-                            greenInk = greenInk,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (isIndonesian) {
+                                "${learning.completedSteps}/${learning.totalSteps} langkah · ${learning.selfEvaluation.evalCount}x eval"
+                            } else {
+                                "${learning.completedSteps}/${learning.totalSteps} steps · ${learning.selfEvaluation.evalCount} evals"
+                            },
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(
+                            text = if (isIndonesian) "Kalibrasi Ulang" else "Recalibrate",
+                            onClick = onRestart,
+                            enabled = !busy,
+                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                         )
                     }
                 }
@@ -390,79 +239,55 @@ fun SystemLearningCard(
 private fun LearningStepRow(
     step: CoreFlowManager.SystemLearningStep,
     isIndonesian: Boolean,
-    blueInk: Color,
-    greenInk: Color,
 ) {
     val copy = LEARNING_STEP_COPY[step.id]
     val title = copy?.let { if (isIndonesian) it.titleId else it.titleEn } ?: step.id
     val desc = copy?.let { if (isIndonesian) it.descId else it.descEn }.orEmpty()
     val isDone = step.status == "completed"
     val isCurrent = step.status == "in_progress"
-    val dotColor = when {
-        isDone -> greenInk
-        isCurrent -> blueInk
-        else -> MiuixTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+    val stateLabel = when {
+        isDone -> if (isIndonesian) "Selesai" else "Done"
+        isCurrent -> "${step.progressPct}%"
+        else -> if (isIndonesian) "Menunggu" else "Pending"
+    }
+    val stateColor = when {
+        isCurrent -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                if (isCurrent) blueInk.copy(alpha = 0.09f)
-                else MiuixTheme.colorScheme.onSurface.copy(alpha = 0.04f),
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-            )
             Text(
                 text = title,
-                style = MiuixTheme.textStyles.footnote1,
-                fontWeight = FontWeight.SemiBold,
+                style = MiuixTheme.textStyles.body2,
+                fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = when {
-                    isDone -> if (isIndonesian) "Selesai" else "Done"
-                    isCurrent -> "${step.progressPct}%"
-                    else -> if (isIndonesian) "Menunggu" else "Pending"
-                },
+                text = stateLabel,
                 style = MiuixTheme.textStyles.footnote1,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isDone) greenInk else if (isCurrent) blueInk else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontWeight = FontWeight.Medium,
+                color = stateColor,
                 maxLines = 1,
-                softWrap = false,
             )
         }
         if (desc.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
             Text(
                 text = desc,
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                lineHeight = 16.sp,
-            )
-        }
-        if (step.detail.isNotBlank()) {
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = step.detail,
-                style = MiuixTheme.textStyles.footnote1,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.80f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -35,14 +35,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -63,15 +59,36 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.BlendColorEntry
+import top.yukonga.miuix.kmp.blur.BlurDefaults
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Activity
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.MiHome
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.icon.symbol.Settings
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
@@ -553,23 +570,29 @@ fun CoreFlowApp(
             strings.subSettings,
         )
 
+        val homeIcon = MiuixIcons.Symbol.MiHome.toImageVector()
+        val controlIcon = MiuixIcons.Symbol.Tune.toImageVector()
+        val liveIcon = MiuixIcons.Symbol.Activity.toImageVector()
+        val appsIcon = MiuixIcons.Symbol.GridView.toImageVector()
+        val settingsIcon = MiuixIcons.Symbol.Settings.toImageVector()
+
         val navTabs = buildList {
-            add(NavTabSpec(0, HyperOs4Icons.Home, strings.tabHome))
+            add(NavTabSpec(0, homeIcon, strings.tabHome))
             add(
                 NavTabSpec(
                     1,
-                    HyperOs4Icons.Control,
+                    controlIcon,
                     strings.tabControl,
                     badgeCount = if (proMode && navBadgesEnabled) (status?.semanticKnobsActive ?: 0) else 0,
                 ),
             )
             if (proMode) {
-                add(NavTabSpec(2, HyperOs4Icons.LiveAi, strings.tabLive))
+                add(NavTabSpec(2, liveIcon, strings.tabLive))
             }
             add(
                 NavTabSpec(
                     3,
-                    HyperOs4Icons.Apps,
+                    appsIcon,
                     strings.tabApps,
                     badgeCount = if (navBadgesEnabled) excludedCount else 0,
                 ),
@@ -577,7 +600,7 @@ fun CoreFlowApp(
             add(
                 NavTabSpec(
                     4,
-                    HyperOs4Icons.Settings,
+                    settingsIcon,
                     strings.tabSettings,
                     badgeCount = if (navBadgesEnabled && (updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
                             updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE)
@@ -603,7 +626,7 @@ fun CoreFlowApp(
             val targetPage = navTabs.indexOfFirst { it.index == tabIndex }.coerceIn(0, navTabs.lastIndex)
             if (pagerState.currentPage != targetPage || pagerState.currentPageOffsetFraction != 0f) {
                 scope.launch {
-                    pagerState.scrollToPage(targetPage)
+                    pagerState.animateScrollToPage(targetPage)
                 }
             }
         }
@@ -632,76 +655,109 @@ fun CoreFlowApp(
             }
         }
 
-        val pagerProgressProvider = remember(pagerState, navTabs.size) {
-            {
-                (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-                    .coerceIn(0f, (navTabs.size - 1).coerceAtLeast(0).toFloat())
-            }
-        }
-        val isPagerScrollingProvider = remember(pagerState) {
-            { pagerState.isScrollInProgress }
-        }
-        val backdropLayer = rememberGraphicsLayer()
-        var contentPosInRoot by remember { mutableStateOf(Offset.Zero) }
         val surfaceColor = MiuixTheme.colorScheme.surface
+        val blurSupported = isRuntimeShaderSupported()
+        val blurActive = advancedTextures && blurSupported
+        val backdrop = if (blurActive) {
+            rememberLayerBackdrop(backgroundColor = surfaceColor)
+        } else {
+            null
+        }
         val isFrostedGlass = glassStyleIndex == 1
 
         Scaffold(
             containerColor = surfaceColor,
             topBar = {
-                TopAppBar(
+                GlassTopAppBar(
                     title = tabTitles[selectedTab],
-                    color = Color.Transparent,
+                    progressiveBlur = blurActive,
+                    backdrop = backdrop,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IosLiquidGlassCircleButton(
-                            icon = HyperOs4Icons.Refresh,
-                            contentDescription = "Refresh",
+                        GlassIconButton(
                             onClick = { triggerPullRefresh() },
-                            size = 38.dp,
-                            iconSize = 19.dp,
-                            modifier = Modifier.padding(end = 14.dp),
-                        )
+                        ) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
+                                contentDescription = "Refresh",
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
                     },
                 )
             },
             bottomBar = {
-                if (floatingNavBar) {
-                    HyperOsFloatingPillNavBar(
-                        tabs = navTabs,
-                        selectedIndex = selectedTab,
-                        pagerProgressProvider = pagerProgressProvider,
-                        backdropLayer = backdropLayer,
-                        contentPosInRoot = contentPosInRoot,
-                        advancedTextures = advancedTextures,
-                        isFrostedGlass = isFrostedGlass,
-                        onSelect = { selectTab(it) },
-                        isPagerScrollingProvider = isPagerScrollingProvider,
-                        showSearchOrb = selectedTab == 3,
-                        isSearchActive = isAppSearchActive,
-                        searchQuery = appSearchQuery,
-                        onSearchQueryChange = { appSearchQuery = it },
-                        onSearchOpen = { isAppSearchActive = true },
-                        onSearchClose = { isAppSearchActive = false },
-                    )
-                } else if (selectedTab == 3 && isAppSearchActive) {
+                if (selectedTab == 3 && isAppSearchActive) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
+                        val searchFallbackLayer = rememberGraphicsLayer()
                         IosLiquidGlassKeyboardSearchBar(
                             query = appSearchQuery,
                             onQueryChange = { appSearchQuery = it },
                             onClose = { isAppSearchActive = false },
-                            backdropLayer = backdropLayer,
-                            contentPosInRoot = contentPosInRoot,
-                            advancedTextures = advancedTextures,
+                            backdropLayer = searchFallbackLayer,
+                            contentPosInRoot = Offset.Zero,
+                            advancedTextures = false,
                             isFrostedGlass = isFrostedGlass,
                         )
                     }
+                } else if (floatingNavBar) {
+                    val glassItems = remember(navTabs) {
+                        navTabs.map { tab ->
+                            GlassNavigationItem(
+                                icon = tab.icon,
+                                label = tab.label,
+                                badge = if (tab.badgeCount > 0) {
+                                    {
+                                        Badge {
+                                            Text(if (tab.badgeCount > 99) "99+" else "${tab.badgeCount}")
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                    GlassNavigationBar(
+                        items = glassItems,
+                        selectedIndex = pagerState.currentPage.coerceIn(0, navTabs.lastIndex),
+                        onSelect = { pageIdx ->
+                            navTabs.getOrNull(pageIdx)?.let { selectTab(it.index) }
+                        },
+                        backdrop = backdrop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        trailingAction = if (selectedTab == 3) {
+                            {
+                                GlassIconButton(
+                                    onClick = { isAppSearchActive = true },
+                                    backdrop = backdrop,
+                                    inheritTopBarMaterial = false,
+                                    size = GlassNavigationBarDefaults.Height,
+                                ) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                                        contentDescription = "Search apps",
+                                        tint = if (appSearchQuery.isNotBlank()) {
+                                            MiuixTheme.colorScheme.primary
+                                        } else {
+                                            MiuixTheme.colorScheme.onBackground
+                                        },
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    )
                 } else {
+                    val barColor = if (blurActive && backdrop != null) Color.Transparent else surfaceColor
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (selectedTab == 3) {
                             Box(
@@ -710,29 +766,54 @@ fun CoreFlowApp(
                                     .padding(end = 16.dp, bottom = 10.dp),
                                 contentAlignment = Alignment.CenterEnd,
                             ) {
-                                val darkMode = surfaceColor.luminance() < 0.5f
-                                IosLiquidGlassCircleButton(
-                                    icon = HyperOs4Icons.Search,
-                                    contentDescription = "Search apps",
+                                GlassIconButton(
                                     onClick = { isAppSearchActive = true },
-                                    tint = if (appSearchQuery.isNotBlank()) IosPalette.blue(darkMode) else MiuixTheme.colorScheme.onSurface,
+                                    backdrop = backdrop,
+                                    inheritTopBarMaterial = false,
                                     size = 52.dp,
-                                    iconSize = 20.dp,
-                                    backdropLayer = backdropLayer,
-                                    contentPosInRoot = contentPosInRoot,
-                                    advancedTextures = advancedTextures,
-                                    isFrostedGlass = isFrostedGlass,
-                                )
+                                ) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                                        contentDescription = "Search apps",
+                                        tint = if (appSearchQuery.isNotBlank()) {
+                                            MiuixTheme.colorScheme.primary
+                                        } else {
+                                            MiuixTheme.colorScheme.onBackground
+                                        },
+                                    )
+                                }
                             }
                         }
-                        NavigationBar {
-                            for (tab in navTabs) {
-                                NavigationBarItem(
-                                    selected = selectedTab == tab.index,
-                                    onClick = { selectTab(tab.index) },
-                                    icon = tab.icon,
-                                    label = tab.label,
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (blurActive && backdrop != null) {
+                                        Modifier.textureBlur(
+                                            backdrop = backdrop,
+                                            shape = RectangleShape,
+                                            blurRadius = 25f,
+                                            colors = BlurDefaults.blurColors(
+                                                blendColors = listOf(
+                                                    BlendColorEntry(color = surfaceColor.copy(alpha = 0.8f)),
+                                                ),
+                                            ),
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
                                 )
+                                .background(barColor),
+                        ) {
+                            NavigationBar(color = barColor) {
+                                for (tab in navTabs) {
+                                    NavigationBarItem(
+                                        selected = selectedTab == tab.index,
+                                        onClick = { selectTab(tab.index) },
+                                        icon = tab.icon,
+                                        label = tab.label,
+                                    )
+                                }
                             }
                         }
                     }
@@ -740,31 +821,16 @@ fun CoreFlowApp(
             },
             snackbarHost = { SnackbarHost(state = snackbarHostState) },
         ) { innerPadding ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                // Layer 0: Swipeable Tab Pager recorded in a single pass for real GPU glass blur
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
+            ) {
                 HorizontalPager(
                     state = pagerState,
                     beyondViewportPageCount = 1,
                     key = { page -> navTabs.getOrNull(page)?.index ?: page },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onGloballyPositioned { coords ->
-                            val pos = coords.positionInRoot()
-                            if ((pos - contentPosInRoot).getDistanceSquared() > 0.25f) {
-                                contentPosInRoot = pos
-                            }
-                        }
-                        .drawWithContent {
-                            if (advancedTextures && size.width >= 1f && size.height >= 1f) {
-                                backdropLayer.record {
-                                    drawRect(color = surfaceColor)
-                                    this@drawWithContent.drawContent()
-                                }
-                                drawLayer(backdropLayer)
-                            } else {
-                                drawContent()
-                            }
-                        },
+                    modifier = Modifier.fillMaxSize(),
                 ) { page ->
                     val tabId = navTabs.getOrNull(page)?.index ?: 0
                     when (tabId) {
@@ -1445,33 +1511,6 @@ fun CoreFlowApp(
                         },
                     )
                 }
-                }
-
-                // Layer 1: Apple iOS 26 Top Progressive GPU Scroll Edge Blur Curtain
-                HyperOsBoundaryBlurCurtain(
-                    isTop = true,
-                    height = innerPadding.calculateTopPadding() + 18.dp,
-                    backdropLayer = backdropLayer,
-                    contentPosInRoot = contentPosInRoot,
-                    surfaceColor = surfaceColor,
-                    advancedTextures = advancedTextures,
-                    isFrostedGlass = isFrostedGlass,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
-
-                // Layer 2: Apple iOS 26 Bottom Progressive GPU Scroll Edge Blur Curtain (only when floating glass dock is visible)
-                if (floatingNavBar && !isAppSearchActive) {
-                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    HyperOsBoundaryBlurCurtain(
-                        isTop = false,
-                        height = navBarBottom + 92.dp,
-                        backdropLayer = backdropLayer,
-                        contentPosInRoot = contentPosInRoot,
-                        surfaceColor = surfaceColor,
-                        advancedTextures = advancedTextures,
-                        isFrostedGlass = isFrostedGlass,
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
                 }
             }
         }
