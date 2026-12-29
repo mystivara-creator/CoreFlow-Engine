@@ -480,13 +480,13 @@ fun HomeTab(
                             1f to Color.White.copy(alpha = 0.80f),
                         )
                     }
-                    val cardBase = if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)
+                    val cardBase = MiuixTheme.colorScheme.surfaceContainer
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(cardShape),
-                        cornerRadius = 20.dp,
+                            .clip(RoundedCornerShape(CardDefaults.CornerRadius)),
+                        cornerRadius = CardDefaults.CornerRadius,
                         insideMargin = PaddingValues(0.dp),
                         pressFeedbackType = PressFeedbackType.None,
                     ) {
@@ -768,7 +768,7 @@ fun HomeTab(
                     isThermalGuard -> orangeInk
                     else -> greenInk
                 }
-                val heroBgColor = if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
+                val heroBgColor = MiuixTheme.colorScheme.surfaceContainer
                 val headline = when {
                     status == null -> if (strings.isIndonesian) "Menghubungkan..." else "Connecting..."
                     !isRunning -> if (strings.isIndonesian) "Engine Berhenti" else "Engine Stopped"
@@ -785,13 +785,13 @@ fun HomeTab(
                     else -> status.autonomousRegimeLabel(strings.isIndonesian)
                 }
 
-                val proHeroShape = RoundedCornerShape(20.dp)
+                val proHeroShape = RoundedCornerShape(CardDefaults.CornerRadius)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(proHeroShape),
-                    colors = CardDefaults.defaultColors(color = if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)),
-                    cornerRadius = 20.dp,
+                    colors = CardDefaults.defaultColors(color = heroBgColor),
+                    cornerRadius = CardDefaults.CornerRadius,
                     insideMargin = PaddingValues(18.dp),
                 ) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -839,7 +839,7 @@ fun HomeTab(
                             Text(
                                 text = status?.foregroundPackage?.takeIf { it.isNotBlank() }?.let { "Foreground: $it" }
                                     ?: status?.hardware?.socModel
-                                    ?: "Waiting for CoreFlow v6.2 telemetry",
+                                    ?: "Waiting for CoreFlow v6.3 telemetry",
                                 style = MiuixTheme.textStyles.footnote1,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 maxLines = 1,

@@ -64,12 +64,9 @@ class MainActivity : ComponentActivity() {
                 ColorSchemeMode.Light, ColorSchemeMode.MonetLight -> false
                 else -> isSysDark
             }
-            // HyperOS Midnight Slate + MIUIX Ice-Blue signature accent
+            // Authentic MIUIX Compose ThemeController (official HyperOS dark/light/Monet palette)
             val themeController = remember(selectedMode, isSysDark) {
-                ThemeController(
-                    colorSchemeMode = selectedMode,
-                    keyColor = if (effectiveDark) Color(0xFF4DA3FF) else Color(0xFF2B7FFF),
-                )
+                ThemeController(colorSchemeMode = selectedMode)
             }
 
             SideEffect {
@@ -77,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark
                 window.decorView.setBackgroundColor(
-                    if (effectiveDark) 0xFF0B0E14.toInt() else 0xFFF2F4F8.toInt(),
+                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF7F7F7.toInt(),
                 )
             }
 
@@ -101,7 +98,7 @@ class MainActivity : ComponentActivity() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (effectiveDark) Color(0xFF0B0E14) else Color(0xFFF2F4F8)),
+                    .background(if (effectiveDark) Color.Black else Color(0xFFF7F7F7)),
             ) {
                 MiuixTheme(controller = themeController) {
                     CoreFlowApp(

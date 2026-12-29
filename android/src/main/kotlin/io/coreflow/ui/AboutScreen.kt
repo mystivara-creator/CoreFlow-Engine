@@ -214,11 +214,7 @@ private fun AboutOverviewPage(
         githubAvatar = loadCachedGitHubAvatar(context)
     }
 
-    val cardBg = if (dark) {
-        Color(0xFF141923).copy(alpha = 0.92f)
-    } else {
-        Color.White.copy(alpha = 0.96f)
-    }
+    val cardBg = MiuixTheme.colorScheme.surfaceContainer.copy(alpha = if (dark) 0.94f else 0.96f)
     val cardColors = CardDefaults.defaultColors(color = cardBg)
     val cardRim = if (dark) {
         Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.14f), Color.White.copy(alpha = 0.04f)))
@@ -954,39 +950,19 @@ private fun HyperOsAboutAuroraBackdrop(
         val w = size.width
         val h = size.height
         if (dark) {
-            drawRect(color = Color(0xFF0B0E14))
-            // Soft MIUIX Ice-Blue studio halo behind brand icon
+            drawRect(color = Color.Black)
+            // Subtle MIUIX studio halo behind brand icon
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(IosPalette.blue(true).copy(alpha = 0.24f), Color.Transparent),
+                    colors = listOf(IosPalette.blue(true).copy(alpha = 0.14f), Color.Transparent),
                     center = Offset(w * 0.50f, h * 0.14f),
-                    radius = w * 0.90f,
-                ),
-                center = Offset(w * 0.50f, h * 0.14f),
-                radius = w * 0.90f,
-            )
-            // Delicate slate-indigo ambient depth
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(IosPalette.indigo(true).copy(alpha = 0.13f), Color.Transparent),
-                    center = Offset(w * 0.18f, h * 0.42f),
                     radius = w * 0.85f,
                 ),
-                center = Offset(w * 0.18f, h * 0.42f),
+                center = Offset(w * 0.50f, h * 0.14f),
                 radius = w * 0.85f,
             )
-            // Quiet teal lower highlight
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(IosPalette.teal(true).copy(alpha = 0.08f), Color.Transparent),
-                    center = Offset(w * 0.84f, h * 0.56f),
-                    radius = w * 0.72f,
-                ),
-                center = Offset(w * 0.84f, h * 0.56f),
-                radius = w * 0.72f,
-            )
         } else {
-            drawRect(color = Color(0xFFF2F4F8))
+            drawRect(color = Color(0xFFF7F7F7))
             // Soft alabaster pearl studio halo
             drawCircle(
                 brush = Brush.radialGradient(

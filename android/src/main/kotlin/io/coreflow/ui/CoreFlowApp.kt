@@ -63,6 +63,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -649,8 +651,7 @@ fun CoreFlowApp(
         }
         val backdropLayer = rememberGraphicsLayer()
         var contentPosInRoot by remember { mutableStateOf(Offset.Zero) }
-        val darkSurface = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-        val surfaceColor = if (darkSurface) Color(0xFF0B0E14) else Color(0xFFF2F4F8)
+        val surfaceColor = MiuixTheme.colorScheme.surface
         val isFrostedGlass = glassStyleIndex == 1
 
         Scaffold(
@@ -662,16 +663,16 @@ fun CoreFlowApp(
                     color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IosLiquidGlassCircleButton(
-                            icon = MiuixIcons.Refresh,
-                            contentDescription = "Refresh",
+                        IconButton(
                             onClick = { triggerPullRefresh() },
-                            backdropLayer = backdropLayer,
-                            contentPosInRoot = contentPosInRoot,
-                            advancedTextures = advancedTextures,
-                            isFrostedGlass = isFrostedGlass,
                             modifier = Modifier.padding(end = 12.dp),
-                        )
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.Refresh,
+                                contentDescription = "Refresh",
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
                     },
                 )
             },

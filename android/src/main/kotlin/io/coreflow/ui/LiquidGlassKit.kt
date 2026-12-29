@@ -149,17 +149,17 @@ import kotlin.math.roundToInt
  * ============================================================================ */
 
 internal object IosPalette {
-    val nothingRed = Color(0xFFF2555A)
+    val nothingRed = Color(0xFFF12522)
 
-    fun blue(dark: Boolean) = if (dark) Color(0xFF4DA3FF) else Color(0xFF1F75FE)
-    fun green(dark: Boolean) = if (dark) Color(0xFF34C77B) else Color(0xFF1F9D5D)
-    fun indigo(dark: Boolean) = if (dark) Color(0xFF7BB8FF) else Color(0xFF3D6EB5)
-    fun orange(dark: Boolean) = if (dark) Color(0xFFE0A854) else Color(0xFFB87B1E)
-    fun red(dark: Boolean) = if (dark) Color(0xFFF2555A) else Color(0xFFD93036)
-    fun teal(dark: Boolean) = if (dark) Color(0xFF64B8C4) else Color(0xFF2B7E8C)
-    fun purple(dark: Boolean) = if (dark) Color(0xFF8FA4C4) else Color(0xFF526480)
-    fun pink(dark: Boolean) = if (dark) Color(0xFFF2555A) else Color(0xFFD93036)
-    fun gray(dark: Boolean) = if (dark) Color(0xFF7E8898) else Color(0xFF757E8D)
+    fun blue(dark: Boolean) = if (dark) Color(0xFF277AF7) else Color(0xFF3482FF)
+    fun green(dark: Boolean) = if (dark) Color(0xFF30D158) else Color(0xFF24A84E)
+    fun indigo(dark: Boolean) = if (dark) Color(0xFF5E8BFF) else Color(0xFF3B6BE0)
+    fun orange(dark: Boolean) = if (dark) Color(0xFFFF9F0A) else Color(0xFFD97706)
+    fun red(dark: Boolean) = if (dark) Color(0xFFF12522) else Color(0xFFD93025)
+    fun teal(dark: Boolean) = if (dark) Color(0xFF4CC2B0) else Color(0xFF1F8A7C)
+    fun purple(dark: Boolean) = if (dark) Color(0xFF9E8CFF) else Color(0xFF6B5CE7)
+    fun pink(dark: Boolean) = if (dark) Color(0xFFF12522) else Color(0xFFD93025)
+    fun gray(dark: Boolean) = if (dark) Color(0xFF8E8E93) else Color(0xFF76767A)
 }
 
 /**
@@ -438,38 +438,35 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
             rgb += half3(g, g, g);
         }
 
-        // Extreme Crystal Clear transparency vs HyperOS Midnight Slate Frosted contrast
+        // Neutral MIUIX Glass luminance balance (Clear lens vs Frosted satin)
         if (uIsDark > 0.5) {
-            half darkScale = half(0.99 - 0.22 * uFrosted);
-            half3 slateLift = half3(half(0.014 + 0.044 * uFrosted), half(0.017 + 0.052 * uFrosted), half(0.024 + 0.068 * uFrosted));
-            rgb = clamp(rgb * darkScale + slateLift, half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+            half darkScale = half(0.96 - 0.24 * uFrosted);
+            half neutralLift = half(0.012 + 0.042 * uFrosted);
+            rgb = clamp(rgb * darkScale + half3(neutralLift, neutralLift, neutralLift), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         } else {
-            half lightMix = half(0.018 + 0.300 * uFrosted);
-            rgb = clamp(mix(rgb, half3(0.97, 0.985, 1.0), lightMix), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+            half lightMix = half(0.020 + 0.300 * uFrosted);
+            rgb = clamp(mix(rgb, half3(1.0, 1.0, 1.0), lightMix), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         }
 
-        // Glass wall refractive depth shadow right inside the outer bezel (creates tangible 3D bulge)
+        // Subtle glass wall refractive depth shadow right inside the outer bezel
         float innerWall = smoothstep(0.45, 0.78, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT));
-        float wallAmt = innerWall * (1.0 - 0.52 * uFrosted) * (uIsDark > 0.5 ? 0.145 : 0.115);
+        float wallAmt = innerWall * (1.0 - 0.55 * uFrosted) * (uIsDark > 0.5 ? 0.11 : 0.09);
         rgb = max(rgb - half3(half(wallAmt), half(wallAmt), half(wallAmt)), half3(0.0, 0.0, 0.0));
 
-        // Dual-Corner Diagonal Fresnel Specular Catchlights + Upper Studio Arch + Cool Ice-Blue Caustic Rim
-        float outerRim = smoothstep(0.70, 1.0, edgeT);
-        float innerRibbon = smoothstep(0.48, 0.74, edgeT) * (1.0 - smoothstep(0.82, 0.96, edgeT));
-        float upperMeniscus = smoothstep(0.16, 0.70, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT)) * smoothstep(0.05, 0.78, -normal.y);
-        float lowerCaustic = smoothstep(0.42, 0.86, edgeT) * (1.0 - smoothstep(0.90, 0.99, edgeT)) * smoothstep(0.22, 0.92, normal.y);
-        float keyLight = pow(clamp(dot(normal, normalize(float2(-0.44, -0.90))), 0.0, 1.0), 1.40);
-        float bounceLight = pow(clamp(dot(normal, normalize(float2(0.44, 0.90))), 0.0, 1.0), 1.60);
+        // Restrained Neutral Fresnel Specular Catchlights (clean MIUIX Glass, no neon halo)
+        float outerRim = smoothstep(0.74, 1.0, edgeT);
+        float innerRibbon = smoothstep(0.50, 0.74, edgeT) * (1.0 - smoothstep(0.82, 0.96, edgeT));
+        float upperMeniscus = smoothstep(0.18, 0.70, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT)) * smoothstep(0.05, 0.78, -normal.y);
+        float keyLight = pow(clamp(dot(normal, normalize(float2(-0.44, -0.90))), 0.0, 1.0), 1.50);
+        float bounceLight = pow(clamp(dot(normal, normalize(float2(0.44, 0.90))), 0.0, 1.0), 1.70);
         float topEdge = clamp(dot(normal, float2(0.0, -1.0)), 0.0, 1.0);
         float specular =
-            outerRim * (keyLight * (0.58 - 0.20 * uFrosted) + bounceLight * (0.38 - 0.14 * uFrosted) + topEdge * (0.20 - 0.06 * uFrosted)) +
-            innerRibbon * (keyLight * (0.24 - 0.10 * uFrosted) + bounceLight * (0.16 - 0.07 * uFrosted)) +
-            upperMeniscus * (0.20 - 0.10 * uFrosted);
-        float causticVal = lowerCaustic * (0.18 - 0.08 * uFrosted) * (uIsDark > 0.5 ? 0.82 : 0.72);
-        half3 causticTint = uIsDark > 0.5 ? half3(0.76, 0.89, 1.0) : half3(0.92, 0.96, 1.0);
+            outerRim * (keyLight * (0.34 - 0.14 * uFrosted) + bounceLight * (0.20 - 0.08 * uFrosted) + topEdge * (0.12 - 0.05 * uFrosted)) +
+            innerRibbon * (keyLight * (0.12 - 0.05 * uFrosted) + bounceLight * (0.08 - 0.04 * uFrosted)) +
+            upperMeniscus * (0.10 - 0.05 * uFrosted);
 
-        half specVal = half(specular * (uIsDark > 0.5 ? 0.78 : 0.98));
-        rgb = clamp(rgb + half3(specVal, specVal, specVal) + causticTint * half(causticVal), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+        half specVal = half(specular * (uIsDark > 0.5 ? 0.52 : 0.80));
+        rgb = clamp(rgb + half3(specVal, specVal, specVal), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         return half4(rgb, half(1.0));
     }
 """
@@ -488,7 +485,7 @@ internal fun buildHyperOsGlassRenderEffect(
                 setFloatUniform("iResolution", sizePx.width.toFloat(), sizePx.height.toFloat())
                 setFloatUniform("uRefraction", refractionPx)
                 setFloatUniform("uChromatic", chromaticPx)
-                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.24f else if (dark) 1.30f else 1.26f)
+                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.15f else if (dark) 1.18f else 1.16f)
                 setFloatUniform("uFrosted", if (isFrostedGlass) 1f else 0f)
                 setFloatUniform("uIsDark", if (dark) 1f else 0f)
             }
@@ -537,8 +534,8 @@ internal fun HyperOsFloatingPillNavBar(
     val density = LocalDensity.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val pillShape = RoundedCornerShape(999.dp)
-    val activeInk = IosPalette.blue(dark)
-    val inactiveInk = if (dark) Color(0xFFA0A0A8) else Color(0xFF56565B)
+    val activeInk = MiuixTheme.colorScheme.onSurface
+    val inactiveInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val dockHeight = 58.dp
     val indicatorBaseHeight = 50.dp
     val dockHeightPx = with(density) { dockHeight.toPx() }
@@ -692,33 +689,31 @@ internal fun HyperOsFloatingPillNavBar(
                     )
                     isFrostedGlass -> Brush.verticalGradient(
                         if (dark) {
-                            listOf(Color(0xFF161E2E).copy(alpha = 0.72f), Color(0xFF0E1420).copy(alpha = 0.78f))
+                            listOf(Color(0xFF222222).copy(alpha = 0.78f), Color(0xFF181818).copy(alpha = 0.84f))
                         } else {
-                            listOf(Color(0xFFFAFCFF).copy(alpha = 0.72f), Color(0xFFEFF4FC).copy(alpha = 0.66f))
+                            listOf(Color(0xFFFFFFFF).copy(alpha = 0.82f), Color(0xFFF5F5F5).copy(alpha = 0.76f))
                         },
                     )
                     else -> Brush.verticalGradient(
                         if (dark) {
-                            listOf(Color(0xFF161E2E).copy(alpha = 0.22f), Color(0xFF0C111C).copy(alpha = 0.28f))
+                            listOf(Color(0xFF202020).copy(alpha = 0.52f), Color(0xFF141414).copy(alpha = 0.60f))
                         } else {
-                            listOf(Color.White.copy(alpha = 0.18f), Color(0xFFF2F6FC).copy(alpha = 0.10f))
+                            listOf(Color.White.copy(alpha = 0.54f), Color(0xFFF5F5F5).copy(alpha = 0.44f))
                         },
                     )
                 }
 
                 val capsuleRimBrush = if (dark) {
                     Brush.linearGradient(
-                        0.00f to Color(0xFFD8EBFF).copy(alpha = if (isFrostedGlass) 0.34f else 0.58f),
-                        0.36f to Color.White.copy(alpha = 0.08f),
-                        0.66f to Color(0xFF4DA3FF).copy(alpha = 0.09f),
-                        1.00f to Color(0xFFB8DAFF).copy(alpha = if (isFrostedGlass) 0.24f else 0.42f),
+                        0.00f to Color.White.copy(alpha = if (isFrostedGlass) 0.16f else 0.24f),
+                        0.45f to Color.White.copy(alpha = 0.06f),
+                        1.00f to Color.White.copy(alpha = if (isFrostedGlass) 0.10f else 0.16f),
                     )
                 } else {
                     Brush.linearGradient(
-                        0.00f to Color.White.copy(alpha = 0.98f),
-                        0.38f to Color.White.copy(alpha = if (isFrostedGlass) 0.48f else 0.70f),
-                        0.66f to Color(0xFF1F75FE).copy(alpha = 0.08f),
-                        1.00f to Color.White.copy(alpha = if (isFrostedGlass) 0.80f else 0.96f),
+                        0.00f to Color.White.copy(alpha = 0.92f),
+                        0.48f to Color.Black.copy(alpha = 0.07f),
+                        1.00f to Color.White.copy(alpha = 0.84f),
                     )
                 }
 
@@ -887,19 +882,19 @@ internal fun HyperOsFloatingPillNavBar(
                                         drawRoundRect(
                                             brush = Brush.verticalGradient(
                                                 0.00f to if (dark) {
-                                                    Color(0xFF4DA3FF).copy(alpha = 0.22f * fillFade)
+                                                    Color.White.copy(alpha = 0.14f * fillFade)
                                                 } else {
-                                                    Color(0xFF1F75FE).copy(alpha = 0.12f * fillFade)
+                                                    Color.Black.copy(alpha = 0.08f * fillFade)
                                                 },
                                                 0.50f to if (dark) {
-                                                    Color(0xFF4DA3FF).copy(alpha = 0.13f * fillFade)
+                                                    Color.White.copy(alpha = 0.11f * fillFade)
                                                 } else {
-                                                    Color(0xFF1F75FE).copy(alpha = 0.07f * fillFade)
+                                                    Color.Black.copy(alpha = 0.06f * fillFade)
                                                 },
                                                 1.00f to if (dark) {
-                                                    Color(0xFF4DA3FF).copy(alpha = 0.17f * fillFade)
+                                                    Color.White.copy(alpha = 0.13f * fillFade)
                                                 } else {
-                                                    Color(0xFF1F75FE).copy(alpha = 0.10f * fillFade)
+                                                    Color.Black.copy(alpha = 0.07f * fillFade)
                                                 },
                                             ),
                                             cornerRadius = r,
@@ -907,16 +902,16 @@ internal fun HyperOsFloatingPillNavBar(
                                         if (fillFade > 0.04f) {
                                             drawRoundRect(
                                                 brush = Brush.linearGradient(
-                                                    0.00f to Color(0xFFD6EAFF).copy(alpha = (if (dark) 0.48f else 0.94f) * fillFade),
-                                                    0.42f to Color(0xFF4DA3FF).copy(alpha = (if (dark) 0.14f else 0.26f) * fillFade),
-                                                    1.00f to Color.White.copy(alpha = (if (dark) 0.28f else 0.86f) * fillFade),
+                                                    0.00f to Color.White.copy(alpha = (if (dark) 0.16f else 0.72f) * fillFade),
+                                                    0.50f to Color.White.copy(alpha = (if (dark) 0.04f else 0.24f) * fillFade),
+                                                    1.00f to Color.White.copy(alpha = (if (dark) 0.10f else 0.62f) * fillFade),
                                                     start = Offset(0f, 0f),
                                                     end = Offset(w, h),
                                                 ),
                                                 topLeft = Offset(0.5f, 0.5f),
                                                 size = Size((w - 1f).coerceAtLeast(1f), (h - 1f).coerceAtLeast(1f)),
                                                 cornerRadius = r,
-                                                style = Stroke(width = 0.9.dp.toPx()),
+                                                style = Stroke(width = 0.7.dp.toPx()),
                                             )
                                         }
                                     }
@@ -1649,7 +1644,7 @@ internal fun IosLiquidGlassSwitch(
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val resolvedSurfaceBg = surfaceColor
         ?: LocalLiquidGlassSurfaceColor.current
-        ?: if (dark) Color(0xFF141923) else Color(0xFFFFFFFF)
+        ?: MiuixTheme.colorScheme.surfaceContainer
 
     val currentChecked by rememberUpdatedState(checked)
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
@@ -1695,9 +1690,9 @@ internal fun IosLiquidGlassSwitch(
         label = "iosSwitchLiquidMorph",
     )
 
-    // Classic crisp green active switch track
+    // Classic iPhone green active switch track
     val activeGreen = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
-    val offTrack = if (dark) Color(0xFF283142) else Color(0xFFD6DCE6)
+    val offTrack = if (dark) Color(0xFF39393D) else Color(0xFFE5E5EA)
     val isOnAmountState: State<Float> = animateFloatAsState(
         targetValue = if (targetIsOn) 1f else 0f,
         animationSpec = tween(170),
@@ -1979,33 +1974,33 @@ internal fun IosLiquidGlassCircleButton(
 
     val orbBg = when {
         hasLiveBackdrop && !isFrostedGlass -> if (dark) {
-            Brush.verticalGradient(listOf(Color(0xFF182233).copy(alpha = 0.24f), Color(0xFF0E1420).copy(alpha = 0.30f)))
+            Brush.verticalGradient(listOf(Color(0xFF202020).copy(alpha = 0.52f), Color(0xFF141414).copy(alpha = 0.60f)))
         } else {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color(0xFFF2F6FC).copy(alpha = 0.14f)))
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.54f), Color(0xFFF5F5F5).copy(alpha = 0.44f)))
         }
         hasLiveBackdrop -> if (dark) {
-            Brush.verticalGradient(listOf(Color(0xFF182233).copy(alpha = 0.70f), Color(0xFF0F1624).copy(alpha = 0.76f)))
+            Brush.verticalGradient(listOf(Color(0xFF222222).copy(alpha = 0.78f), Color(0xFF181818).copy(alpha = 0.84f)))
         } else {
-            Brush.verticalGradient(listOf(Color(0xFFFAFCFF).copy(alpha = 0.74f), Color(0xFFEFF4FC).copy(alpha = 0.66f)))
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.82f), Color(0xFFF5F5F5).copy(alpha = 0.76f)))
         }
         dark -> Brush.verticalGradient(
-            listOf(Color(0xFF1C2434).copy(alpha = 0.80f), Color(0xFF121824).copy(alpha = 0.76f)),
+            listOf(Color(0xFF262626).copy(alpha = 0.84f), Color(0xFF1C1C1C).copy(alpha = 0.80f)),
         )
         else -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.90f), Color(0xFFF2F5FA).copy(alpha = 0.84f)),
+            listOf(Color.White.copy(alpha = 0.90f), Color(0xFFF5F5F5).copy(alpha = 0.84f)),
         )
     }
     val orbRim = if (dark) {
         Brush.linearGradient(
-            0.0f to Color(0xFFD8EBFF).copy(alpha = if (hasLiveBackdrop && !isFrostedGlass) 0.58f else 0.40f),
-            0.45f to Color(0xFF4DA3FF).copy(alpha = 0.10f),
-            1.0f to Color(0xFFB8DAFF).copy(alpha = if (hasLiveBackdrop && !isFrostedGlass) 0.40f else 0.24f),
+            0.0f to Color.White.copy(alpha = if (hasLiveBackdrop && !isFrostedGlass) 0.24f else 0.16f),
+            0.48f to Color.White.copy(alpha = 0.05f),
+            1.0f to Color.White.copy(alpha = if (hasLiveBackdrop && !isFrostedGlass) 0.16f else 0.10f),
         )
     } else {
         Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.99f),
-            0.46f to Color(0xFF1F75FE).copy(alpha = 0.09f),
-            1.0f to Color.White.copy(alpha = 0.92f),
+            0.0f to Color.White.copy(alpha = 0.94f),
+            0.48f to Color.Black.copy(alpha = 0.07f),
+            1.0f to Color.White.copy(alpha = 0.84f),
         )
     }
 
@@ -2237,7 +2232,7 @@ internal fun IosSectionFooter(
 @Composable
 internal fun IosGroupedCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 22.dp,
+    cornerRadius: Dp = CardDefaults.CornerRadius,
     insideMargin: PaddingValues = PaddingValues(0.dp),
     containerColor: Color? = null,
     borderColor: Color? = null,
@@ -2246,9 +2241,8 @@ internal fun IosGroupedCard(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val ignoredBorder = borderColor
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val shape = RoundedCornerShape(cornerRadius)
-    val cardBg = containerColor ?: if (dark) Color(0xFF141923) else Color(0xFFFFFFFF)
+    val cardBg = containerColor ?: MiuixTheme.colorScheme.surfaceContainer
 
     CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides cardBg) {
         if (onClick != null) {
@@ -2279,20 +2273,19 @@ internal fun IosGroupedCard(
 }
 
 /**
- * Inset Hairline Divider (HyperOS Midnight Slate precision).
+ * Inset Hairline Divider (native MIUIX dividerLine).
  */
 @Composable
 internal fun IosInsetDivider(
     startIndent: Dp = 16.dp,
     endIndent: Dp = 16.dp,
 ) {
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = startIndent, end = endIndent)
             .height(0.65.dp)
-            .background(if (dark) Color(0xFF222938) else Color(0xFFE4E8F0)),
+            .background(MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.50f)),
     )
 }
 
