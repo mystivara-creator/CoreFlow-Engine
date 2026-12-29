@@ -649,10 +649,12 @@ fun CoreFlowApp(
         }
         val backdropLayer = rememberGraphicsLayer()
         var contentPosInRoot by remember { mutableStateOf(Offset.Zero) }
-        val surfaceColor = MiuixTheme.colorScheme.surface
+        val darkSurface = MiuixTheme.colorScheme.surface.luminance() < 0.5f
+        val surfaceColor = if (darkSurface) Color(0xFF0B0E14) else Color(0xFFF2F4F8)
         val isFrostedGlass = glassStyleIndex == 1
 
         Scaffold(
+            containerColor = surfaceColor,
             topBar = {
                 TopAppBar(
                     title = tabTitles[selectedTab],
