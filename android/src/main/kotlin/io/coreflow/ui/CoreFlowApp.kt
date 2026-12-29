@@ -72,14 +72,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.TopAppBar
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Stopwatch
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import java.io.File
 
@@ -721,7 +713,7 @@ fun CoreFlowApp(
                             ) {
                                 val darkMode = surfaceColor.luminance() < 0.5f
                                 IosLiquidGlassCircleButton(
-                                    icon = MiuixIcons.Search,
+                                    icon = HyperOs4Icons.Search,
                                     contentDescription = "Search apps",
                                     onClick = { isAppSearchActive = true },
                                     tint = if (appSearchQuery.isNotBlank()) IosPalette.blue(darkMode) else MiuixTheme.colorScheme.onSurface,

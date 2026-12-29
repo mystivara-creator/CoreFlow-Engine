@@ -73,11 +73,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Community
-import top.yukonga.miuix.kmp.icon.extended.File
-import top.yukonga.miuix.kmp.icon.extended.Link
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -236,7 +231,7 @@ private fun AboutOverviewPage(
                         color = Color.Transparent,
                         navigationIcon = {
                             IosLiquidGlassCircleButton(
-                                icon = MiuixIcons.Back,
+                                icon = HyperOs4Icons.Back,
                                 contentDescription = "Back",
                                 onClick = onBack,
                                 modifier = Modifier.padding(start = 12.dp),
@@ -491,7 +486,7 @@ private fun AboutOverviewPage(
                                     title = if (strings.isIndonesian) "Situs Resmi Mystivara" else "Official Website",
                                     summary = "mystivara-creator.github.io",
                                     startAction = {
-                                        AboutIconWell(icon = MiuixIcons.Link, tint = IosPalette.teal(dark))
+                                        AboutIconWell(icon = HyperOs4Icons.Link, tint = IosPalette.teal(dark))
                                     },
                                     onClick = {
                                         openAboutUrl(context, "https://mystivara-creator.github.io")
@@ -516,7 +511,7 @@ private fun AboutOverviewPage(
                                     title = if (strings.isIndonesian) "Komunitas Telegram" else "Telegram Discussion",
                                     summary = "t.me/VaraProjectsDiscussion",
                                     startAction = {
-                                        AboutIconWell(icon = MiuixIcons.Community, tint = IosPalette.indigo(dark))
+                                        AboutIconWell(icon = HyperOs4Icons.Community, tint = IosPalette.indigo(dark))
                                     },
                                     onClick = {
                                         openAboutUrl(context, "https://t.me/VaraProjectsDiscussion")
@@ -625,7 +620,7 @@ private fun AboutOverviewPage(
                                 title = if (strings.isIndonesian) "Lisensi" else "License",
                                 summary = "CoreFlow Community Source-Available v1.0",
                                 startAction = {
-                                    AboutIconWell(icon = MiuixIcons.File, tint = IosPalette.purple(dark))
+                                    AboutIconWell(icon = HyperOs4Icons.File, tint = IosPalette.purple(dark))
                                 },
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -712,7 +707,7 @@ private fun AboutLicenseSubPage(
                     title = if (strings.isIndonesian) "Lisensi" else "License",
                     navigationIcon = {
                         IosLiquidGlassCircleButton(
-                            icon = MiuixIcons.Back,
+                            icon = HyperOs4Icons.Back,
                             contentDescription = "Back",
                             onClick = onBack,
                             modifier = Modifier.padding(start = 12.dp),
@@ -863,7 +858,7 @@ private fun AboutLicenseSubPage(
                             title = if (strings.isIndonesian) "Lihat LICENSE di GitHub" else "View LICENSE on GitHub",
                             summary = "github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE",
                             startAction = {
-                                AboutIconWell(icon = MiuixIcons.Link, tint = IosPalette.indigo(dark))
+                                AboutIconWell(icon = HyperOs4Icons.Link, tint = IosPalette.indigo(dark))
                             },
                             onClick = {
                                 openAboutUrl(context, "https://github.com/mystivara-creator/CoreFlow-Engine/blob/main/LICENSE")

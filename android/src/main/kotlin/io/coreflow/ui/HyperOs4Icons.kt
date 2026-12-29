@@ -271,4 +271,222 @@ internal object HyperOs4Icons {
             }
         }.build()
     }
+
+    /** Clean HyperOS 4 Back chevron (matching HyperOS 4 Settings & Updater). */
+    val Back: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Back",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 2.1f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(14.5f, 5.5f)
+                lineTo(8f, 12f)
+                lineTo(14.5f, 18.5f)
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 Checkmark icon. */
+    val Ok: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Ok",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 2.2f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(5.5f, 12.5f)
+                lineTo(10f, 17f)
+                lineTo(18.5f, 7.5f)
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 Pause bars. */
+    val Pause: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Pause",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(fill = FillBrush) {
+                moveTo(7.5f, 5.5f)
+                curveTo(6.67f, 5.5f, 6f, 6.17f, 6f, 7f)
+                lineTo(6f, 17f)
+                curveTo(6f, 17.83f, 6.67f, 18.5f, 7.5f, 18.5f)
+                lineTo(9.2f, 18.5f)
+                curveTo(10.03f, 18.5f, 10.7f, 17.83f, 10.7f, 17f)
+                lineTo(10.7f, 7f)
+                curveTo(10.7f, 6.17f, 10.03f, 5.5f, 9.2f, 5.5f)
+                close()
+                moveTo(14.8f, 5.5f)
+                curveTo(13.97f, 5.5f, 13.3f, 6.17f, 13.3f, 7f)
+                lineTo(13.3f, 17f)
+                curveTo(13.3f, 17.83f, 13.97f, 18.5f, 14.8f, 18.5f)
+                lineTo(16.5f, 18.5f)
+                curveTo(17.33f, 18.5f, 18f, 17.83f, 18f, 17f)
+                lineTo(18f, 7f)
+                curveTo(18f, 6.17f, 17.33f, 5.5f, 16.5f, 5.5f)
+                close()
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 Timer / Thermal clock icon. */
+    val Timer: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Timer",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 5f)
+                arcTo(7.5f, 7.5f, 0f, true, true, 12f, 20f)
+                arcTo(7.5f, 7.5f, 0f, true, true, 12f, 5f)
+                moveTo(12f, 8.8f)
+                lineTo(12f, 12.5f)
+                lineTo(14.8f, 14.2f)
+                moveTo(9.5f, 2.5f)
+                lineTo(14.5f, 2.5f)
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 Info circle icon. */
+    val Info: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Info",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(12f, 4f)
+                arcTo(8f, 8f, 0f, true, true, 12f, 20f)
+                arcTo(8f, 8f, 0f, true, true, 12f, 4f)
+                moveTo(12f, 11f)
+                lineTo(12f, 16f)
+            }
+            path(fill = FillBrush) {
+                moveTo(12f, 7.3f)
+                arcTo(1.1f, 1.1f, 0f, true, true, 12f, 9.5f)
+                arcTo(1.1f, 1.1f, 0f, true, true, 12f, 7.3f)
+                close()
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 External Link icon. */
+    val Link: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Link",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(10.2f, 13.8f)
+                lineTo(13.8f, 10.2f)
+                moveTo(8.5f, 11.5f)
+                lineTo(6.6f, 13.4f)
+                arcTo(3.4f, 3.4f, 0f, true, false, 11.4f, 18.2f)
+                lineTo(13.3f, 16.3f)
+                moveTo(15.5f, 12.5f)
+                lineTo(17.4f, 10.6f)
+                arcTo(3.4f, 3.4f, 0f, true, false, 12.6f, 5.8f)
+                lineTo(10.7f, 7.7f)
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 Community / People icon. */
+    val Community: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4Community",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(12f, 5.5f)
+                arcTo(3.2f, 3.2f, 0f, true, true, 12f, 11.9f)
+                arcTo(3.2f, 3.2f, 0f, true, true, 12f, 5.5f)
+                moveTo(5.5f, 19.2f)
+                curveTo(5.5f, 16.1f, 8.4f, 14.3f, 12f, 14.3f)
+                curveTo(15.6f, 14.3f, 18.5f, 16.1f, 18.5f, 19.2f)
+            }
+        }.build()
+    }
+
+    /** Clean HyperOS 4 Document / License File icon. */
+    val File: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "HyperOs4File",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = FillBrush,
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 3.8f)
+                lineTo(13.8f, 3.8f)
+                lineTo(18f, 8f)
+                lineTo(18f, 18.5f)
+                curveTo(18f, 19.44f, 17.24f, 20.2f, 16.3f, 20.2f)
+                lineTo(7.7f, 20.2f)
+                curveTo(6.76f, 20.2f, 6f, 19.44f, 6f, 18.5f)
+                lineTo(6f, 5.5f)
+                curveTo(6f, 4.56f, 6.76f, 3.8f, 7.7f, 3.8f)
+                moveTo(9f, 12.2f)
+                lineTo(15f, 12.2f)
+                moveTo(9f, 15.8f)
+                lineTo(13.2f, 15.8f)
+            }
+        }.build()
+    }
 }

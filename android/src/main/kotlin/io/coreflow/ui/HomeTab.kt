@@ -68,9 +68,6 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Pause
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -808,7 +805,7 @@ fun HomeTab(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (isPaused) MiuixIcons.Pause else MiuixIcons.Ok,
+                                imageVector = if (isPaused) HyperOs4Icons.Pause else HyperOs4Icons.Ok,
                                 contentDescription = null,
                                 tint = statusCircleAccent,
                                 modifier = Modifier.size(22.dp),

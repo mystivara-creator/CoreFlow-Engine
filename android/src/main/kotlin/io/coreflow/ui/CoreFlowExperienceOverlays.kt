@@ -65,12 +65,6 @@ import io.coreflow.R
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Stopwatch
-import top.yukonga.miuix.kmp.icon.extended.Timer
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -236,25 +230,25 @@ fun CoreFlowOnboardingScreen(
         if (isIndonesian) {
             listOf(
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Tune,
+                    icon = HyperOs4Icons.Control,
                     accent = blueInk,
                     title = "Otonom Tanpa Profil Manual",
                     description = "Membaca sentuhan, guliran, dan beban game 3D secara real-time lalu menyesuaikan performa otomatis dalam milidetik.",
                 ),
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Timer,
+                    icon = HyperOs4Icons.Timer,
                     accent = orangeInk,
                     title = "Fisika Termal & Daya Silikon",
                     description = "Mempelajari karakter panas perangkat (RC Thermal & Silicon EDP) agar ponsel tetap adem, stabil, dan efisien.",
                 ),
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Stopwatch,
+                    icon = HyperOs4Icons.LiveAi,
                     accent = indigoInk,
                     title = "Frame Pacing & App DNA",
                     description = "Menjaga kehalusan layar 60–144Hz dan mempelajari kebiasaan aplikasi favoritmu secara aman di perangkat.",
                 ),
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Ok,
+                    icon = HyperOs4Icons.Ok,
                     accent = greenInk,
                     title = "Aman & Rollback Sekali Ketuk",
                     description = "Setiap perubahan tercatat di jurnal CFJ4, bekerja harmonis bersama OEM, dan dapat dipulihkan ke bawaan pabrik kapan saja.",
@@ -263,25 +257,25 @@ fun CoreFlowOnboardingScreen(
         } else {
             listOf(
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Tune,
+                    icon = HyperOs4Icons.Control,
                     accent = blueInk,
                     title = "Zero-Profile Autonomous Engine",
                     description = "Senses touch, scrolling, and 3D games in real time and adapts kernel headroom automatically in milliseconds.",
                 ),
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Timer,
+                    icon = HyperOs4Icons.Timer,
                     accent = orangeInk,
                     title = "Thermal Physics & Silicon Power",
                     description = "Learns your chassis thermal model (RC Thermal & Silicon EDP) to keep temperatures steady and battery efficient.",
                 ),
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Stopwatch,
+                    icon = HyperOs4Icons.LiveAi,
                     accent = indigoInk,
                     title = "Fluid Frame Pacing & App DNA",
                     description = "Protects 60–144Hz smoothness while learning your daily apps on-device without manual profile switching.",
                 ),
                 IosWelcomeFeature(
-                    icon = MiuixIcons.Ok,
+                    icon = HyperOs4Icons.Ok,
                     accent = greenInk,
                     title = "Zero-Trace OEM Safety",
                     description = "Every node is journaled in CFJ4, cooperates peacefully with vendor daemons, and restores stock defaults in one tap.",
@@ -1090,7 +1084,7 @@ fun CoreFlowStudioScreen(
                     color = Color.Transparent,
                     navigationIcon = {
                         IosLiquidGlassCircleButton(
-                            icon = MiuixIcons.Back,
+                            icon = HyperOs4Icons.Back,
                             contentDescription = "Back",
                             onClick = onBack,
                             modifier = Modifier.padding(start = 12.dp),

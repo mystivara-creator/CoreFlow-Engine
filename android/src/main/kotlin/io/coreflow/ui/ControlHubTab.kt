@@ -54,14 +54,6 @@ import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.HorizontalSplit
-import top.yukonga.miuix.kmp.icon.extended.Info
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Stopwatch
-import top.yukonga.miuix.kmp.icon.extended.Timer
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -327,7 +319,7 @@ fun ControlHubTab(
                                             "Route charger power directly during games to keep battery cool"
                                         }
                                 },
-                                leadingIcon = { IosIconBadge(MiuixIcons.HorizontalSplit, tint = tealInk) },
+                                leadingIcon = { IosIconBadge(HyperOs4Icons.Control, tint = tealInk) },
                                 checked = simpleBypassVerified && powerCfg.bypassOnGaming,
                                 enabled = !busy && simpleBypassVerified,
                                 onCheckedChange = { enabled ->
@@ -357,7 +349,7 @@ fun ControlHubTab(
                             } else {
                                 "Learn what each control does in 1 minute"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
+                            leadingIcon = { IosIconBadge(HyperOs4Icons.Info, tint = blueInk) },
                             onClick = onOpenStudio,
                         )
                         IosInsetDivider(startIndent = 60.dp)
@@ -368,7 +360,7 @@ fun ControlHubTab(
                             } else {
                                 "Access CPU clusters, Thermal Zones, and full hardware controls"
                             },
-                            leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = indigoInk) },
+                            leadingIcon = { IosIconBadge(HyperOs4Icons.Control, tint = indigoInk) },
                             onClick = { onToggleProMode(true) },
                         )
                     }
@@ -1250,7 +1242,7 @@ fun ControlHubTab(
                         } else {
                             "Plain-language guide for every CoreFlow subsystem"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Info, tint = blueInk) },
+                        leadingIcon = { IosIconBadge(HyperOs4Icons.Info, tint = blueInk) },
                         onClick = onOpenStudio,
                     )
                     IosInsetDivider(startIndent = 60.dp)
@@ -1261,7 +1253,7 @@ fun ControlHubTab(
                         } else {
                             "Clean 4-tab view without technical kernel telemetry"
                         },
-                        leadingIcon = { IosIconBadge(MiuixIcons.Tune, tint = indigoInk) },
+                        leadingIcon = { IosIconBadge(HyperOs4Icons.Control, tint = indigoInk) },
                         onClick = { onToggleProMode(false) },
                     )
                 }

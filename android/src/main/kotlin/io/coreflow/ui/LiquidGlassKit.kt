@@ -126,9 +126,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import kotlin.math.abs
@@ -1031,7 +1028,7 @@ internal fun IosLiquidGlassKeyboardSearchBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Search,
+                imageVector = HyperOs4Icons.Search,
                 contentDescription = "Search",
                 tint = blueAccent,
                 modifier = Modifier.size(19.dp),
@@ -2074,7 +2071,7 @@ internal fun IosCheckmarkRow(
         }
         if (selected) {
             Icon(
-                imageVector = MiuixIcons.Ok,
+                imageVector = HyperOs4Icons.Ok,
                 contentDescription = "Selected",
                 tint = IosPalette.blue(dark).copy(alpha = contentAlpha),
                 modifier = Modifier.size(19.dp),
