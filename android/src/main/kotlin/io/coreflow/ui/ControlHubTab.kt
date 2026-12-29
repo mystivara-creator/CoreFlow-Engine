@@ -1238,22 +1238,20 @@ fun ControlHubTab(
                     IosDisclosureRow(
                         title = "CoreFlow Studio",
                         summary = if (strings.isIndonesian) {
-                            "Panduan bahasa santai untuk setiap fitur & sensor CoreFlow"
+                            "Panduan santai tiap fitur CoreFlow"
                         } else {
                             "Plain-language guide for every CoreFlow subsystem"
                         },
-                        leadingIcon = { IosIconBadge(HyperOs4Icons.Info, tint = blueInk) },
                         onClick = onOpenStudio,
                     )
-                    IosInsetDivider(startIndent = 60.dp)
+                    IosInsetDivider()
                     IosDisclosureRow(
                         title = if (strings.isIndonesian) "Kembali ke Mode Lite" else "Switch to Lite Mode",
                         summary = if (strings.isIndonesian) {
-                            "Tampilan ringkas 4 tab tanpa metrik kernel teknis"
+                            "Tampilan ringkas 4 tab tanpa metrik teknis"
                         } else {
-                            "Clean 4-tab view without technical kernel telemetry"
+                            "Clean 4-tab view without technical telemetry"
                         },
-                        leadingIcon = { IosIconBadge(HyperOs4Icons.Control, tint = indigoInk) },
                         onClick = { onToggleProMode(false) },
                     )
                 }

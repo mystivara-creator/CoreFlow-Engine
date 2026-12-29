@@ -149,7 +149,27 @@ fun SystemTab(
     val purpleInk = IosPalette.purple(dark)
     val grayInk = IosPalette.gray(dark)
     var confirmRollback by remember { mutableStateOf(false) }
+    var showThemePicker by remember { mutableStateOf(false) }
+    var showGlassPicker by remember { mutableStateOf(false) }
+    var showGraphicsStudio by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var showSelfAudit by remember { mutableStateOf(false) }
+    var showOemMap by remember { mutableStateOf(false) }
     val pullState = rememberPullToRefreshState()
+
+    val themeModeValue = when (themeModeIndex) {
+        0, 1 -> if (strings.isIndonesian) "Otomatis" else "Automatic"
+        2, 4 -> if (strings.isIndonesian) "Terang" else "Light"
+        else -> if (strings.isIndonesian) "Gelap" else "Dark"
+    }
+    val glassValue = if (!advancedTextures) {
+        if (strings.isIndonesian) "Mati" else "Off"
+    } else if (glassStyleIndex == 1) {
+        if (strings.isIndonesian) "Frosted" else "Frosted"
+    } else {
+        if (strings.isIndonesian) "Soft glass" else "Soft glass"
+    }
+    val activeNotifCount = listOf(notifGamingEnabled, notifSecurityEnabled, notifThermalEnabled, notifLearningEnabled).count { it }
 
     PullToRefresh(
         isRefreshing = isRefreshing,
@@ -174,7 +194,7 @@ fun SystemTab(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Dual-Source CFAE Update Center (Module + Companion APK + Pending Public Release Guard)
+            // 1. Update Center
             item { IosSectionHeader(title = strings.sectionUpdateCenter) }
             item {
                 UpdateCenterCard(
@@ -187,20 +207,90 @@ fun SystemTab(
                 )
             }
 
-            // Simple / Pro Experience Mode & CoreFlow Studio Guide
+            // 2. Display, Theme & Preferences (Compact HyperOS 4 Settings Group)
             item {
                 IosSectionHeader(
-                    title = if (strings.isIndonesian) "Tampilan & Panduan" else "Experience & Guide",
+                    title = if (strings.isIndonesian) "Tampilan & Preferensi" else "Display & Preferences",
+                )
+            }
+            item {
+                IosGroupedCard {
+                    IosDisclosureRow(
+                        title = if (strings.isIndonesian) "Tema & Mode Gelap" else "Display & Theme",
+                        valueText = themeModeValue,
+                        onClick = { showThemePicker = !showThemePicker },
+                    )
+                    IosInsetDivider()
+                    IosDisclosureRow(
+                        title = if (strings.isIndonesian) "Efek Kaca & Blur" else "Visual Style & Glass",
+                        valueText = glassValue,
+                        onClick = { showGlassPicker = !showGlassPicker },
+                    )
+                    IosInsetDivider()
+                    OverlayDropdownPreference(
+                        items = AppPreferences.languageLabels,
+                        selectedIndex = languageIndex,
+                        title = "Language / Bahasa",
+                        onSelectedIndexChange = onLanguageChange,
+                    )
+                    IosInsetDivider()
+                    OverlayDropdownPreference(
+                        items = AppPreferences.pollIntervalLabels,
+                        selectedIndex = pollIntervalIndex,
+                        title = if (strings.isIndonesian) "Interval Telemetri" else "Telemetry Refresh Rate",
+                        onSelectedIndexChange = onPollIntervalChange,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = floatingNavBar,
+                        onCheckedChange = onFloatingNavBarChange,
+                        title = strings.floatingBarTitle,
+                    )
+                    IosInsetDivider()
+                    IosSwitchRow(
+                        checked = navBadgesEnabled,
+                        onCheckedChange = onNavBadgesChange,
+                        title = strings.navBadgesTitle,
+                    )
+                }
+            }
+
+            if (showThemePicker) {
+                item {
+                    XiaomiHyperOsThemePickerCard(
+                        isIndonesian = strings.isIndonesian,
+                        themeModeIndex = themeModeIndex,
+                        onThemeModeChange = onThemeModeChange,
+                    )
+                }
+            }
+
+            if (showGlassPicker) {
+                item {
+                    XiaomiHyperOsGlassStyleCard(
+                        isIndonesian = strings.isIndonesian,
+                        advancedTextures = advancedTextures,
+                        glassStyleIndex = glassStyleIndex,
+                        onAdvancedTexturesChange = onAdvancedTexturesChange,
+                        onGlassStyleChange = onGlassStyleChange,
+                    )
+                }
+            }
+
+            // 3. Engine, Mode & Notifications
+            item {
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Mesin & Notifikasi" else "Engine & Notifications",
                 )
             }
             item {
                 IosGroupedCard {
                     IosSwitchRow(
-                        title = if (strings.isIndonesian) "Mode Pro (Tampilan Teknis)" else "Pro Mode (Technical View)",
+                        title = if (strings.isIndonesian) "Mode Pro" else "Pro Mode",
                         summary = if (strings.isIndonesian) {
-                            "Metrik kernel lengkap, Graphics API Studio, dan alat audit"
+                            "Metrik kernel lengkap, Graphics API & audit"
                         } else {
-                            "Full kernel metrics, Graphics API Studio, and audit tools"
+                            "Full kernel metrics, Graphics API & audit tools"
                         },
                         checked = proMode,
                         onCheckedChange = onToggleProMode,
@@ -209,18 +299,177 @@ fun SystemTab(
                     IosDisclosureRow(
                         title = "CoreFlow Studio",
                         summary = if (strings.isIndonesian) {
-                            "Panduan tiap fitur CoreFlow dengan status langsung"
+                            "Panduan tiap fitur dengan status langsung"
                         } else {
-                            "Plain-language guide to CoreFlow features with live status"
+                            "Plain-language feature guide with live status"
                         },
                         onClick = onOpenStudio,
+                    )
+                    IosInsetDivider()
+                    IosDisclosureRow(
+                        title = if (strings.isIndonesian) "Notifikasi" else "Notifications",
+                        valueText = "$activeNotifCount/4",
+                        onClick = { showNotifications = !showNotifications },
                     )
                 }
             }
 
+            if (showNotifications) {
+                item {
+                    IosGroupedCard {
+                        IosSwitchRow(
+                            checked = notifGamingEnabled,
+                            onCheckedChange = onToggleNotifGaming,
+                            title = if (strings.isIndonesian) "Sesi Gaming" else "Gaming Sessions",
+                            summary = if (strings.isIndonesian) {
+                                "Ringkasan FPS & suhu setelah sesi ≥1 menit"
+                            } else {
+                                "FPS & thermal summary after ≥1 min sessions"
+                            },
+                        )
+                        IosInsetDivider()
+                        IosSwitchRow(
+                            checked = notifSecurityEnabled,
+                            onCheckedChange = onToggleNotifSecurity,
+                            title = if (strings.isIndonesian) "Sovereign Guard & Konflik" else "Sovereign Guard & Conflicts",
+                            summary = if (strings.isIndonesian) {
+                                "Peringatan tampering dan modul bentrok"
+                            } else {
+                                "TamperBlocked and conflicting module alerts"
+                            },
+                        )
+                        IosInsetDivider()
+                        IosSwitchRow(
+                            checked = notifThermalEnabled,
+                            onCheckedChange = onToggleNotifThermal,
+                            title = if (strings.isIndonesian) "Keamanan Termal & Cas" else "Thermal & Charging Safety",
+                            summary = if (strings.isIndonesian) {
+                                "Thermal Guard (≥42°C), Bypass, dan Night Trickle"
+                            } else {
+                                "Thermal Guard (≥42°C), Bypass, and Night Trickle"
+                            },
+                        )
+                        IosInsetDivider()
+                        IosSwitchRow(
+                            checked = notifLearningEnabled,
+                            onCheckedChange = onToggleNotifLearning,
+                            title = if (strings.isIndonesian) "Kalibrasi & Evaluasi Mandiri" else "Calibration & Self-Evaluation",
+                            summary = if (strings.isIndonesian) {
+                                "Status selesai kalibrasi dan deteksi drift"
+                            } else {
+                                "Calibration completion and drift alerts"
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Engine Safety & Protection (Root only)
+            if (status != null && !status.isNonRootShizuku) {
+                item {
+                    IosSectionHeader(
+                        title = if (strings.isIndonesian) "Keamanan Mesin" else "Engine Safety",
+                    )
+                }
+                item {
+                    IosGroupedCard {
+                        val bypassVerified = status.batteryPower.bypassHardwareVerified
+                        val isChargePause = status.batteryPower.bypassMode == "charge_pause"
+                        IosSwitchRow(
+                            checked = bypassVerified && status.powerConfig.autoGamingThermalBypass,
+                            onCheckedChange = onToggleAutoGamingThermalBypass,
+                            title = if (isChargePause) {
+                                if (strings.isIndonesian) {
+                                    "Jeda Cas Otomatis (≥39.5°C)"
+                                } else {
+                                    "Auto Gaming Charge Pause"
+                                }
+                            } else {
+                                if (strings.isIndonesian) {
+                                    "Bypass Otomatis (≥39.5°C)"
+                                } else {
+                                    "Auto Gaming Thermal Bypass"
+                                }
+                            },
+                            summary = when {
+                                status.batteryPower.bypassSupported && !bypassVerified ->
+                                    if (strings.isIndonesian) {
+                                        "Khusus perangkat terverifikasi (PARROTPRO)"
+                                    } else {
+                                        "Restricted to verified hardware (PARROTPRO)"
+                                    }
+                                isChargePause ->
+                                    if (strings.isIndonesian) {
+                                        "Jeda pengisian saat gaming + cas ≥39.5°C"
+                                    } else {
+                                        "Pause charging when gaming + charging ≥39.5°C"
+                                    }
+                                else ->
+                                    if (strings.isIndonesian) {
+                                        "Alihkan daya charger saat gaming + cas ≥39.5°C"
+                                    } else {
+                                        "Bypass battery when gaming + charging ≥39.5°C"
+                                    }
+                            },
+                            enabled = !busy && status.batteryPower.bypassSupported && bypassVerified,
+                        )
+                        IosInsetDivider()
+                        IosSwitchRow(
+                            checked = status.autoDisableConflicts,
+                            onCheckedChange = onToggleAutoDisableConflicts,
+                            title = if (strings.isIndonesian) {
+                                "Nonaktifkan Modul Bentrok"
+                            } else {
+                                "Auto-Disable Conflicting Modules"
+                            },
+                            summary = if (strings.isIndonesian) {
+                                "Otomatis nonaktifkan modul bentrok (butuh reboot)"
+                            } else {
+                                "Disable detected conflicting modules (reboot required)"
+                            },
+                            enabled = !busy,
+                        )
+                    }
+                }
+            }
+
             if (proMode) {
-                // Graphics API Studio (Vulkan / SkiaVK / ANGLE / Custom GPU Driver / AGSL Shader)
-                item { IosSectionHeader(title = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio") }
+            // 4. Pro Diagnostics & Advanced Tools (Collapsed by default for clean HyperOS 4 UX)
+            item {
+                IosSectionHeader(
+                    title = if (strings.isIndonesian) "Alat Pro & Diagnostik" else "Pro Tools & Diagnostics",
+                )
+            }
+            item {
+                val yielded = status?.oemYieldedPaths.orEmpty()
+                val auditValue = when {
+                    selfAuditReport == null -> if (strings.isIndonesian) "Jalankan" else "Run"
+                    selfAuditReport.passedAll -> if (strings.isIndonesian) "Lolos" else "Passed"
+                    else -> if (strings.isIndonesian) "Periksa" else "Check"
+                }
+                val oemValue = if (yielded.isNotEmpty()) "${yielded.size} yielded" else "Clean"
+                IosGroupedCard {
+                    IosDisclosureRow(
+                        title = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio",
+                        valueText = status?.hardware?.gpuModel?.takeIf { it.isNotBlank() } ?: "Vulkan",
+                        onClick = { showGraphicsStudio = !showGraphicsStudio },
+                    )
+                    IosInsetDivider()
+                    IosDisclosureRow(
+                        title = strings.sectionSelfAudit,
+                        valueText = auditValue,
+                        onClick = { showSelfAudit = !showSelfAudit },
+                    )
+                    IosInsetDivider()
+                    IosDisclosureRow(
+                        title = strings.sectionCoexistence,
+                        valueText = oemValue,
+                        onClick = { showOemMap = !showOemMap },
+                    )
+                }
+            }
+
+            if (showGraphicsStudio) {
                 item {
                     GraphicsApiStudioCard(
                         strings = strings,
@@ -236,231 +485,191 @@ fun SystemTab(
                 }
             }
 
-            // Authentic iOS Display Theme + Extreme Crystal Clear Liquid Glass (Clear / Tinted)
-            item {
-                IosSectionHeader(
-                    title = if (strings.isIndonesian) "Tampilan & Tema" else "Display & Theme",
-                )
-            }
-            item {
-                XiaomiHyperOsThemePickerCard(
-                    isIndonesian = strings.isIndonesian,
-                    themeModeIndex = themeModeIndex,
-                    onThemeModeChange = onThemeModeChange,
-                )
-            }
-            item {
-                IosSectionHeader(
-                    title = "Liquid Glass",
-                )
-            }
-            item {
-                XiaomiHyperOsGlassStyleCard(
-                    isIndonesian = strings.isIndonesian,
-                    advancedTextures = advancedTextures,
-                    glassStyleIndex = glassStyleIndex,
-                    onAdvancedTexturesChange = onAdvancedTexturesChange,
-                    onGlassStyleChange = onGlassStyleChange,
-                )
-            }
-
-            // App Preferences & Navigation
-            item { IosSectionHeader(title = strings.sectionAppSettings) }
-            item {
-                IosGroupedCard {
-                    OverlayDropdownPreference(
-                        items = AppPreferences.languageLabels,
-                        selectedIndex = languageIndex,
-                        title = "Language / Bahasa",
-                        summary = if (strings.isIndonesian) "Inggris atau Bahasa Indonesia" else "English or Bahasa Indonesia",
-                        onSelectedIndexChange = onLanguageChange,
-                    )
-                    IosInsetDivider()
-                    OverlayDropdownPreference(
-                        items = AppPreferences.pollIntervalLabels,
-                        selectedIndex = pollIntervalIndex,
-                        title = if (strings.isIndonesian) "Interval Telemetri" else "Telemetry Refresh Rate",
-                        summary = if (strings.isIndonesian) "Frekuensi pembaruan data" else "Live stats refresh interval",
-                        onSelectedIndexChange = onPollIntervalChange,
-                    )
-                    IosInsetDivider()
-                    IosSwitchRow(
-                        checked = floatingNavBar,
-                        onCheckedChange = onFloatingNavBarChange,
-                        title = strings.floatingBarTitle,
-                        summary = strings.floatingBarSummary,
-                    )
-                    IosInsetDivider()
-                    IosSwitchRow(
-                        checked = navBadgesEnabled,
-                        onCheckedChange = onNavBadgesChange,
-                        title = strings.navBadgesTitle,
-                        summary = strings.navBadgesSummary,
-                    )
-                }
-            }
-
-            // Engine Safety & Protection (Root only)
-            if (status != null && !status.isNonRootShizuku) {
+            if (showSelfAudit) {
                 item {
-                    IosSectionHeader(
-                        title = if (strings.isIndonesian) "Keamanan Mesin & Konflik" else "Engine Safety & Conflicts",
-                    )
-                }
-                item {
-                    IosGroupedCard {
-                        val bypassVerified = status.batteryPower.bypassHardwareVerified
-                        val isChargePause = status.batteryPower.bypassMode == "charge_pause"
-                        IosSwitchRow(
-                            checked = bypassVerified && status.powerConfig.autoGamingThermalBypass,
-                            onCheckedChange = onToggleAutoGamingThermalBypass,
-                            title = if (isChargePause) {
-                                if (strings.isIndonesian) {
-                                    "Jeda Cas Otomatis Gaming ≥39.5°C"
-                                } else {
-                                    "Auto Gaming Charge Pause (≥39.5°C)"
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(18.dp),
+                    ) {
+                        if (selfAuditReport != null) {
+                            Text(
+                                text = if (selfAuditReport.passedAll) strings.auditPassAll else strings.auditAttention,
+                                style = MiuixTheme.textStyles.headline1,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selfAuditReport.passedAll) greenInk else orangeInk,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (check in selfAuditReport.checks) {
+                                    val dotColor = when (check.level) {
+                                        CoreFlowManager.AuditLevel.PASS -> greenInk
+                                        CoreFlowManager.AuditLevel.WARN -> orangeInk
+                                        CoreFlowManager.AuditLevel.FAIL -> redInk
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = check.title,
+                                                style = MiuixTheme.textStyles.body2,
+                                                fontWeight = FontWeight.Medium,
+                                                color = MiuixTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                text = check.detail,
+                                                style = MiuixTheme.textStyles.footnote1,
+                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                            )
+                                        }
+                                    }
                                 }
-                            } else {
-                                if (strings.isIndonesian) {
-                                    "Bypass Otomatis Gaming ≥39.5°C"
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                IosSecondaryButton(
+                                    text = if (auditBusy) {
+                                        if (strings.isIndonesian) "Memeriksa..." else "Running..."
+                                    } else {
+                                        if (strings.isIndonesian) "Audit Ulang" else "Run Audit"
+                                    },
+                                    onClick = onRunSelfAudit,
+                                    enabled = !busy && !auditBusy,
+                                    height = 42.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IosPrimaryButton(
+                                    text = if (strings.isIndonesian) "Bagikan" else "Share",
+                                    onClick = { onShareSelfAudit(selfAuditReport.shareableSummary) },
+                                    enabled = !busy && !auditBusy,
+                                    height = 42.dp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "Verifikasi daemon, Per-TID UClamp, Hz/Frame Pacing, SELinux AVC, CFJ4 & Peta OEM."
                                 } else {
-                                    "Auto Gaming Thermal Bypass (≥39.5°C)"
-                                }
-                            },
-                            summary = when {
-                                status.batteryPower.bypassSupported && !bypassVerified ->
-                                    if (strings.isIndonesian) {
-                                        "Khusus perangkat terverifikasi pembuat (PARROTPRO)"
-                                    } else {
-                                        "Restricted to creator-verified hardware (PARROTPRO)"
-                                    }
-                                isChargePause ->
-                                    if (strings.isIndonesian) {
-                                        "Hentikan pengisian sementara saat gaming + cas ≥39.5°C"
-                                    } else {
-                                        "Pause charging temporarily when gaming + charging ≥39.5°C"
-                                    }
-                                else ->
-                                    if (strings.isIndonesian) {
-                                        "Alihkan daya charger langsung saat gaming + cas ≥39.5°C"
-                                    } else {
-                                        "Route charger power directly when gaming + charging ≥39.5°C"
-                                    }
-                            },
-                            enabled = !busy && status.batteryPower.bypassSupported && bypassVerified,
-                        )
-                        IosInsetDivider()
-                        IosSwitchRow(
-                            checked = status.autoDisableConflicts,
-                            onCheckedChange = onToggleAutoDisableConflicts,
-                            title = if (strings.isIndonesian) {
-                                "Nonaktifkan Modul Bentrok"
-                            } else {
-                                "Auto-Disable Conflicting Modules"
-                            },
-                            summary = if (strings.isIndonesian) {
-                                "Nonaktifkan otomatis modul tuning yang bentrok (butuh reboot)"
-                            } else {
-                                "Automatically disable conflicting tuning modules (reboot required)"
-                            },
-                            enabled = !busy,
-                        )
+                                    "Verifies daemon health, Per-TID UClamp, Frame Pacing, SELinux AVC, CFJ4 & OEM Map."
+                                },
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            IosPrimaryButton(
+                                text = if (auditBusy) {
+                                    if (strings.isIndonesian) "Memeriksa..." else "Running..."
+                                } else {
+                                    if (strings.isIndonesian) "Jalankan Audit" else "Run Audit"
+                                },
+                                onClick = onRunSelfAudit,
+                                enabled = !busy && !auditBusy,
+                                height = 44.dp,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                     }
                 }
             }
 
-            // Live 4-Channel Notification Controls (Root & Non-Root parity)
-            item {
-                IosSectionHeader(
-                    title = if (strings.isIndonesian) "Notifikasi" else "Notifications",
-                )
-            }
-            item {
-                IosGroupedCard {
-                    IosSwitchRow(
-                        checked = notifGamingEnabled,
-                        onCheckedChange = onToggleNotifGaming,
-                        title = if (strings.isIndonesian) "Sesi Gaming" else "Gaming Sessions",
-                        summary = if (strings.isIndonesian) {
-                            "Ringkasan FPS & suhu setelah sesi ≥1 menit"
+            if (showOemMap) {
+                item {
+                    val yielded = status?.oemYieldedPaths.orEmpty()
+                    val yieldedSet = yielded.toSet()
+                    val activeContended = status?.contendedPaths.orEmpty().filterNot { it in yieldedSet }
+                    val headerText = when {
+                        activeContended.isNotEmpty() -> "${activeContended.size} Node(s) in Cooldown"
+                        yielded.isNotEmpty() -> "${strings.oemCooperatingTitle} · ${yielded.size}"
+                        else -> "Zero OEM Contention"
+                    }
+                    val headerColor = when {
+                        activeContended.isNotEmpty() -> orangeInk
+                        yielded.isNotEmpty() -> MiuixTheme.colorScheme.onSurface
+                        else -> greenInk
+                    }
+
+                    IosGroupedCard(
+                        insideMargin = PaddingValues(18.dp),
+                    ) {
+                        Text(
+                            text = headerText,
+                            style = MiuixTheme.textStyles.headline1,
+                            fontWeight = FontWeight.SemiBold,
+                            color = headerColor,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        if (activeContended.isEmpty() && yielded.isEmpty()) {
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "CoreFlow berjalan harmonis bersama OEM tanpa konflik."
+                                } else {
+                                    "CoreFlow is cleanly cooperating with OEM thermal & storage policies."
+                                },
+                                style = MiuixTheme.textStyles.body2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
                         } else {
-                            "FPS & thermal summary after ≥1 min sessions"
-                        },
-                    )
-                    IosInsetDivider()
-                    IosSwitchRow(
-                        checked = notifSecurityEnabled,
-                        onCheckedChange = onToggleNotifSecurity,
-                        title = if (strings.isIndonesian) "Sovereign Guard & Konflik" else "Sovereign Guard & Conflicts",
-                        summary = if (strings.isIndonesian) {
-                            "Peringatan tampering dan modul bentrok"
-                        } else {
-                            "TamperBlocked and conflicting module alerts"
-                        },
-                    )
-                    IosInsetDivider()
-                    IosSwitchRow(
-                        checked = notifThermalEnabled,
-                        onCheckedChange = onToggleNotifThermal,
-                        title = if (strings.isIndonesian) "Keamanan Termal & Cas" else "Thermal & Charging Safety",
-                        summary = if (strings.isIndonesian) {
-                            "Thermal Guard (≥42°C), Bypass, dan Night Trickle"
-                        } else {
-                            "Thermal Guard (≥42°C), Bypass, and Night Trickle"
-                        },
-                    )
-                    IosInsetDivider()
-                    IosSwitchRow(
-                        checked = notifLearningEnabled,
-                        onCheckedChange = onToggleNotifLearning,
-                        title = if (strings.isIndonesian) "Kalibrasi & Evaluasi Mandiri" else "Calibration & Self-Evaluation",
-                        summary = if (strings.isIndonesian) {
-                            "Status selesai kalibrasi dan deteksi drift"
-                        } else {
-                            "Calibration completion and drift alerts"
-                        },
-                    )
+                            if (activeContended.isNotEmpty()) {
+                                Text(
+                                    text = activeContended.joinToString("\n"),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = orangeInk,
+                                )
+                            }
+                            if (yielded.isNotEmpty()) {
+                                if (activeContended.isNotEmpty()) Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = yielded.joinToString("\n"),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                IosSecondaryButton(
+                                    text = strings.resetOemMap,
+                                    onClick = onResetOemMap,
+                                    enabled = !busy,
+                                    height = 42.dp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
-            if (proMode) {
-            // Profile Backup & Share (SAF with SoC Provenance)
+            // Profile Backup, Neural Model & Journal
             item { IosSectionHeader(title = strings.sectionProfileTransfer) }
             item {
+                val activeBackend = status?.let { strings.humanizeAiBackend(it.aiBackend) } ?: "Embedded RLS"
                 IosGroupedCard {
                     IosDisclosureRow(
                         title = strings.exportProfileTitle,
-                        summary = strings.exportProfileSummary,
                         enabled = !busy && status != null,
                         onClick = onExportProfile,
                     )
                     IosInsetDivider()
                     IosDisclosureRow(
                         title = strings.importProfileTitle,
-                        summary = strings.importProfileSummary,
                         enabled = !busy,
                         onClick = onImportProfile,
                     )
-                }
-            }
-
-            // Phase A/B Daemon Neural Model Manager (CFW2 Micro-MLP / Optional ONNX Add-on)
-            item { IosSectionHeader(title = strings.sectionNeuralModel) }
-            item {
-                val activeBackend = status?.let { strings.humanizeAiBackend(it.aiBackend) } ?: "Embedded RLS"
-                val modelStatusSummary = buildString {
-                    append(if (strings.isIndonesian) "Mesin aktif: $activeBackend" else "Active engine: $activeBackend")
-                    if (neuralModelInfo.cfw2Installed) {
-                        append(" · equilibrium.cfw2 (${neuralModelInfo.cfw2Bytes} B)")
-                    }
-                    if (neuralModelInfo.onnxInstalled) {
-                        append(" · equilibrium.onnx (${neuralModelInfo.onnxBytes / 1024L} KB)")
-                    }
-                }
-                IosGroupedCard {
+                    IosInsetDivider()
                     IosDisclosureRow(
                         title = strings.importCfw2Title,
-                        summary = "$modelStatusSummary\n${strings.importCfw2Summary}",
+                        valueText = activeBackend,
                         enabled = !busy,
                         onClick = onImportCfw2,
                     )
@@ -468,170 +677,9 @@ fun SystemTab(
                         IosInsetDivider()
                         IosDisclosureRow(
                             title = strings.removeCfw2Title,
-                            summary = strings.removeCfw2Summary,
                             enabled = !busy,
                             onClick = onRemoveCfw2,
                         )
-                    }
-                }
-            }
-
-            // 1-Tap Device Health Self-Audit (v6.2 Cross-Device Readiness Check)
-            item { IosSectionHeader(title = strings.sectionSelfAudit) }
-            item {
-                IosGroupedCard(
-                    insideMargin = PaddingValues(18.dp),
-                ) {
-                    if (selfAuditReport != null) {
-                        Text(
-                            text = if (selfAuditReport.passedAll) strings.auditPassAll else strings.auditAttention,
-                            style = MiuixTheme.textStyles.headline2,
-                            color = if (selfAuditReport.passedAll) greenInk else orangeInk,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (check in selfAuditReport.checks) {
-                                val dotColor = when (check.level) {
-                                    CoreFlowManager.AuditLevel.PASS -> greenInk
-                                    CoreFlowManager.AuditLevel.WARN -> orangeInk
-                                    CoreFlowManager.AuditLevel.FAIL -> redInk
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(dotColor),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = check.title,
-                                            style = MiuixTheme.textStyles.body2,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            text = check.detail,
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            IosSecondaryButton(
-                                text = if (auditBusy) strings.runningAudit else strings.runSelfAudit,
-                                onClick = onRunSelfAudit,
-                                enabled = !busy && !auditBusy,
-                                height = 42.dp,
-                                modifier = Modifier.weight(1f),
-                            )
-                            IosPrimaryButton(
-                                text = strings.shareAudit,
-                                onClick = { onShareSelfAudit(selfAuditReport.shareableSummary) },
-                                enabled = !busy && !auditBusy,
-                                height = 42.dp,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = if (strings.isIndonesian) {
-                                "Verifikasi otomatis daemon, Per-TID UClamp, Hz/Frame Pacing, SELinux AVC, CFJ4 & Peta OEM dalam 1 ketukan."
-                            } else {
-                                "Automatically verifies daemon health, Per-TID UClamp, live Hz/Frame Pacing, SELinux AVC, CFJ4 & OEM Map in 1 tap."
-                            },
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        IosPrimaryButton(
-                            text = if (auditBusy) strings.runningAudit else strings.runSelfAudit,
-                            onClick = onRunSelfAudit,
-                            enabled = !busy && !auditBusy,
-                            height = 44.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-
-            // Persistent OEM-Collaboration Map & Diagnostics
-            item { IosSectionHeader(title = strings.sectionCoexistence) }
-            item {
-                val yielded = status?.oemYieldedPaths.orEmpty()
-                val yieldedSet = yielded.toSet()
-                val activeContended = status?.contendedPaths.orEmpty().filterNot { it in yieldedSet }
-                val headerText = when {
-                    activeContended.isNotEmpty() -> "${activeContended.size} Node(s) in Auto-Cooldown Backoff"
-                    yielded.isNotEmpty() -> "${strings.oemCooperatingTitle} · ${yielded.size} Yielded"
-                    else -> "Zero OEM Contention · Full Ownership"
-                }
-                val headerColor = when {
-                    activeContended.isNotEmpty() -> orangeInk
-                    yielded.isNotEmpty() -> MiuixTheme.colorScheme.onSurface
-                    else -> greenInk
-                }
-
-                IosGroupedCard(
-                    insideMargin = PaddingValues(18.dp),
-                ) {
-                    Text(
-                        text = headerText,
-                        style = MiuixTheme.textStyles.headline2,
-                        color = headerColor,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    if (activeContended.isEmpty() && yielded.isEmpty()) {
-                        Text(
-                            text = if (strings.isIndonesian) {
-                                "CoreFlow Autonomous Co-Pilot berjalan harmonis bersama OEM tanpa konflik."
-                            } else {
-                                "CoreFlow Autonomous Co-Pilot is cleanly cooperating with OEM thermal & storage policies."
-                            },
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    } else {
-                        if (activeContended.isNotEmpty()) {
-                            Text(
-                                text = activeContended.joinToString("\n"),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = orangeInk,
-                            )
-                        }
-                        if (yielded.isNotEmpty()) {
-                            if (activeContended.isNotEmpty()) Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = strings.oemCooperatingSummary,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = yielded.joinToString("\n"),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                color = MiuixTheme.colorScheme.onSurface,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            IosSecondaryButton(
-                                text = strings.resetOemMap,
-                                onClick = onResetOemMap,
-                                enabled = !busy,
-                                height = 42.dp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
                     }
                 }
             }

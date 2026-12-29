@@ -234,28 +234,28 @@ internal fun HyperOsBoundaryBlurCurtain(
 
     val scrimBrush = remember(isTop, surfaceColor, advancedTextures, isFrostedGlass) {
         val peakAlpha = when {
+            isTop -> 1.00f
             !advancedTextures -> 0.96f
-            isTop -> 0.88f
             isFrostedGlass -> 0.72f
             else -> 0.46f
         }
         val midAlpha = when {
+            isTop -> 0.94f
             !advancedTextures -> 0.80f
-            isTop -> 0.58f
             isFrostedGlass -> 0.36f
             else -> 0.18f
         }
         val tailAlpha = when {
+            isTop -> 0.55f
             !advancedTextures -> 0.28f
-            isTop -> 0.16f
             isFrostedGlass -> 0.10f
             else -> 0.04f
         }
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to surfaceColor.copy(alpha = peakAlpha),
-                0.54f to surfaceColor.copy(alpha = midAlpha),
-                0.82f to surfaceColor.copy(alpha = tailAlpha),
+                0.62f to surfaceColor.copy(alpha = midAlpha),
+                0.86f to surfaceColor.copy(alpha = tailAlpha),
                 1.00f to Color.Transparent,
             )
         } else {
@@ -1932,8 +1932,8 @@ internal fun IosInsetDivider(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = startIndent, end = endIndent)
-            .height(0.55.dp)
-            .background(MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.42f)),
+            .height(0.5.dp)
+            .background(MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.22f)),
     )
 }
 
@@ -1969,7 +1969,7 @@ internal fun IosIconBadge(
 }
 
 /**
- * Authentic HyperOS 4 Grouped Switch Row using native MIUIX [Switch] (HyperOS Blue active state).
+ * Authentic HyperOS 4 Grouped Switch Row using native MIUIX [Switch] and unified MIUIX typography.
  */
 @Composable
 internal fun IosSwitchRow(
@@ -1985,7 +1985,7 @@ internal fun IosSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1998,15 +1998,14 @@ internal fun IosSwitchRow(
         ) {
             Text(
                 text = title,
-                fontSize = 15.5.sp,
+                style = MiuixTheme.textStyles.headline1,
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.42f),
             )
             if (!summary.isNullOrBlank()) {
                 Text(
                     text = summary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.90f else 0.42f),
                 )
             }
@@ -2042,7 +2041,7 @@ internal fun IosCheckmarkRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2052,8 +2051,8 @@ internal fun IosCheckmarkRow(
         ) {
             Text(
                 text = title,
-                fontSize = 15.5.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                style = MiuixTheme.textStyles.headline1,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) {
                     IosPalette.blue(dark).copy(alpha = contentAlpha)
                 } else {
@@ -2063,8 +2062,7 @@ internal fun IosCheckmarkRow(
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 12.5.sp,
-                    lineHeight = 16.5.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = contentAlpha),
                 )
             }
@@ -2081,7 +2079,7 @@ internal fun IosCheckmarkRow(
 }
 
 /**
- * Authentic HyperOS 4 Grouped Navigation / Disclosure Row with clean trailing value and chevron.
+ * Authentic HyperOS 4 Grouped Navigation / Disclosure Row with unified MIUIX typography.
  */
 @Composable
 internal fun IosDisclosureRow(
@@ -2097,7 +2095,7 @@ internal fun IosDisclosureRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2110,15 +2108,14 @@ internal fun IosDisclosureRow(
         ) {
             Text(
                 text = title,
-                fontSize = 15.5.sp,
+                style = MiuixTheme.textStyles.headline1,
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.42f),
             )
             if (!summary.isNullOrBlank()) {
                 Text(
                     text = summary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.90f else 0.42f),
                 )
             }
@@ -2126,7 +2123,7 @@ internal fun IosDisclosureRow(
         if (!valueText.isNullOrBlank()) {
             Text(
                 text = valueText,
-                fontSize = 13.5.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

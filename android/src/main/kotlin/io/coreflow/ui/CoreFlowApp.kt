@@ -651,7 +651,6 @@ fun CoreFlowApp(
             topBar = {
                 TopAppBar(
                     title = tabTitles[selectedTab],
-                    subtitle = tabSubtitles[selectedTab],
                     color = Color.Transparent,
                     scrollBehavior = scrollBehavior,
                     actions = {

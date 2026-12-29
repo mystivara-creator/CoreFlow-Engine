@@ -695,7 +695,7 @@ fun LiveFeedTab(
                             )
                             MetricPill(
                                 label = "RC Conf",
-                                value = "${tm.confidence}% · $tauStr",
+                                value = "${tm.confidence}%",
                                 accent = tealInk,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
@@ -710,7 +710,7 @@ fun LiveFeedTab(
                         ) {
                             MetricPill(
                                 label = "EDP Knee",
-                                value = "$kneeStr · $alphaStr",
+                                value = kneeStr,
                                 accent = edpColor,
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                             )
@@ -734,11 +734,7 @@ fun LiveFeedTab(
                             Text(
                                 text = String.format(
                                     Locale.US,
-                                    if (strings.isIndonesian) {
-                                        "Water-Filling: GPU %.2fx · Transfer %.1f%% · Bus %.2fx"
-                                    } else {
-                                        "Water-Filling: GPU %.2fx · Transfer %.1f%% · Bus %.2fx"
-                                    },
+                                    "Water-Filling: GPU %.2fx · Transfer %.1f%% · Bus %.2fx",
                                     co.gpuHeadroomScale,
                                     co.waterfillPowerTransferPct,
                                     co.memoryBusScale,
@@ -769,12 +765,12 @@ fun LiveFeedTab(
                             ) {
                                 for (dom in cv.domains) {
                                     val shortName = when (dom.key) {
-                                        "thermal_uclamp_cap" -> "EAS UClamp"
-                                        "thermal_gpu_cap" -> "GPU Cap"
+                                        "thermal_uclamp_cap" -> "UClamp"
+                                        "thermal_gpu_cap" -> "GPU"
                                         "cpu_gov_tuning" -> "CPU Gov"
                                         "semantic_cpu_gpu_boost" -> "Semantic"
                                         "memory_bus_floor" -> "MemBus"
-                                        "storage_memory_tuning" -> "Storage/VM"
+                                        "storage_memory_tuning" -> "Storage"
                                         else -> dom.key
                                     }
                                     val domColor = when (dom.state) {
@@ -785,7 +781,7 @@ fun LiveFeedTab(
                                     val icon = when (dom.state) {
                                         "effective" -> "✓"
                                         "bypassed" -> "⊘"
-                                        else -> "…"
+                                        else -> "·"
                                     }
                                     Box(
                                         modifier = Modifier.clickable {
@@ -857,7 +853,7 @@ fun LiveFeedTab(
                                     BadgeTag(sc.bottleneck.replace('_', ' '), orangeInk)
                                 }
                                 for (veto in sc.activeVetoes) {
-                                    BadgeTag("VETO: ${veto.replace('_', ' ')}", redInk)
+                                    BadgeTag(veto.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }, redInk)
                                 }
                             }
 
@@ -870,13 +866,13 @@ fun LiveFeedTab(
                             ) {
                                 MetricPill(
                                     label = if (strings.isIndonesian) "Keyakinan Game" else "Gaming Belief",
-                                    value = if (cb.gamingLatched) "$gamingProbPct% · Latch" else "$gamingProbPct%",
+                                    value = "$gamingProbPct%",
                                     accent = if (cb.gamingLatched) purpleInk else secondaryInk,
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                 )
                                 MetricPill(
-                                    label = "Exc · Brake",
-                                    value = "E$excPct% · I$inhPct%",
+                                    label = "Exc / Brake",
+                                    value = "$excPct / $inhPct%",
                                     accent = blueInk,
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                 )

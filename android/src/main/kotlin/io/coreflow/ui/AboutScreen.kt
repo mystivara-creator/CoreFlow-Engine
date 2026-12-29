@@ -447,8 +447,8 @@ private fun AboutOverviewPage(
                                         )
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = "@mystivara-creator · Creator & Maintainer",
-                                            fontSize = 12.sp,
+                                            text = "@mystivara-creator · Creator",
+                                            style = MiuixTheme.textStyles.body2,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
