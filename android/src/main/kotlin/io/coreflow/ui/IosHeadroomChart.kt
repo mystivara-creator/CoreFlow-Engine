@@ -160,7 +160,7 @@ internal fun LiveHeadroomChartCard(
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
         cornerRadius = 20.dp,
-        insideMargin = PaddingValues(16.dp),
+        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 13.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -174,7 +174,7 @@ internal fun LiveHeadroomChartCard(
                     color = secondaryInk,
                     maxLines = 1,
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(1.dp))
                 Row(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -201,7 +201,7 @@ internal fun LiveHeadroomChartCard(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(pillBg)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = String.format(Locale.US, "Batt %.1f°C", validBattTemp),
@@ -214,7 +214,7 @@ internal fun LiveHeadroomChartCard(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
