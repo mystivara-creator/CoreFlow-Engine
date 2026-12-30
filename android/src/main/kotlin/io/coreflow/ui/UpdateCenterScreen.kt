@@ -110,11 +110,11 @@ internal fun UpdateCenterScreen(
 
     val primaryDownloadUrl = report?.apkDownloadUrl?.takeIf { report.appUpdateAvailable && it.isNotBlank() }
         ?: report?.zipDownloadUrl?.takeIf { report.moduleUpdateAvailable && it.isNotBlank() }
-        ?: report?.releaseUrl?.takeIf { it.isNotBlank() }
+        ?: report?.releasePageUrl?.takeIf { it.isNotBlank() }
         ?: RELEASES_URL
 
-    val changelogBullets = remember(report?.releaseNotes, strings.isIndonesian) {
-        val parsed = report?.releaseNotes
+    val changelogBullets = remember(report?.changelogSummary, strings.isIndonesian) {
+        val parsed = report?.changelogSummary
             ?.lineSequence()
             ?.map { it.trim().removePrefix("-").removePrefix("*").removePrefix("•").trim() }
             ?.filter { it.length > 8 && !it.startsWith("#") }
