@@ -533,12 +533,13 @@ impl ThermalModelEstimator {
         let r_theta = b / one_minus_a;
         let ambient = self.t0 + c / one_minus_a;
         // Smartphone physical envelope: R_theta spans ~2.5 C/W (Peltier/vapor-chamber) to ~13 C/W
-        // (thick case). Simultaneous cold ambient (<16 C) + high R_theta (>10.5 C/W) is a collinearity
-        // artifact under narrow power excitation (real coolers / cold air LOWER R_theta, never raise it).
-        if !(60.0..=3600.0).contains(&tau)
+        // (thick case), tau <= 1500s (25 min). Simultaneous cold ambient + high R_theta / inflated
+        // tau is a collinearity artifact under narrow power excitation (real coolers LOWER R_theta).
+        if !(60.0..=1500.0).contains(&tau)
             || !(1.0..=14.0).contains(&r_theta)
             || !(5.0..=45.0).contains(&ambient)
             || (ambient < 16.0 && r_theta > 10.5)
+            || (tau > 1100.0 && r_theta > 9.5 && ambient < 23.0)
         {
             return invalid(self.steps, self.avg_power_w);
         }
@@ -1036,6 +1037,12 @@ mod tests {
         // Also reject moderate R=12.0 combined with cold Ta=12.0 (physically impossible)
         est.theta = [a, 12.0 * one_minus_a, (12.0 - est.t0) * one_minus_a];
         assert!(!est.snapshot(38.0).valid);
+
+        // Reject PARROTPRO 6.9h multi-hour drift (tau=1627s, R=10.09, Ta=21.7)
+        let a_drift = (-STEP_S / 1627.0).exp();
+        let oma_drift = 1.0 - a_drift;
+        est.theta = [a_drift, 10.09 * oma_drift, (21.7 - est.t0) * oma_drift];
+        assert!(!est.snapshot(38.0).valid, "inflated tau=1627s drift must fail closed");
 
         // Genuine Peltier cooler (R=3.5, Ta=14.0) MUST remain valid
         let a_cool = (-STEP_S / 240.0).exp();

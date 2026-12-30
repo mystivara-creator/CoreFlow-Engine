@@ -848,21 +848,44 @@ void HardwareLongevityManager::evaluate_cell_health_step(
         state.voltage_sag_latched = false;
     }
 
+    // Compute physical cell resistance & health metrics first so SOC cliff detection can
+    // corroborate against obviously healthy cells (preventing fast-charge / fuel-gauge quirks
+    // on new batteries from falsely latching CRITICAL Degraded-Cell Shield).
+    const double hw_rint_mohm =
+        (std::isfinite(tel.internal_resistance_mohm) &&
+         tel.internal_resistance_mohm >= 15.0 && tel.internal_resistance_mohm <= 2000.0)
+            ? tel.internal_resistance_mohm
+            : -1.0;
+    const bool online_rint_valid = (state.r_int_samples >= 3U && state.r_int_ewma_mohm > 0.0);
+    const double eff_rint_mohm = online_rint_valid ? state.r_int_ewma_mohm : hw_rint_mohm;
+    const bool r_int_valid = (eff_rint_mohm > 0.0);
+    const bool bad_kernel_health =
+        (tel.kernel_health == "Dead" ||
+         tel.kernel_health == "Unspec failure" ||
+         tel.kernel_health == "Over voltage");
+    const bool physically_healthy_cell =
+        !bad_kernel_health &&
+        !state.voltage_sag_latched &&
+        r_int_valid && eff_rint_mohm < 140.0 &&
+        (tel.soh_pct <= 0.0 || tel.soh_pct >= 80.0);
+
     // 3. SOC Cliff (rapid unexplained drain) & Vertical Plug-In Jump detector (30m latch)
     if (tel.battery_capacity_pct >= 0) {
         if (!state.prev_charging && tel.charging) {
-            // Plug-in transition: record pre-plug SOC baseline
-            state.plug_baseline_soc_pct = (state.anchor_soc_pct >= 0)
-                ? std::min(state.anchor_soc_pct, tel.battery_capacity_pct)
-                : tel.battery_capacity_pct;
+            // Plug-in transition: record immediate pre-plug SOC baseline
+            state.plug_baseline_soc_pct = tel.battery_capacity_pct;
             state.plug_transition_ms = now_ms;
             state.anchor_soc_pct = -1;
             state.anchor_soc_ms = 0ULL;
         } else if (tel.charging && state.plug_baseline_soc_pct >= 0 &&
                    now_ms >= state.plug_transition_ms &&
-                   (now_ms - state.plug_transition_ms) <= 120000ULL) {
-            // Vertical SOC rebound >= +15% within 2 minutes of plugging in = OCV collapse signature
-            if (tel.battery_capacity_pct - state.plug_baseline_soc_pct >= 15) {
+                   (now_ms - state.plug_transition_ms) <= 30000ULL) {
+            // True OCV collapse rebound jumps >= +15% almost instantaneously (<= 30s) even on
+            // modest charging power (< 12 W). Never misclassify normal 33W–120W fast charging
+            // from deep discharge or fuel-gauge recalibration on a physically healthy cell.
+            const bool modest_charge_power = !tel.fast_charging && tel.power_mw < 12000.0;
+            if (modest_charge_power && !physically_healthy_cell &&
+                (tel.battery_capacity_pct - state.plug_baseline_soc_pct) >= 15) {
                 state.soc_cliff_until_ms = std::max<uint64_t>(state.soc_cliff_until_ms, now_ms + 1800000ULL);
             }
         } else if (!tel.charging) {
@@ -877,13 +900,18 @@ void HardwareLongevityManager::evaluate_cell_health_step(
                 tel.battery_capacity_pct > state.anchor_soc_pct) {
                 state.anchor_soc_pct = tel.battery_capacity_pct;
                 state.anchor_soc_ms = now_ms;
-            } else {
+            } else if (state.anchor_soc_pct > 12 && tel.battery_capacity_pct > 8) {
+                // Exclude natural Li-poly low-SOC knee (<= 12% -> <= 8%) where healthy cells
+                // also step down quickly near empty.
                 const uint64_t dt_ms = now_ms - state.anchor_soc_ms;
                 const int drop_pct = state.anchor_soc_pct - tel.battery_capacity_pct;
-                const bool rapid_short_cliff = (drop_pct >= 6 && dt_ms <= 60000ULL);
+                const bool rapid_short_cliff = physically_healthy_cell
+                    ? (drop_pct >= 15 && dt_ms >= 2000ULL && dt_ms <= 60000ULL)
+                    : (drop_pct >= 8 && dt_ms >= 2000ULL && dt_ms <= 60000ULL);
                 const bool sustained_cliff =
-                    (drop_pct >= 10 && dt_ms <= 300000ULL &&
-                     (tel.power_mw <= 0.0 || tel.power_mw < 5500.0));
+                    !physically_healthy_cell &&
+                    (drop_pct >= 12 && dt_ms >= 2000ULL && dt_ms <= 300000ULL &&
+                     (tel.power_mw <= 0.0 || tel.power_mw < 4500.0));
                 if (rapid_short_cliff || sustained_cliff) {
                     state.soc_cliff_until_ms = std::max<uint64_t>(state.soc_cliff_until_ms, now_ms + 1800000ULL);
                     state.anchor_soc_pct = tel.battery_capacity_pct;
@@ -894,18 +922,6 @@ void HardwareLongevityManager::evaluate_cell_health_step(
     }
 
     const bool soc_cliff = (state.soc_cliff_until_ms > 0ULL && now_ms < state.soc_cliff_until_ms);
-    const double hw_rint_mohm =
-        (std::isfinite(tel.internal_resistance_mohm) &&
-         tel.internal_resistance_mohm >= 15.0 && tel.internal_resistance_mohm <= 2000.0)
-            ? tel.internal_resistance_mohm
-            : -1.0;
-    const bool online_rint_valid = (state.r_int_samples >= 3U && state.r_int_ewma_mohm > 0.0);
-    const double eff_rint_mohm = online_rint_valid ? state.r_int_ewma_mohm : hw_rint_mohm;
-    const bool r_int_valid = (eff_rint_mohm > 0.0);
-    const bool bad_kernel_health =
-        (tel.kernel_health == "Dead" ||
-         tel.kernel_health == "Unspec failure" ||
-         tel.kernel_health == "Over voltage");
     const bool high_rint_crit = r_int_valid && eff_rint_mohm >= 450.0;
     const bool high_rint_deg = r_int_valid && eff_rint_mohm >= 350.0;
     const bool low_soh_crit = (tel.soh_pct > 0.0 && tel.soh_pct < 65.0);
