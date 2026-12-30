@@ -526,7 +526,8 @@ int main() {
         assert(!sag.voltage_sag_active);
         assert(!sag.degraded_cell_shield);
 
-        // 11d. Vertical SOC plug-in rebound (35% -> 72% within 60s) latches SOC cliff for 30 min
+        // 11d. Instantaneous vertical SOC plug-in rebound (35% -> 72% within 25s on modest charger)
+        //      latches SOC cliff for 30 min when cell health is not corroborated as healthy.
         coreflow::CellHealthTrackerState cliff_st{};
         coreflow::BatteryPowerTelemetry pre_plug{};
         pre_plug.available = true;
@@ -534,20 +535,59 @@ int main() {
         pre_plug.charging = false;
         pre_plug.battery_capacity_pct = 35;
         pre_plug.voltage_mv = 3620.0;
+        pre_plug.power_mw = 4500.0;
         coreflow::HardwareLongevityManager::evaluate_cell_health_step(pre_plug, 10000ULL, cliff_st);
         assert(!pre_plug.soc_cliff_detected);
 
         coreflow::BatteryPowerTelemetry plugged = pre_plug;
         plugged.status = "Charging";
         plugged.charging = true;
+        plugged.fast_charging = false;
+        plugged.power_mw = 5000.0;
         plugged.battery_capacity_pct = 36;
         coreflow::HardwareLongevityManager::evaluate_cell_health_step(plugged, 15000ULL, cliff_st);
 
-        plugged.battery_capacity_pct = 72; // +37% vertical jump in 45s -> classic high-R_int OCV rebound!
-        coreflow::HardwareLongevityManager::evaluate_cell_health_step(plugged, 60000ULL, cliff_st);
+        plugged.battery_capacity_pct = 72; // +36% instant OCV rebound in 25s on 5W charger!
+        coreflow::HardwareLongevityManager::evaluate_cell_health_step(plugged, 40000ULL, cliff_st);
         assert(plugged.soc_cliff_detected);
         assert(plugged.degraded_cell_shield);
         assert(plugged.cell_health_reason == "soc_cliff");
+
+        // 11f. PARROTPRO v6.3.0 field regression: healthy 7-month battery (SoH 85%, R_int 25–45 mOhm)
+        //      fast-charging from 1% -> 22% in 25s–90s AND discharging through low-SOC knee (10% -> 2%)
+        //      MUST NEVER false-trigger CRITICAL Degraded-Cell Shield (soc_cliff).
+        {
+            coreflow::CellHealthTrackerState healthy_st{};
+            coreflow::BatteryPowerTelemetry h{};
+            h.available = true;
+            h.status = "Discharging";
+            h.charging = false;
+            h.kernel_health = "Good";
+            h.soh_pct = 85.3;
+            h.internal_resistance_mohm = 45.0;
+            h.voltage_mv = 3680.0;
+            h.power_mw = 1800.0;
+            h.battery_capacity_pct = 10;
+            coreflow::HardwareLongevityManager::evaluate_cell_health_step(h, 10000ULL, healthy_st);
+            h.battery_capacity_pct = 2; // natural low-SOC Li-poly knee
+            coreflow::HardwareLongevityManager::evaluate_cell_health_step(h, 35000ULL, healthy_st);
+            assert(!h.soc_cliff_detected);
+            assert(!h.degraded_cell_shield);
+
+            // Plug in 45W fast charger from 2% -> 22% within 90s
+            h.status = "Charging";
+            h.charging = true;
+            h.fast_charging = true;
+            h.power_mw = 28000.0;
+            h.voltage_mv = 3980.0;
+            h.battery_capacity_pct = 2;
+            coreflow::HardwareLongevityManager::evaluate_cell_health_step(h, 40000ULL, healthy_st);
+            h.battery_capacity_pct = 22;
+            coreflow::HardwareLongevityManager::evaluate_cell_health_step(h, 120000ULL, healthy_st);
+            assert(!h.soc_cliff_detected);
+            assert(!h.degraded_cell_shield);
+            assert(h.cell_health_grade == "healthy");
+        }
 
         // 11e. End-to-end HardwareLongevityManager: low SoH (62%) triggers gentle <= 1200 mA charging,
         //      protective 80% charge ceiling ("cell_shield_80"), and raised 30%/35% SOC floor!
@@ -758,6 +798,20 @@ int main() {
         put(chem_bat / "current_now", "12000"); // 12 mA <= 80 mA
         const auto tel_pp = mgr_chem.sample_and_update_cell_health(4000ULL);
         assert(tel_pp.bypass_mode == "power_path");
+
+        // Hardware fuel-gauge /sys/class/qcom-battery/resistance (uOhm -> mOhm) works immediately on boot!
+        put(chem_qcom / "resistance", "127233"); // 127.233 mOhm (PARROTPRO PM7250b)
+        const auto tel_hw_rint_ok = mgr_chem.sample_and_update_cell_health(5000ULL);
+        assert(std::abs(tel_hw_rint_ok.internal_resistance_mohm - 127.233) < 0.05);
+        assert(!tel_hw_rint_ok.degraded_cell_shield);
+
+        // Worn/swollen PMIC fuel-gauge resistance (420000 uOhm = 420 mOhm) immediately activates Brain 7 shield
+        put(chem_qcom / "resistance", "420000");
+        const auto tel_hw_rint_deg = mgr_chem.sample_and_update_cell_health(6000ULL);
+        assert(std::abs(tel_hw_rint_deg.internal_resistance_mohm - 420.0) < 0.05);
+        assert(tel_hw_rint_deg.degraded_cell_shield);
+        assert(tel_hw_rint_deg.cell_health_grade == "degraded");
+        assert(tel_hw_rint_deg.cell_health_reason == "high_resistance");
 
         mgr_chem.restore_oem_baseline();
         assert(get(chem_qcom / "input_suspend") == "0");

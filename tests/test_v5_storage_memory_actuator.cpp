@@ -358,6 +358,35 @@ int main() {
         act.apply(topo, drift_launch, PerformanceProfile::Balanced, true, true, 1205000, drift_tel);
         assert(std::stoull(read_file(ra_path)) > 128U);
         assert(act.stats().burst_active);
+        assert(act.stats().vm_or_storage_active);
+    }
+
+    // 15. Law 5 Causal Falsification accuracy: calm Efficiency with Sovereign TamperGuard holding
+    //     baseline swappiness MUST report vm_or_storage_active == false so CausalVerifier can
+    //     collect clean pre-windows, then report true once genuine pressure/refault intervention engages.
+    {
+        (void)baseline.rollback_all();
+        CentralMutationCoordinator calm_coord;
+        StorageMemoryActuator causal_act(baseline, (root / "proc").string(), nullptr, nullptr, &calm_coord);
+        ContextDecision eff_ctx{};
+        eff_ctx.mode = ContextMode::Efficiency;
+        write_file(swappiness, "100\n");
+        write_file(ra_path, "128\n");
+        causal_act.apply(topo, eff_ctx, PerformanceProfile::Balanced, true, true, 1250000, calm_tel);
+        assert(!causal_act.stats().vm_or_storage_active);
+
+        // Pressure-free Interactive & Gaming must ALSO stay false so CausalVerifier never latches prematurely!
+        causal_act.apply(topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1251000, calm_tel);
+        assert(!causal_act.stats().vm_or_storage_active);
+        causal_act.apply(topo, game_ctx, PerformanceProfile::Balanced, true, true, 1252000, calm_tel);
+        assert(!causal_act.stats().vm_or_storage_active);
+
+        // Engage real file-refault pressure -> vm_or_storage_active becomes true!
+        StorageMemoryTelemetry pressure_tel = calm_tel;
+        pressure_tel.thrashing_pressure = 0.50;
+        pressure_tel.refault_file_per_sec = 1200.0;
+        causal_act.apply(topo, inter_ctx, PerformanceProfile::Balanced, true, true, 1255000, pressure_tel);
+        assert(causal_act.stats().vm_or_storage_active);
     }
 
     (void)baseline.rollback_all();
@@ -367,6 +396,6 @@ int main() {
     assert(read_file(ra_path) == "128");
     (void)::unsetenv("COREFLOW_TEST_STATE_DIR");
     fs::remove_all(root);
-    std::cout << "v5 StorageMemoryActuator tests passed (including two-regime thrashing & starvation isolation)\n";
+    std::cout << "v5/v6.3 StorageMemoryActuator tests passed (including Law 5 causal intervention signal)\n";
     return 0;
 }

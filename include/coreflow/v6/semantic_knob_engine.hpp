@@ -100,6 +100,7 @@ struct SymbioticHints {
     double refault_file_per_sec{0.0};           // Live /proc/vmstat file refaults/s for coupled vfs_cache_pressure
     bool direct_reclaim_storm{false};           // Live reclaim storm flag (releases vfs_cache_pressure & tightens dirty)
     bool cortex_performance_veto{false};        // Brain 0 CentralCortex thermal/ambient/SOC veto on performance gov
+    bool allow_speculative_boost{true};         // Brain 0 CentralCortex speculative boost gate (vetoed on voltage sag/thermal)
 };
 
 class SemanticKnobEngine {

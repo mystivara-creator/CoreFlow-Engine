@@ -691,4 +691,29 @@ CortexConsensus SynapticCortex::evaluate(const CortexSensorFrame& frame) noexcep
     return bus_.consensus;
 }
 
+void SynapticCortex::sync_orchestrator_bottleneck(uint8_t symbiotic_regime) noexcept {
+    // Preserve high-priority physical overrides (ThermalLimited / MemoryBound) unconditionally.
+    if (bus_.consensus.bottleneck == WorkloadBottleneck::ThermalLimited ||
+        bus_.consensus.bottleneck == WorkloadBottleneck::MemoryBound) {
+        return;
+    }
+    if (bus_.consensus.bottleneck != WorkloadBottleneck::None) {
+        return;
+    }
+    switch (symbiotic_regime) {
+        case 1U: // REGIME_GPU_BOUND
+            bus_.consensus.bottleneck = WorkloadBottleneck::GpuBound;
+            break;
+        case 2U: // REGIME_CPU_DRAW_BOUND
+        case 4U: // REGIME_SINGLE_HOTSPOT_SPREAD
+            bus_.consensus.bottleneck = WorkloadBottleneck::CpuStarved;
+            break;
+        case 3U: // REGIME_MEMORY_IO_STARVED
+            bus_.consensus.bottleneck = WorkloadBottleneck::IoBound;
+            break;
+        default:
+            break;
+    }
+}
+
 } // namespace coreflow::v6

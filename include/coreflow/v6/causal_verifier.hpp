@@ -42,6 +42,13 @@ enum class CausalState : uint8_t {
     BypassedIneffective = 2,
 };
 
+enum class CausalBypassReason : uint8_t {
+    None = 0,
+    NoMeasurableGain = 1,
+    PowerRegression = 2,
+    NegativeUxImpact = 3,
+};
+
 struct CausalDomainSnapshot {
     CausalDomain domain{CausalDomain::ThermalUclampCap};
     CausalState state{CausalState::Probing};
@@ -49,6 +56,7 @@ struct CausalDomainSnapshot {
     double score{0.0};
     uint32_t confidence{0U};
     uint8_t bypass_epochs{0U};
+    CausalBypassReason bypass_reason{CausalBypassReason::None};
 };
 
 struct CausalObservation {
@@ -157,6 +165,7 @@ public:
 
     [[nodiscard]] static const char* domain_key(CausalDomain domain) noexcept;
     [[nodiscard]] static const char* state_name(CausalState state) noexcept;
+    [[nodiscard]] static const char* bypass_reason_name(CausalBypassReason reason) noexcept;
     [[nodiscard]] static bool parse_domain_key(std::string_view key, CausalDomain& out) noexcept;
     [[nodiscard]] static bool parse_state_name(std::string_view name, CausalState& out) noexcept;
 
@@ -187,10 +196,13 @@ private:
         CausalState state{CausalState::Probing};
         uint32_t samples{0U};
         uint32_t positive_trials{0U};
+        uint32_t power_reg_trials{0U};
+        uint32_t neg_ux_trials{0U};
         double score{0.0};
         uint32_t confidence{0U};
         uint8_t bypass_epochs{0U};
         uint64_t bypassed_at_ms{0U};
+        CausalBypassReason bypass_reason{CausalBypassReason::None};
 
         // Last flushed snapshot for Zero-Wear drift gating
         CausalState persisted_state{CausalState::Probing};

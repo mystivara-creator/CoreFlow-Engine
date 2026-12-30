@@ -124,10 +124,8 @@ import kotlinx.coroutines.flow.collectLatest
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 import kotlin.math.abs
@@ -149,17 +147,17 @@ import kotlin.math.roundToInt
  * ============================================================================ */
 
 internal object IosPalette {
-    val nothingRed = Color(0xFFD71921)
+    val nothingRed = Color(0xFFF12522)
 
-    fun blue(dark: Boolean) = if (dark) Color(0xFFF2F2F2) else Color(0xFF141414)
-    fun green(dark: Boolean) = if (dark) Color(0xFFDCDCDC) else Color(0xFF262626)
-    fun indigo(dark: Boolean) = if (dark) Color(0xFFC8C8C8) else Color(0xFF3A3A3A)
-    fun orange(dark: Boolean) = if (dark) Color(0xFFC4A56D) else Color(0xFF8A6A2F)
-    fun red(dark: Boolean) = nothingRed
-    fun teal(dark: Boolean) = if (dark) Color(0xFFB5B5B5) else Color(0xFF4C4C4C)
-    fun purple(dark: Boolean) = if (dark) Color(0xFFD0D0D0) else Color(0xFF2E2E2E)
-    fun pink(dark: Boolean) = nothingRed
-    fun gray(dark: Boolean) = if (dark) Color(0xFF787878) else Color(0xFF757575)
+    fun blue(dark: Boolean) = if (dark) Color(0xFF277AF7) else Color(0xFF3482FF)
+    fun green(dark: Boolean) = if (dark) Color(0xFF30D158) else Color(0xFF24A84E)
+    fun indigo(dark: Boolean) = if (dark) Color(0xFF9EA6B2) else Color(0xFF5E6672)
+    fun orange(dark: Boolean) = if (dark) Color(0xFFE5A13E) else Color(0xFFC47A12)
+    fun red(dark: Boolean) = if (dark) Color(0xFFF12522) else Color(0xFFD93025)
+    fun teal(dark: Boolean) = if (dark) Color(0xFF96A0AC) else Color(0xFF5A636E)
+    fun purple(dark: Boolean) = if (dark) Color(0xFFA4ACB8) else Color(0xFF636B78)
+    fun pink(dark: Boolean) = if (dark) Color(0xFFF12522) else Color(0xFFD93025)
+    fun gray(dark: Boolean) = if (dark) Color(0xFF8E8E93) else Color(0xFF76767A)
 }
 
 /**
@@ -195,8 +193,8 @@ internal fun HyperOsBoundaryBlurCurtain(
     var curtainPosInRoot by remember { mutableStateOf(Offset.Zero) }
     var deepPosInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val midBlurPx = with(density) { (if (isFrostedGlass) 18.dp else 12.dp).toPx() }
-    val deepBlurPx = with(density) { (if (isFrostedGlass) 36.dp else 26.dp).toPx() }
+    val midBlurPx = with(density) { (if (isFrostedGlass) 20.dp else 14.dp).toPx() }
+    val deepBlurPx = with(density) { (if (isFrostedGlass) 40.dp else 28.dp).toPx() }
     val midBlurEffect = remember(midBlurPx) { BlurEffect(midBlurPx, midBlurPx, TileMode.Clamp) }
     val deepBlurEffect = remember(deepBlurPx) { BlurEffect(deepBlurPx, deepBlurPx, TileMode.Clamp) }
 
@@ -236,28 +234,28 @@ internal fun HyperOsBoundaryBlurCurtain(
 
     val scrimBrush = remember(isTop, surfaceColor, advancedTextures, isFrostedGlass) {
         val peakAlpha = when {
+            isTop -> 1.00f
             !advancedTextures -> 0.96f
-            isTop -> 0.88f
             isFrostedGlass -> 0.72f
             else -> 0.46f
         }
         val midAlpha = when {
+            isTop -> 0.94f
             !advancedTextures -> 0.80f
-            isTop -> 0.58f
             isFrostedGlass -> 0.36f
             else -> 0.18f
         }
         val tailAlpha = when {
+            isTop -> 0.55f
             !advancedTextures -> 0.28f
-            isTop -> 0.16f
             isFrostedGlass -> 0.10f
             else -> 0.04f
         }
         if (isTop) {
             Brush.verticalGradient(
                 0.00f to surfaceColor.copy(alpha = peakAlpha),
-                0.54f to surfaceColor.copy(alpha = midAlpha),
-                0.82f to surfaceColor.copy(alpha = tailAlpha),
+                0.62f to surfaceColor.copy(alpha = midAlpha),
+                0.86f to surfaceColor.copy(alpha = tailAlpha),
                 1.00f to Color.Transparent,
             )
         } else {
@@ -400,13 +398,13 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
         float2 grad = float2(gx, gy);
         float2 normal = grad / max(length(grad), 0.0001);
 
-        // Pronounced iOS 26/27 optical glass bevel + clean 3D convex center magnification
-        float bevelWidth = clamp(radius * 0.42, 10.0, 26.0);
+        // Pronounced HyperOS 3 × iOS 26 optical glass bevel + clean 3D convex center magnification
+        float bevelWidth = clamp(radius * 0.44, 11.0, 28.0);
         float edgeT = clamp(1.0 - (depth / bevelWidth), 0.0, 1.0);
-        float curve = pow(edgeT, 1.85);
+        float curve = pow(edgeT, 1.80);
 
-        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.075 * (1.0 - uFrosted));
-        float2 refractOffset = normal * (curve * uRefraction) + convexPull * (1.0 - edgeT * 0.36);
+        float2 convexPull = (p / max(radius, 1.0)) * (radius * 0.082 * (1.0 - uFrosted));
+        float2 refractOffset = normal * (curve * uRefraction) + convexPull * (1.0 - edgeT * 0.34);
 
         float2 minB = float2(1.0, 1.0);
         float2 maxB = size - float2(1.0, 1.0);
@@ -415,7 +413,7 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
 
         half3 rgb = centerSample.rgb;
         if (uChromatic > 0.01) {
-            float chromaMask = smoothstep(0.32, 1.0, edgeT);
+            float chromaMask = smoothstep(0.28, 1.0, edgeT);
             float chromaShift = curve * chromaMask * uChromatic;
             float2 rCoord = clamp(baseCoord - normal * chromaShift, minB, maxB);
             float2 bCoord = clamp(baseCoord + normal * chromaShift, minB, maxB);
@@ -426,47 +424,46 @@ private const val HYPEROS_LIQUID_GLASS_AGSL = """
             );
         }
 
-        // Optical vibrancy lift (keeps Clear glass luminous & vivid without artificial tinting)
+        // Optical vibrancy lift (keeps Clear glass luminous & Frosted glass richly saturated)
         half luma = dot(rgb, half3(0.2126, 0.7152, 0.0722));
         rgb = mix(half3(luma, luma, luma), rgb, half(uVibrancy));
 
-        // Subtle satin micro-grain strictly in Tinted mode
+        // Dual-frequency satin etched micro-grain strictly in Frosted Glass mode
         if (uFrosted > 0.5) {
-            float grain = (hash12(floor(fragCoord)) - 0.5) * 0.022;
-            half g = half(grain);
+            float fineGrain = (hash12(floor(fragCoord)) - 0.5) * 0.026;
+            float softGrain = (hash12(floor(fragCoord * 0.5)) - 0.5) * 0.012;
+            half g = half(fineGrain + softGrain);
             rgb += half3(g, g, g);
         }
 
-        // Extreme Crystal Clear transparency vs Tinted frosted contrast
+        // Neutral MIUIX Glass luminance balance (Clear lens vs Frosted satin)
         if (uIsDark > 0.5) {
-            half darkScale = half(0.99 - 0.25 * uFrosted);
-            half darkLift = half(0.014 + 0.048 * uFrosted);
-            rgb = clamp(rgb * darkScale + half3(darkLift, darkLift, darkLift), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
+            half darkScale = half(0.96 - 0.24 * uFrosted);
+            half neutralLift = half(0.012 + 0.042 * uFrosted);
+            rgb = clamp(rgb * darkScale + half3(neutralLift, neutralLift, neutralLift), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         } else {
-            half lightMix = half(0.015 + 0.285 * uFrosted);
+            half lightMix = half(0.020 + 0.300 * uFrosted);
             rgb = clamp(mix(rgb, half3(1.0, 1.0, 1.0), lightMix), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         }
 
-        // Glass wall refractive depth shadow right inside the outer bezel (creates tangible 3D bulge)
-        float innerWall = smoothstep(0.46, 0.79, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT));
-        float wallAmt = innerWall * (1.0 - 0.55 * uFrosted) * (uIsDark > 0.5 ? 0.14 : 0.115);
+        // Subtle glass wall refractive depth shadow right inside the outer bezel
+        float innerWall = smoothstep(0.45, 0.78, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT));
+        float wallAmt = innerWall * (1.0 - 0.55 * uFrosted) * (uIsDark > 0.5 ? 0.11 : 0.09);
         rgb = max(rgb - half3(half(wallAmt), half(wallAmt), half(wallAmt)), half3(0.0, 0.0, 0.0));
 
-        // Apple iOS 26/27 Dual-Corner Diagonal Fresnel Specular Catchlights + Upper Studio Arch + Caustic Rim
-        float outerRim = smoothstep(0.72, 1.0, edgeT);
-        float innerRibbon = smoothstep(0.50, 0.75, edgeT) * (1.0 - smoothstep(0.82, 0.96, edgeT));
+        // Restrained Neutral Fresnel Specular Catchlights (clean MIUIX Glass, no neon halo)
+        float outerRim = smoothstep(0.74, 1.0, edgeT);
+        float innerRibbon = smoothstep(0.50, 0.74, edgeT) * (1.0 - smoothstep(0.82, 0.96, edgeT));
         float upperMeniscus = smoothstep(0.18, 0.70, edgeT) * (1.0 - smoothstep(0.84, 0.98, edgeT)) * smoothstep(0.05, 0.78, -normal.y);
-        float lowerCaustic = smoothstep(0.44, 0.86, edgeT) * (1.0 - smoothstep(0.90, 0.99, edgeT)) * smoothstep(0.25, 0.92, normal.y);
-        float keyLight = pow(clamp(dot(normal, normalize(float2(-0.44, -0.90))), 0.0, 1.0), 1.45);
-        float bounceLight = pow(clamp(dot(normal, normalize(float2(0.44, 0.90))), 0.0, 1.0), 1.65);
+        float keyLight = pow(clamp(dot(normal, normalize(float2(-0.44, -0.90))), 0.0, 1.0), 1.50);
+        float bounceLight = pow(clamp(dot(normal, normalize(float2(0.44, 0.90))), 0.0, 1.0), 1.70);
         float topEdge = clamp(dot(normal, float2(0.0, -1.0)), 0.0, 1.0);
         float specular =
-            outerRim * (keyLight * (0.54 - 0.22 * uFrosted) + bounceLight * (0.36 - 0.14 * uFrosted) + topEdge * (0.18 - 0.07 * uFrosted)) +
-            innerRibbon * (keyLight * (0.22 - 0.10 * uFrosted) + bounceLight * (0.15 - 0.07 * uFrosted)) +
-            upperMeniscus * (0.18 - 0.10 * uFrosted) +
-            lowerCaustic * (0.14 - 0.08 * uFrosted);
+            outerRim * (keyLight * (0.34 - 0.14 * uFrosted) + bounceLight * (0.20 - 0.08 * uFrosted) + topEdge * (0.12 - 0.05 * uFrosted)) +
+            innerRibbon * (keyLight * (0.12 - 0.05 * uFrosted) + bounceLight * (0.08 - 0.04 * uFrosted)) +
+            upperMeniscus * (0.10 - 0.05 * uFrosted);
 
-        half specVal = half(specular * (uIsDark > 0.5 ? 0.74 : 0.96));
+        half specVal = half(specular * (uIsDark > 0.5 ? 0.52 : 0.80));
         rgb = clamp(rgb + half3(specVal, specVal, specVal), half3(0.0, 0.0, 0.0), half3(1.0, 1.0, 1.0));
         return half4(rgb, half(1.0));
     }
@@ -486,7 +483,7 @@ internal fun buildHyperOsGlassRenderEffect(
                 setFloatUniform("iResolution", sizePx.width.toFloat(), sizePx.height.toFloat())
                 setFloatUniform("uRefraction", refractionPx)
                 setFloatUniform("uChromatic", chromaticPx)
-                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.12f else if (dark) 1.24f else 1.22f)
+                setFloatUniform("uVibrancy", if (isFrostedGlass) 1.15f else if (dark) 1.18f else 1.16f)
                 setFloatUniform("uFrosted", if (isFrostedGlass) 1f else 0f)
                 setFloatUniform("uIsDark", if (dark) 1f else 0f)
             }
@@ -535,29 +532,28 @@ internal fun HyperOsFloatingPillNavBar(
     val density = LocalDensity.current
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val pillShape = RoundedCornerShape(999.dp)
-    val activeInk = IosPalette.blue(dark)
-    val inactiveInk = if (dark) Color(0xFFA0A0A8) else Color(0xFF56565B)
-    val dockHeight = 58.dp
-    val indicatorBaseHeight = 50.dp
-    val dockHeightPx = with(density) { dockHeight.toPx() }
-    val dockInsetPx = with(density) { 4.dp.toPx() }
+    val dockHeight = 62.dp
+    val indicatorBaseHeight = 52.dp
+    val dockInsetPx = with(density) { 5.dp.toPx() }
+    val activeInk = if (dark) Color(0xFFFFFFFF) else Color(0xFF141414)
+    val inactiveInk = if (dark) Color(0xFF8E8E93) else Color(0xFF7A7A80)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-            .padding(horizontal = 15.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
             targetState = isSearchActive && showSearchOrb,
             transitionSpec = {
                 (fadeIn(tween(180)) + scaleIn(
-                    initialScale = 0.88f,
+                    initialScale = 0.90f,
                     transformOrigin = TransformOrigin(1f, 0.5f),
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
                 )) togetherWith (fadeOut(tween(115)) + scaleOut(
-                    targetScale = 0.92f,
+                    targetScale = 0.94f,
                     transformOrigin = TransformOrigin(1f, 0.5f),
                 )) using SizeTransform(clip = false)
             },
@@ -571,20 +567,13 @@ internal fun HyperOsFloatingPillNavBar(
                     backdropLayer = backdropLayer,
                     contentPosInRoot = contentPosInRoot,
                     advancedTextures = advancedTextures,
-                    isFrostedGlass = isFrostedGlass,
+                    isFrostedGlass = true,
                 )
             } else {
-                var dockShellPosInRoot by remember { mutableStateOf(Offset.Zero) }
                 var pillPosInRoot by remember { mutableStateOf(Offset.Zero) }
-                var pillSizePx by remember { mutableStateOf(IntSize.Zero) }
-                var dropletSizePx by remember { mutableStateOf(IntSize.Zero) }
                 var dragSlotFloat by remember { mutableStateOf<Float?>(null) }
                 var isScrubbing by remember { mutableStateOf(false) }
                 var lastScrubSlot by remember { mutableIntStateOf(-1) }
-                var tapMorphToken by remember { mutableIntStateOf(0) }
-                var tapMorphActive by remember { mutableStateOf(false) }
-
-                val tabItemsLayer = rememberGraphicsLayer()
 
                 var latchedShowSearchOrb by remember { mutableStateOf(showSearchOrb) }
                 LaunchedEffect(showSearchOrb, isScrubbing) {
@@ -593,28 +582,14 @@ internal fun HyperOsFloatingPillNavBar(
                     }
                 }
 
-                // Per-tab interaction sources so touch-down immediately blooms the Liquid Glass lens
                 val tabInteractions = remember(tabs.size) { List(tabs.size) { MutableInteractionSource() } }
-                var anyTabPressed = false
-                for (source in tabInteractions) {
-                    val pressed by source.collectIsPressedAsState()
-                    if (pressed) anyTabPressed = true
-                }
-
-                LaunchedEffect(tapMorphToken) {
-                    if (tapMorphToken > 0) {
-                        tapMorphActive = true
-                        delay(210L)
-                        tapMorphActive = false
-                    }
-                }
-
                 val maxSlot = (tabs.size - 1).coerceAtLeast(0).toFloat()
                 val selectedSlot = tabs.indexOfFirst { it.index == selectedIndex }.coerceAtLeast(0).toFloat().coerceIn(0f, maxSlot)
                 val latestSelectedSlotState = rememberUpdatedState(selectedSlot)
                 val latestPagerProgressProvider by rememberUpdatedState(pagerProgressProvider)
                 val latestIsPagerScrollingProvider by rememberUpdatedState(isPagerScrollingProvider)
                 val slotAnim = remember { Animatable(selectedSlot) }
+
                 LaunchedEffect(maxSlot) {
                     snapshotFlow {
                         val dragVal = dragSlotFloat
@@ -633,527 +608,240 @@ internal fun HyperOsFloatingPillNavBar(
                         } else {
                             slotAnim.animateTo(
                                 targetValue = target,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 780f),
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 620f),
                             )
                         }
                     }
                 }
 
-                val dropletMorph by animateFloatAsState(
-                    targetValue = if (isScrubbing || tapMorphActive || anyTabPressed) 1f else 0f,
-                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 420f),
-                    label = "floatingGlassDropletMorph",
-                )
                 val orbProgress by animateFloatAsState(
                     targetValue = if (latchedShowSearchOrb) 1f else 0f,
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 480f),
+                    animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
                     label = "detachedSearchOrbMorph",
                 )
 
-                val dockBlurPx = with(density) { (if (isFrostedGlass) 26.dp else 3.5.dp).toPx() }
-                val dockRefractPx = with(density) { (if (isFrostedGlass) 5.5.dp else 20.dp).toPx() }
-                val dockChromaPx = with(density) { (if (isFrostedGlass) 0.5.dp else 3.2.dp).toPx() }
-
-                val dockRenderEffect = remember(pillSizePx, dockBlurPx, dockRefractPx, dockChromaPx, isFrostedGlass, dark) {
-                    buildHyperOsGlassRenderEffect(
-                        sizePx = pillSizePx,
-                        blurRadiusPx = dockBlurPx,
-                        refractionPx = dockRefractPx,
-                        chromaticPx = dockChromaPx,
-                        isFrostedGlass = isFrostedGlass,
-                        dark = dark,
-                    )
+                // Authentic HyperOS 4 Frosted Glass Blur (pure Gaussian blur, zero chromatic rainbow artifacts)
+                val dockBlurPx = with(density) { (if (isFrostedGlass) 26.dp else 20.dp).toPx() }
+                val dockBlurEffect = remember(dockBlurPx) {
+                    BlurEffect(dockBlurPx, dockBlurPx, TileMode.Clamp)
                 }
 
-                // Active Layer-3 Magnifying Droplet: ultra-clear 0.35.dp blur so icons & labels remain crystal sharp
-                val dropletBlurPx = with(density) { 0.35.dp.toPx() }
-                val dropletRefractPx = with(density) { 10.dp.toPx() }
-                val dropletChromaPx = with(density) { 2.2.dp.toPx() }
-                val dropletRenderEffect = remember(dropletSizePx, dropletBlurPx, dropletRefractPx, dropletChromaPx, dark) {
-                    buildHyperOsGlassRenderEffect(
-                        sizePx = dropletSizePx,
-                        blurRadiusPx = dropletBlurPx,
-                        refractionPx = dropletRefractPx,
-                        chromaticPx = dropletChromaPx,
-                        isFrostedGlass = false,
-                        dark = dark,
-                    )
+                val dockFillColor = when {
+                    !advancedTextures -> if (dark) Color(0xFF1E1E21).copy(alpha = 0.96f) else Color.White.copy(alpha = 0.96f)
+                    isFrostedGlass -> if (dark) Color(0xFF202024).copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+                    else -> if (dark) Color(0xFF1D1D20).copy(alpha = 0.80f) else Color.White.copy(alpha = 0.84f)
                 }
-
-                val glassVeilBrush = when {
-                    !advancedTextures -> Brush.verticalGradient(
-                        if (dark) {
-                            listOf(Color(0xFF1C1C1E).copy(alpha = 0.94f), Color(0xFF161618).copy(alpha = 0.94f))
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.95f), Color(0xFFF5F7FA).copy(alpha = 0.95f))
-                        },
-                    )
-                    isFrostedGlass -> Brush.verticalGradient(
-                        if (dark) {
-                            listOf(Color(0xFF1E2028).copy(alpha = 0.70f), Color(0xFF14161D).copy(alpha = 0.76f))
-                        } else {
-                            listOf(Color(0xFFFCFDFF).copy(alpha = 0.68f), Color(0xFFF2F5FA).copy(alpha = 0.62f))
-                        },
-                    )
-                    else -> Brush.verticalGradient(
-                        if (dark) {
-                            listOf(Color(0xFF1D1F24).copy(alpha = 0.18f), Color(0xFF101216).copy(alpha = 0.24f))
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.14f), Color(0xFFF6F7FA).copy(alpha = 0.06f))
-                        },
-                    )
-                }
-
-                val capsuleRimBrush = if (dark) {
-                    Brush.linearGradient(
-                        0.00f to Color.White.copy(alpha = if (isFrostedGlass) 0.30f else 0.54f),
-                        0.36f to Color.White.copy(alpha = 0.06f),
-                        0.66f to Color.White.copy(alpha = 0.05f),
-                        1.00f to Color.White.copy(alpha = if (isFrostedGlass) 0.20f else 0.38f),
-                    )
-                } else {
-                    Brush.linearGradient(
-                        0.00f to Color.White.copy(alpha = 0.98f),
-                        0.38f to Color.White.copy(alpha = if (isFrostedGlass) 0.44f else 0.66f),
-                        0.66f to Color.Black.copy(alpha = 0.08f),
-                        1.00f to Color.White.copy(alpha = if (isFrostedGlass) 0.76f else 0.94f),
-                    )
-                }
+                val dockBorderColor = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
+                val activePillColor = if (dark) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.07f)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // 5-Tab Floating Liquid Glass Pill Dock
+                    // Authentic HyperOS 4 Floating Capsule Navigation Bar
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
-                            .height(dockHeight + 14.dp)
+                            .height(dockHeight)
+                            .shadow(
+                                elevation = if (dark) 18.dp else 12.dp,
+                                shape = pillShape,
+                                ambientColor = Color.Black.copy(alpha = if (dark) 0.48f else 0.10f),
+                                spotColor = Color.Black.copy(alpha = if (dark) 0.54f else 0.14f),
+                            )
+                            .clip(pillShape)
                             .onGloballyPositioned { coords ->
                                 val pos = coords.positionInRoot()
-                                if ((pos - dockShellPosInRoot).getDistanceSquared() > 0.25f) {
-                                    dockShellPosInRoot = pos
+                                if ((pos - pillPosInRoot).getDistanceSquared() > 0.25f) {
+                                    pillPosInRoot = pos
                                 }
                             },
                         contentAlignment = Alignment.Center,
                     ) {
                         val slotCount = tabs.size.coerceAtLeast(1)
-                        val slotWidthDp = (maxWidth - 8.dp) / slotCount
+                        val slotWidthDp = (maxWidth - 10.dp) / slotCount
                         val slotWidthPx = ((constraints.maxWidth.toFloat() - dockInsetPx * 2f) / slotCount).coerceAtLeast(1f)
-                        val dockShellHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
                         val latestTabs by rememberUpdatedState(tabs)
                         val latestSlotWidthPx by rememberUpdatedState(slotWidthPx)
                         val latestMaxSlot by rememberUpdatedState(maxSlot)
                         val latestOnSelect by rememberUpdatedState(onSelect)
 
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            // LAYER 1: Floating Liquid Glass Pill Dock Background
+                        // Frosted Backdrop Blur Layer
+                        if (advancedTextures) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(dockHeight)
-                                    .align(Alignment.Center)
-                                    .shadow(
-                                        elevation = if (dark) 22.dp else 16.dp,
-                                        shape = pillShape,
-                                        ambientColor = Color.Black.copy(alpha = if (dark) 0.56f else 0.14f),
-                                        spotColor = Color.Black.copy(alpha = if (dark) 0.60f else 0.17f),
-                                    )
-                                    .clip(pillShape)
-                                    .onGloballyPositioned { coords ->
-                                        val pos = coords.positionInRoot()
-                                        if ((pos - pillPosInRoot).getDistanceSquared() > 0.25f) {
-                                            pillPosInRoot = pos
+                                    .matchParentSize()
+                                    .graphicsLayer {
+                                        clip = true
+                                        renderEffect = dockBlurEffect
+                                    }
+                                    .drawWithContent {
+                                        if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
+                                            translate(
+                                                left = contentPosInRoot.x - pillPosInRoot.x,
+                                                top = contentPosInRoot.y - pillPosInRoot.y,
+                                            ) {
+                                                drawLayer(backdropLayer)
+                                            }
                                         }
                                     },
-                            ) {
-                                if (advancedTextures) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .onSizeChanged { newSize ->
-                                                if (newSize != pillSizePx) {
-                                                    pillSizePx = newSize
-                                                }
-                                            }
-                                            .graphicsLayer {
-                                                clip = true
-                                                renderEffect = dockRenderEffect
-                                            }
-                                            .drawWithContent {
-                                                if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
-                                                    translate(
-                                                        left = contentPosInRoot.x - pillPosInRoot.x,
-                                                        top = contentPosInRoot.y - pillPosInRoot.y,
-                                                    ) {
-                                                        drawLayer(backdropLayer)
-                                                    }
-                                                }
+                            )
+                        }
+
+                        // Clean HyperOS 4 Frosted Surface + Subtle Neutral Hairline Rim
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(dockFillColor)
+                                .border(BorderStroke(0.65.dp, dockBorderColor), pillShape),
+                        )
+
+                        // Interactive Tab Track + Sliding HyperOS 4 Active Capsule
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 5.dp)
+                                .pointerInput(Unit) {
+                                    try {
+                                        detectHorizontalDragGestures(
+                                            onDragStart = { startOffset ->
+                                                isScrubbing = true
+                                                val sw = latestSlotWidthPx.coerceAtLeast(1f)
+                                                val currentTabs = latestTabs
+                                                val pos = ((startOffset.x / sw) - 0.5f).coerceIn(0f, latestMaxSlot)
+                                                dragSlotFloat = pos
+                                                val idx = pos.roundToInt().coerceIn(0, currentTabs.lastIndex)
+                                                lastScrubSlot = idx
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                latestOnSelect(currentTabs[idx].index)
                                             },
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .background(glassVeilBrush)
-                                        .border(
-                                            BorderStroke(if (isFrostedGlass) 0.9.dp else 1.2.dp, capsuleRimBrush),
-                                            pillShape,
-                                        ),
-                                )
-                            }
-
-                            // LAYER 2: Interactive Surface + Resting Pill + Foreground Tab Items
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 4.dp)
-                                    .pointerInput(Unit) {
-                                        try {
-                                            detectHorizontalDragGestures(
-                                                onDragStart = { startOffset ->
-                                                    isScrubbing = true
-                                                    val sw = latestSlotWidthPx.coerceAtLeast(1f)
-                                                    val currentTabs = latestTabs
-                                                    val pos = ((startOffset.x / sw) - 0.5f).coerceIn(0f, latestMaxSlot)
-                                                    dragSlotFloat = pos
-                                                    val idx = pos.roundToInt().coerceIn(0, currentTabs.lastIndex)
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val sw = latestSlotWidthPx.coerceAtLeast(1f)
+                                                val currentTabs = latestTabs
+                                                val cur = dragSlotFloat ?: latestPagerProgressProvider()
+                                                val next = (cur + dragAmount / sw).coerceIn(0f, latestMaxSlot)
+                                                dragSlotFloat = next
+                                                val idx = next.roundToInt().coerceIn(0, currentTabs.lastIndex)
+                                                if (idx != lastScrubSlot) {
                                                     lastScrubSlot = idx
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     latestOnSelect(currentTabs[idx].index)
-                                                },
-                                                onHorizontalDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    val sw = latestSlotWidthPx.coerceAtLeast(1f)
-                                                    val currentTabs = latestTabs
-                                                    val cur = dragSlotFloat ?: latestPagerProgressProvider()
-                                                    val next = (cur + dragAmount / sw).coerceIn(0f, latestMaxSlot)
-                                                    dragSlotFloat = next
-                                                    val idx = next.roundToInt().coerceIn(0, currentTabs.lastIndex)
-                                                    if (idx != lastScrubSlot) {
-                                                        lastScrubSlot = idx
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        latestOnSelect(currentTabs[idx].index)
-                                                    }
-                                                },
-                                                onDragEnd = {
-                                                    val currentTabs = latestTabs
-                                                    val finalIdx = (dragSlotFloat ?: latestPagerProgressProvider())
-                                                        .roundToInt()
-                                                        .coerceIn(0, currentTabs.lastIndex)
-                                                    latestOnSelect(currentTabs[finalIdx].index)
-                                                    isScrubbing = false
-                                                    dragSlotFloat = null
-                                                    lastScrubSlot = -1
-                                                },
-                                                onDragCancel = {
-                                                    isScrubbing = false
-                                                    dragSlotFloat = null
-                                                    lastScrubSlot = -1
-                                                },
-                                            )
-                                        } finally {
-                                            isScrubbing = false
-                                            dragSlotFloat = null
-                                            lastScrubSlot = -1
-                                        }
-                                    },
-                            ) {
-                                // Subtle resting glass selection pill (fades out cleanly as Layer-3 lens blooms)
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .offset {
-                                            IntOffset(
-                                                x = (slotAnim.value * slotWidthPx).roundToInt(),
-                                                y = 0,
-                                            )
-                                        }
-                                        .size(width = slotWidthDp, height = indicatorBaseHeight)
-                                        .clip(pillShape),
-                                ) {
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val r = CornerRadius(h / 2f, h / 2f)
-                                        val fillFade = 1f - 0.88f * dropletMorph
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                0.00f to if (dark) {
-                                                    Color.White.copy(alpha = 0.14f * fillFade)
-                                                } else {
-                                                    Color(0xFF0A1020).copy(alpha = 0.068f * fillFade)
-                                                },
-                                                0.50f to if (dark) {
-                                                    Color.White.copy(alpha = 0.08f * fillFade)
-                                                } else {
-                                                    Color(0xFF0A1020).copy(alpha = 0.045f * fillFade)
-                                                },
-                                                1.00f to if (dark) {
-                                                    Color.White.copy(alpha = 0.11f * fillFade)
-                                                } else {
-                                                    Color(0xFF0A1020).copy(alpha = 0.060f * fillFade)
-                                                },
-                                            ),
-                                            cornerRadius = r,
-                                        )
-                                        if (fillFade > 0.04f) {
-                                            drawRoundRect(
-                                                brush = Brush.linearGradient(
-                                                    0.00f to Color.White.copy(alpha = (if (dark) 0.42f else 0.92f) * fillFade),
-                                                    0.42f to Color.White.copy(alpha = (if (dark) 0.08f else 0.30f) * fillFade),
-                                                    1.00f to Color.White.copy(alpha = (if (dark) 0.24f else 0.84f) * fillFade),
-                                                    start = Offset(0f, 0f),
-                                                    end = Offset(w, h),
-                                                ),
-                                                topLeft = Offset(0.5f, 0.5f),
-                                                size = Size((w - 1f).coerceAtLeast(1f), (h - 1f).coerceAtLeast(1f)),
-                                                cornerRadius = r,
-                                                style = Stroke(width = 0.9.dp.toPx()),
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Foreground Tab Items (recorded cleanly into tabItemsLayer without Layer-1 background)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(dockHeight)
-                                        .align(Alignment.Center)
-                                        .drawWithContent {
-                                            if (advancedTextures && dropletMorph > 0.01f) {
-                                                tabItemsLayer.record {
-                                                    this@drawWithContent.drawContent()
                                                 }
-                                                drawLayer(tabItemsLayer)
-                                            } else {
-                                                drawContent()
-                                            }
-                                        },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    tabs.forEachIndexed { slotIdx, tab ->
-                                        val activeByScrub = dragSlotFloat?.roundToInt()
-                                        val selected = if (activeByScrub != null) {
-                                            activeByScrub == slotIdx
-                                        } else {
-                                            tab.index == selectedIndex
-                                        }
-                                        val interactionSource = tabInteractions[slotIdx]
-                                        val contentTint by animateColorAsState(
-                                            targetValue = if (selected) activeInk else inactiveInk,
-                                            animationSpec = tween(150),
-                                            label = "pillTint",
-                                        )
-                                        val itemScale by animateFloatAsState(
-                                            targetValue = if (selected && (isScrubbing || tapMorphActive || anyTabPressed)) {
-                                                1.06f
-                                            } else if (selected) {
-                                                1.02f
-                                            } else {
-                                                1.0f
                                             },
-                                            animationSpec = spring(dampingRatio = 0.66f, stiffness = 480f),
-                                            label = "pillItemScale",
+                                            onDragEnd = {
+                                                val currentTabs = latestTabs
+                                                val finalIdx = (dragSlotFloat ?: latestPagerProgressProvider())
+                                                    .roundToInt()
+                                                    .coerceIn(0, currentTabs.lastIndex)
+                                                latestOnSelect(currentTabs[finalIdx].index)
+                                                isScrubbing = false
+                                                dragSlotFloat = null
+                                                lastScrubSlot = -1
+                                            },
+                                            onDragCancel = {
+                                                isScrubbing = false
+                                                dragSlotFloat = null
+                                                lastScrubSlot = -1
+                                            },
                                         )
-
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .clip(pillShape)
-                                                .clickable(
-                                                    interactionSource = interactionSource,
-                                                    indication = null,
-                                                    onClick = {
-                                                        tapMorphToken += 1
-                                                        if (tab.index != selectedIndex) {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            onSelect(tab.index)
-                                                        }
-                                                    },
-                                                )
-                                                .graphicsLayer {
-                                                    scaleX = itemScale
-                                                    scaleY = itemScale
-                                                }
-                                                .padding(horizontal = 2.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
-                                            Box(contentAlignment = Alignment.TopEnd) {
-                                                Icon(
-                                                    imageVector = tab.icon,
-                                                    contentDescription = tab.label,
-                                                    tint = contentTint,
-                                                    modifier = Modifier.size(20.dp),
-                                                )
-                                                if (tab.badgeCount > 0) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .offset(x = 7.dp, y = (-4).dp)
-                                                            .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
-                                                            .clip(CircleShape)
-                                                            .background(IosPalette.red(dark))
-                                                            .padding(horizontal = 4.dp),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Text(
-                                                            text = if (tab.badgeCount > 99) "99" else "${tab.badgeCount}",
-                                                            fontSize = 8.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.White,
-                                                            maxLines = 1,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(
-                                                text = tab.label,
-                                                fontSize = if (latchedShowSearchOrb) 9.5.sp else 10.sp,
-                                                letterSpacing = if (latchedShowSearchOrb) (-0.15).sp else 0.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                color = contentTint,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+                                    } finally {
+                                        isScrubbing = false
+                                        dragSlotFloat = null
+                                        lastScrubSlot = -1
                                     }
-                                }
-                            }
-                        }
-
-                        // LAYER 3 (Non-clickable Sibling Above Tab Row): True 3D Magnifying Liquid Glass Droplet
-                        // Refracts BOTH page backdrop (overhangs) AND tabItemsLayer (transparent Tab Row)!
-                        if (dropletMorph > 0.01f) {
+                                },
+                        ) {
+                            // Authentic HyperOS 4 Sliding Neutral Capsule Indicator (Calendar / Theme Manager style)
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .offset {
-                                            IntOffset(
-                                                x = (slotAnim.value * slotWidthPx).roundToInt(),
-                                                y = 0,
-                                            )
-                                        }
-                                        .size(width = slotWidthDp, height = indicatorBaseHeight)
-                                        .graphicsLayer {
-                                            alpha = dropletMorph
-                                            scaleX = 1f + 0.14f * dropletMorph
-                                            scaleY = 1f + 0.18f * dropletMorph
-                                            transformOrigin = TransformOrigin.Center
-                                        }
-                                        .shadow(
-                                            elevation = 10.dp * dropletMorph,
-                                            shape = pillShape,
-                                            ambientColor = Color.Black.copy(alpha = if (dark) 0.50f else 0.16f),
-                                            spotColor = Color.Black.copy(alpha = if (dark) 0.58f else 0.22f),
-                                        )
-                                        .clip(pillShape),
-                                ) {
-                                    if (advancedTextures) {
-                                        Box(
-                                            modifier = Modifier
-                                                .matchParentSize()
-                                                .onSizeChanged { if (it != dropletSizePx) dropletSizePx = it }
-                                                .graphicsLayer {
-                                                    clip = true
-                                                    renderEffect = dropletRenderEffect
-                                                }
-                                                .drawWithContent {
-                                                    val localX = dockInsetPx + slotAnim.value * slotWidthPx
-                                                    val localY = (dockShellHeightPx - size.height) * 0.5f
-                                                    if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
-                                                        val dropletRootX = dockShellPosInRoot.x + localX
-                                                        val dropletRootY = dockShellPosInRoot.y + localY
-                                                        translate(
-                                                            left = contentPosInRoot.x - dropletRootX,
-                                                            top = contentPosInRoot.y - dropletRootY,
-                                                        ) {
-                                                            drawLayer(backdropLayer)
-                                                        }
-                                                    }
-                                                    drawRect(
-                                                        color = if (dark) {
-                                                            Color(0xFF14161C).copy(alpha = 0.10f)
-                                                        } else {
-                                                            Color.White.copy(alpha = 0.10f)
-                                                        },
-                                                    )
-                                                    if (tabItemsLayer.size.width > 0 && tabItemsLayer.size.height > 0) {
-                                                        translate(
-                                                            left = -(slotAnim.value * slotWidthPx),
-                                                            top = -((dockHeightPx - size.height) * 0.5f),
-                                                        ) {
-                                                            drawLayer(tabItemsLayer)
-                                                        }
-                                                    }
-                                                },
+                                    .align(Alignment.CenterStart)
+                                    .offset {
+                                        IntOffset(
+                                            x = (slotAnim.value * slotWidthPx).roundToInt(),
+                                            y = 0,
                                         )
                                     }
+                                    .size(width = slotWidthDp, height = indicatorBaseHeight)
+                                    .clip(pillShape)
+                                    .background(activePillColor),
+                            )
 
-                                    // Razor-sharp optical Fresnel rim + Light-mode glass silhouette + studio catchlights
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        val w = size.width
-                                        val h = size.height
-                                        val r = CornerRadius(h / 2f, h / 2f)
-                                        drawRoundRect(
-                                            brush = Brush.verticalGradient(
-                                                0.00f to Color.White.copy(alpha = if (dark) 0.04f else 0.03f),
-                                                0.26f to Color.Transparent,
-                                                1.00f to Color.Transparent,
-                                            ),
-                                            cornerRadius = r,
-                                        )
-                                        if (!dark) {
-                                            drawRoundRect(
-                                                color = Color(0xFF0A1020).copy(alpha = 0.11f),
-                                                topLeft = Offset(0.5f, 0.5f),
-                                                size = Size((w - 1f).coerceAtLeast(1f), (h - 1f).coerceAtLeast(1f)),
-                                                cornerRadius = r,
-                                                style = Stroke(width = 0.85.dp.toPx()),
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                tabs.forEachIndexed { slotIdx, tab ->
+                                    val activeByScrub = dragSlotFloat?.roundToInt()
+                                    val selected = if (activeByScrub != null) {
+                                        activeByScrub == slotIdx
+                                    } else {
+                                        tab.index == selectedIndex
+                                    }
+                                    val interactionSource = tabInteractions[slotIdx]
+                                    val contentTint by animateColorAsState(
+                                        targetValue = if (selected) activeInk else inactiveInk,
+                                        animationSpec = tween(140),
+                                        label = "hyperOsNavTint",
+                                    )
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .clip(pillShape)
+                                            .clickable(
+                                                interactionSource = interactionSource,
+                                                indication = null,
+                                                onClick = {
+                                                    if (tab.index != selectedIndex) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onSelect(tab.index)
+                                                    }
+                                                },
                                             )
+                                            .padding(horizontal = 2.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Box(contentAlignment = Alignment.TopEnd) {
+                                            Icon(
+                                                imageVector = tab.icon,
+                                                contentDescription = tab.label,
+                                                tint = contentTint,
+                                                modifier = Modifier.size(21.dp),
+                                            )
+                                            if (tab.badgeCount > 0) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .offset(x = 6.dp, y = (-3).dp)
+                                                        .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
+                                                        .clip(CircleShape)
+                                                        .background(IosPalette.blue(dark))
+                                                        .padding(horizontal = 3.5.dp),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text(
+                                                        text = if (tab.badgeCount > 99) "99" else "${tab.badgeCount}",
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                            }
                                         }
-                                        val inset = 1.4.dp.toPx()
-                                        drawRoundRect(
-                                            brush = Brush.linearGradient(
-                                                0.00f to Color.White.copy(alpha = if (dark) 0.78f else 0.99f),
-                                                0.28f to Color.Transparent,
-                                                0.72f to Color.Transparent,
-                                                1.00f to Color.White.copy(alpha = if (dark) 0.54f else 0.92f),
-                                                start = Offset(0f, 0f),
-                                                end = Offset(w, h),
-                                            ),
-                                            topLeft = Offset(inset, inset),
-                                            size = Size((w - inset * 2f).coerceAtLeast(1f), (h - inset * 2f).coerceAtLeast(1f)),
-                                            cornerRadius = CornerRadius((h / 2f - inset).coerceAtLeast(1f)),
-                                            style = Stroke(width = 1.35.dp.toPx()),
-                                        )
-                                        drawRoundRect(
-                                            brush = Brush.linearGradient(
-                                                0.00f to Color.White.copy(alpha = if (dark) 0.90f else 1.0f),
-                                                0.40f to Color.White.copy(alpha = if (dark) 0.22f else 0.42f),
-                                                0.64f to Color.White.copy(alpha = if (dark) 0.16f else 0.30f),
-                                                1.00f to Color.White.copy(alpha = if (dark) 0.62f else 0.92f),
-                                                start = Offset(0f, 0f),
-                                                end = Offset(w, h),
-                                            ),
-                                            topLeft = Offset(0.5f, 0.5f),
-                                            size = Size((w - 1f).coerceAtLeast(1f), (h - 1f).coerceAtLeast(1f)),
-                                            cornerRadius = r,
-                                            style = Stroke(width = 1.35.dp.toPx()),
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = tab.label,
+                                            fontSize = if (latchedShowSearchOrb) 9.5.sp else 10.sp,
+                                            letterSpacing = if (latchedShowSearchOrb) (-0.15).sp else 0.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = contentTint,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -1161,34 +849,34 @@ internal fun HyperOsFloatingPillNavBar(
                         }
                     }
 
-                    // Detached 58.dp Circular Liquid Glass Search Orb (Apps tab only)
+                    // Detached Circular HyperOS 4 Search Orb (Apps tab only)
                     if (latchedShowSearchOrb || orbProgress > 0.01f) {
                         Row(
                             modifier = Modifier
                                 .width((dockHeight + 10.dp) * orbProgress)
                                 .graphicsLayer {
                                     alpha = orbProgress
-                                    scaleX = 0.72f + 0.28f * orbProgress
-                                    scaleY = 0.72f + 0.28f * orbProgress
+                                    scaleX = 0.78f + 0.22f * orbProgress
+                                    scaleY = 0.78f + 0.22f * orbProgress
                                     transformOrigin = TransformOrigin(1f, 0.5f)
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.width(10.dp))
                             IosLiquidGlassCircleButton(
-                                icon = MiuixIcons.Search,
+                                icon = HyperOs4Icons.Search,
                                 contentDescription = "Search apps",
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSearchOpen()
                                 },
-                                tint = if (searchQuery.isNotBlank()) IosPalette.blue(dark) else MiuixTheme.colorScheme.onSurface,
+                                tint = if (searchQuery.isNotBlank()) IosPalette.blue(dark) else activeInk,
                                 size = dockHeight,
                                 iconSize = 21.dp,
                                 backdropLayer = backdropLayer,
                                 contentPosInRoot = contentPosInRoot,
                                 advancedTextures = advancedTextures,
-                                isFrostedGlass = isFrostedGlass,
+                                isFrostedGlass = true,
                             )
                         }
                     }
@@ -1340,7 +1028,7 @@ internal fun IosLiquidGlassKeyboardSearchBar(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                imageVector = MiuixIcons.Search,
+                imageVector = HyperOs4Icons.Search,
                 contentDescription = "Search",
                 tint = blueAccent,
                 modifier = Modifier.size(19.dp),
@@ -1628,12 +1316,9 @@ private const val LIQUID_GLASS_SWITCH_AGSL = """
 """
 
 /**
- * Authentic Apple iOS 26/27 Liquid Glass Toggle Switch:
- * - Compact 56.dp × 32.dp layout footprint aligned cleanly to row padding, while rendering its
- *   inflated Liquid Glass overhang & finite-support caustic shadow inside a positive-coordinate
- *   translated 84.dp × 56.dp shader canvas (zero clipping, zero boxy shadow edges).
- * - Zero-recomposition draw-phase animation state reads (`thumbFractionState`, `liquidMorphState`,
- *   `isOnAmountState`, `trackColorState` read strictly inside GPU draw callbacks).
+ * Pure HyperOS 4 / MIUIX Toggle Switch wrapper.
+ * Delegates directly to official `top.yukonga.miuix.kmp.basic.Switch` so every switch
+ * across all tabs shares identical HyperOS blue aesthetics and haptic feel.
  */
 @Composable
 internal fun IosLiquidGlassSwitch(
@@ -1641,287 +1326,14 @@ internal fun IosLiquidGlassSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    surfaceColor: Color? = null,
+    @Suppress("UNUSED_PARAMETER") surfaceColor: Color? = null,
 ) {
-    val haptic = LocalHapticFeedback.current
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val resolvedSurfaceBg = surfaceColor
-        ?: LocalLiquidGlassSurfaceColor.current
-        ?: if (dark) Color(0xFF111111) else Color(0xFFFFFFFF)
-
-    val currentChecked by rememberUpdatedState(checked)
-    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
-
-    var isPressed by remember { mutableStateOf(false) }
-    var isDragging by remember { mutableStateOf(false) }
-    var dragFraction by remember { mutableStateOf<Float?>(null) }
-    var flashToken by remember { mutableIntStateOf(0) }
-    var flashLiquid by remember { mutableStateOf(false) }
-    var lastObservedChecked by remember { mutableStateOf(checked) }
-
-    LaunchedEffect(checked) {
-        if (checked != lastObservedChecked) {
-            lastObservedChecked = checked
-            flashToken += 1
-        }
-    }
-
-    LaunchedEffect(flashToken) {
-        if (flashToken > 0) {
-            flashLiquid = true
-            delay(380L)
-            flashLiquid = false
-        }
-    }
-
-    val isInteracting = isPressed || isDragging || flashLiquid
-    val targetFraction = (dragFraction ?: if (checked) 1f else 0f).coerceIn(0f, 1f)
-    val targetIsOn = targetFraction >= 0.5f
-
-    val thumbFractionState: State<Float> = animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = if (isDragging) {
-            spring(dampingRatio = 0.88f, stiffness = 980f)
-        } else {
-            spring(dampingRatio = 0.66f, stiffness = 480f)
-        },
-        label = "iosSwitchThumbPos",
+    top.yukonga.miuix.kmp.basic.Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
     )
-    val liquidMorphState: State<Float> = animateFloatAsState(
-        targetValue = if (isInteracting) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.60f, stiffness = 440f),
-        label = "iosSwitchLiquidMorph",
-    )
-
-    // Classic crisp green active switch track
-    val activeGreen = if (dark) Color(0xFF30D158) else Color(0xFF34C759)
-    val offTrack = if (dark) Color(0xFF2C2C2E) else Color(0xFFD6D6D6)
-    val isOnAmountState: State<Float> = animateFloatAsState(
-        targetValue = if (targetIsOn) 1f else 0f,
-        animationSpec = tween(170),
-        label = "iosSwitchOnBlend",
-    )
-    val trackColorState: State<Color> = animateColorAsState(
-        targetValue = if (targetIsOn) activeGreen else offTrack,
-        animationSpec = tween(170),
-        label = "iosSwitchTrackColor",
-    )
-
-    val layoutWidth = 56.dp
-    val layoutHeight = 32.dp
-    val bleedX = 14.dp
-    val bleedY = 12.dp
-
-    val gestureModifier = modifier
-        .size(width = layoutWidth, height = layoutHeight)
-        .alpha(if (enabled) 1f else 0.45f)
-        .semantics {
-            role = Role.Switch
-            toggleableState = if (checked) ToggleableState.On else ToggleableState.Off
-        }
-        .pointerInput(enabled) {
-            if (!enabled) return@pointerInput
-            val touchSlop = viewConfiguration.touchSlop
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                val pointerId = down.id
-                val startPos = down.position
-                val startChecked = currentChecked
-                isPressed = true
-                var dragging = false
-                var lastHalf = startChecked
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                        if (!change.pressed) {
-                            if (dragging) {
-                                val finalOn = (dragFraction ?: if (startChecked) 1f else 0f) >= 0.5f
-                                flashToken += 1
-                                if (finalOn != startChecked) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    currentOnCheckedChange(finalOn)
-                                }
-                            } else if (!change.isConsumed) {
-                                change.consume()
-                                flashToken += 1
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentOnCheckedChange(!startChecked)
-                            }
-                            break
-                        }
-                        val totalDx = change.position.x - startPos.x
-                        val totalDy = change.position.y - startPos.y
-                        if (!dragging) {
-                            if (abs(totalDy) > touchSlop && abs(totalDy) > abs(totalDx)) {
-                                break
-                            }
-                            if (abs(totalDx) > touchSlop) {
-                                dragging = true
-                                isDragging = true
-                                dragFraction = if (startChecked) 1f else 0f
-                            }
-                        }
-                        if (dragging) {
-                            change.consume()
-                            val travelPx = (size.width * 0.52f).coerceAtLeast(1f)
-                            val base = if (startChecked) 1f else 0f
-                            val nextFrac = (base + totalDx / travelPx).coerceIn(0f, 1f)
-                            dragFraction = nextFrac
-                            val nowHalf = nextFrac >= 0.5f
-                            if (nowHalf != lastHalf) {
-                                lastHalf = nowHalf
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        }
-                    }
-                } finally {
-                    isPressed = false
-                    isDragging = false
-                    dragFraction = null
-                }
-            }
-        }
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(LIQUID_GLASS_SWITCH_AGSL) }
-        val brush = remember(shader) { ShaderBrush(shader) }
-        val prevFrac = remember { floatArrayOf(if (checked) 1f else 0f) }
-        val smoothedVel = remember { floatArrayOf(0f) }
-        Box(
-            modifier = gestureModifier.drawWithCache {
-                val bx = bleedX.toPx()
-                val by = bleedY.toPx()
-                val totalW = (size.width + bx * 2f).coerceAtLeast(1f)
-                val totalH = (size.height + by * 2f).coerceAtLeast(1f)
-                val trackHalfW = 26.dp.toPx()
-                val trackHalfH = 12.2.dp.toPx()
-                val trackCenterX = totalW * 0.5f
-                val trackCenterY = totalH * 0.5f
-                val shadowRadiusPx = 6.0.dp.toPx()
-                val thumbBaseW = 16.0.dp.toPx()
-                val thumbMorphW = 7.0.dp.toPx()
-                val thumbVelW = 2.2.dp.toPx()
-                val thumbBaseH = 10.2.dp.toPx()
-                val thumbMorphH = 7.3.dp.toPx()
-                val restTravel = (trackHalfW - thumbBaseW - 2.0.dp.toPx()).coerceAtLeast(1f)
-                val activeTravelDelta = 2.6.dp.toPx()
-                onDrawBehind {
-                    val thumbFraction = thumbFractionState.value
-                    val liquidMorph = liquidMorphState.value
-                    val isOnAmount = isOnAmountState.value
-                    val trackColor = trackColorState.value
-                    val deltaFrac = thumbFraction - prevFrac[0]
-                    prevFrac[0] = thumbFraction
-                    smoothedVel[0] = (smoothedVel[0] * 0.72f + (deltaFrac * 18f).coerceIn(-1f, 1f) * 0.28f).coerceIn(-1f, 1f)
-                    val velImpulse = smoothedVel[0] * liquidMorph
-
-                    val thumbHalfW = thumbBaseW + thumbMorphW * liquidMorph + thumbVelW * abs(velImpulse)
-                    val thumbHalfH = thumbBaseH + thumbMorphH * liquidMorph
-                    val activeTravel = restTravel + activeTravelDelta * liquidMorph
-                    val thumbCenterX = trackCenterX - activeTravel + (activeTravel * 2f) * thumbFraction
-
-                    shader.setFloatUniform("iResolution", totalW, totalH)
-                    shader.setFloatUniform("uTrackCenter", trackCenterX, trackCenterY)
-                    shader.setFloatUniform("uTrackHalf", trackHalfW, trackHalfH)
-                    shader.setFloatUniform("uThumbCenter", thumbCenterX, trackCenterY)
-                    shader.setFloatUniform("uThumbHalf", thumbHalfW, thumbHalfH)
-                    shader.setFloatUniform("uTrackColor", trackColor.red, trackColor.green, trackColor.blue, 1f)
-                    shader.setFloatUniform("uSurfaceColor", resolvedSurfaceBg.red, resolvedSurfaceBg.green, resolvedSurfaceBg.blue, 1f)
-                    shader.setFloatUniform("uIsOn", isOnAmount)
-                    shader.setFloatUniform("uIsDark", if (dark) 1f else 0f)
-                    shader.setFloatUniform("uLiquid", liquidMorph)
-                    shader.setFloatUniform("uShadowRadius", shadowRadiusPx)
-                    shader.setFloatUniform("uSlidePos", thumbFraction)
-                    shader.setFloatUniform("uVelocity", velImpulse)
-                    translate(left = -bx, top = -by) {
-                        drawRect(brush = brush, topLeft = Offset.Zero, size = Size(totalW, totalH))
-                    }
-                }
-            },
-        )
-    } else {
-        // API < 33 fallback: zero-recomposition draw-phase reads
-        Box(modifier = gestureModifier, contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val thumbFraction = thumbFractionState.value
-                val liquidMorph = liquidMorphState.value
-                val trackColor = trackColorState.value
-                val w = size.width
-                val h = size.height
-                val trackW = 52.dp.toPx()
-                val trackH = 24.4.dp.toPx()
-                val trackLeft = (w - trackW) / 2f
-                val trackTop = (h - trackH) / 2f
-                val trackR = CornerRadius(trackH / 2f, trackH / 2f)
-
-                drawRoundRect(
-                    color = trackColor,
-                    topLeft = Offset(trackLeft, trackTop),
-                    size = Size(trackW, trackH),
-                    cornerRadius = trackR,
-                )
-
-                val knobW = (32.dp + 14.dp * liquidMorph).toPx()
-                val knobH = (20.4.dp + 14.6.dp * liquidMorph).toPx()
-                val restTravel = (trackW / 2f - 16.dp.toPx() - 2.dp.toPx()).coerceAtLeast(1f)
-                val travel = restTravel + 2.6.dp.toPx() * liquidMorph
-                val cx = w * 0.5f - travel + (travel * 2f) * thumbFraction
-                val cy = h * 0.5f
-                val left = cx - knobW / 2f
-                val top = cy - knobH / 2f
-                val knobCorner = CornerRadius(knobH / 2f, knobH / 2f)
-
-                drawRoundRect(
-                    color = if (thumbFraction >= 0.5f && liquidMorph > 0.1f) {
-                        activeGreen.copy(alpha = 0.16f * liquidMorph)
-                    } else {
-                        Color.Black.copy(alpha = if (dark) 0.28f else 0.12f)
-                    },
-                    topLeft = Offset(left, top + 1.4.dp.toPx()),
-                    size = Size(knobW, knobH),
-                    cornerRadius = knobCorner,
-                )
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 1f - 0.92f * liquidMorph),
-                    topLeft = Offset(left, top),
-                    size = Size(knobW, knobH),
-                    cornerRadius = knobCorner,
-                )
-                if (liquidMorph > 0.02f) {
-                    val rimAccent = if (thumbFraction >= 0.5f) activeGreen else Color(0xFF8E8E93)
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to rimAccent.copy(alpha = 0.88f * liquidMorph),
-                            0.5f to rimAccent.copy(alpha = 0.64f * liquidMorph),
-                            1.0f to rimAccent.copy(alpha = 0.90f * liquidMorph),
-                            startY = top,
-                            endY = top + knobH,
-                        ),
-                        topLeft = Offset(left, top),
-                        size = Size(knobW, knobH),
-                        cornerRadius = knobCorner,
-                        style = Stroke(width = 1.6.dp.toPx()),
-                    )
-                    val inset = 1.6.dp.toPx()
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            0.0f to Color.White.copy(alpha = 0.92f * liquidMorph),
-                            0.35f to Color.Transparent,
-                            0.65f to Color.Transparent,
-                            1.0f to Color.White.copy(alpha = 0.76f * liquidMorph),
-                            start = Offset(left + inset, top + inset),
-                            end = Offset(left + knobW - inset, top + knobH - inset),
-                        ),
-                        topLeft = Offset(left + inset, top + inset),
-                        size = Size((knobW - inset * 2f).coerceAtLeast(1f), (knobH - inset * 2f).coerceAtLeast(1f)),
-                        cornerRadius = CornerRadius((knobH / 2f - inset).coerceAtLeast(1f)),
-                        style = Stroke(width = 1.1.dp.toPx()),
-                    )
-                }
-            }
-        }
-    }
 }
 
 /**
@@ -1954,58 +1366,19 @@ internal fun IosLiquidGlassCircleButton(
     )
 
     var orbPosInRoot by remember { mutableStateOf(Offset.Zero) }
-    var orbSizePx by remember { mutableStateOf(IntSize.Zero) }
     val hasLiveBackdrop = backdropLayer != null && advancedTextures
 
-    val orbBlurPx = with(density) { (if (isFrostedGlass) 18.dp else 2.5.dp).toPx() }
-    val orbRefractPx = with(density) { (if (isFrostedGlass) 4.dp else 16.dp).toPx() }
-    val orbChromaPx = with(density) { (if (isFrostedGlass) 0.4.dp else 2.4.dp).toPx() }
-    val orbRenderEffect = remember(hasLiveBackdrop, orbSizePx, orbBlurPx, orbRefractPx, orbChromaPx, isFrostedGlass, dark) {
-        if (hasLiveBackdrop) {
-            buildHyperOsGlassRenderEffect(
-                sizePx = orbSizePx,
-                blurRadiusPx = orbBlurPx,
-                refractionPx = orbRefractPx,
-                chromaticPx = orbChromaPx,
-                isFrostedGlass = isFrostedGlass,
-                dark = dark,
-            )
-        } else {
-            null
-        }
+    val orbBlurPx = with(density) { (if (isFrostedGlass) 22.dp else 18.dp).toPx() }
+    val orbBlurEffect = remember(hasLiveBackdrop, orbBlurPx) {
+        if (hasLiveBackdrop) BlurEffect(orbBlurPx, orbBlurPx, TileMode.Clamp) else null
     }
 
-    val orbBg = when {
-        hasLiveBackdrop && !isFrostedGlass -> if (dark) {
-            Brush.verticalGradient(listOf(Color(0xFF202226).copy(alpha = 0.22f), Color(0xFF121418).copy(alpha = 0.28f)))
-        } else {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.20f), Color(0xFFF4F5F8).copy(alpha = 0.12f)))
-        }
-        hasLiveBackdrop -> if (dark) {
-            Brush.verticalGradient(listOf(Color(0xFF22242A).copy(alpha = 0.68f), Color(0xFF16181E).copy(alpha = 0.72f)))
-        } else {
-            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.72f), Color(0xFFF2F4F8).copy(alpha = 0.64f)))
-        }
-        dark -> Brush.verticalGradient(
-            listOf(Color(0xFF2A2A2E).copy(alpha = 0.78f), Color(0xFF1C1C1E).copy(alpha = 0.74f)),
-        )
-        else -> Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.88f), Color(0xFFF5F5F7).copy(alpha = 0.82f)),
-        )
+    val orbFillColor = when {
+        hasLiveBackdrop -> if (dark) Color(0xFF202024).copy(alpha = 0.86f) else Color.White.copy(alpha = 0.90f)
+        dark -> Color(0xFF222225).copy(alpha = 0.92f)
+        else -> Color(0xFFF2F2F5).copy(alpha = 0.95f)
     }
-    val orbRim = if (dark) {
-        Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = if (hasLiveBackdrop && !isFrostedGlass) 0.54f else 0.36f),
-            0.45f to Color.White.copy(alpha = 0.06f),
-            1.0f to Color.White.copy(alpha = if (hasLiveBackdrop && !isFrostedGlass) 0.36f else 0.22f),
-        )
-    } else {
-        Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.99f),
-            0.46f to Color.Black.copy(alpha = 0.08f),
-            1.0f to Color.White.copy(alpha = 0.90f),
-        )
-    }
+    val orbBorderColor = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.07f)
 
     Box(
         modifier = modifier
@@ -2017,8 +1390,8 @@ internal fun IosLiquidGlassCircleButton(
             .shadow(
                 elevation = if (dark) 10.dp else 6.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.42f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.46f else 0.13f),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0.42f else 0.09f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0.48f else 0.12f),
             )
             .clip(CircleShape)
             .onGloballyPositioned { coords ->
@@ -2036,14 +1409,13 @@ internal fun IosLiquidGlassCircleButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (hasLiveBackdrop && backdropLayer != null && orbRenderEffect != null) {
+        if (hasLiveBackdrop && backdropLayer != null && orbBlurEffect != null) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .onSizeChanged { if (it != orbSizePx) orbSizePx = it }
                     .graphicsLayer {
                         clip = true
-                        renderEffect = orbRenderEffect
+                        renderEffect = orbBlurEffect
                     }
                     .drawWithContent {
                         if (backdropLayer.size.width > 0 && backdropLayer.size.height > 0) {
@@ -2060,8 +1432,8 @@ internal fun IosLiquidGlassCircleButton(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(orbBg)
-                .border(if (hasLiveBackdrop && !isFrostedGlass) 1.1.dp else 0.9.dp, orbRim, CircleShape),
+                .background(orbFillColor)
+                .border(0.65.dp, orbBorderColor, CircleShape),
         )
         Icon(
             imageVector = icon,
@@ -2191,7 +1563,7 @@ internal fun IosSegmentedControl(
 }
 
 /**
- * Apple iOS 26/27 Title-Case Section Header (never ALL-CAPS, refined spacing & hierarchy).
+ * HyperOS 4 Section Header (calm muted gray title above grouped cards, matching HyperOS 4 Settings).
  */
 @Composable
 internal fun IosSectionHeader(
@@ -2200,18 +1572,17 @@ internal fun IosSectionHeader(
 ) {
     Text(
         text = title,
-        fontSize = 13.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.1).sp,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp),
+        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 4.dp),
     )
 }
 
 /**
- * Apple iOS 26/27 Grouped Section Footnote (explains options cleanly beneath a grouped card).
+ * HyperOS 4 Grouped Section Footnote.
  */
 @Composable
 internal fun IosSectionFooter(
@@ -2228,9 +1599,7 @@ internal fun IosSectionFooter(
 }
 
 /**
- * MIUIX Compose × iOS 26/27 Concentric Grouped Inset Card (26.dp rounded corners + delicate optical rim).
- * Automatically provides [LocalLiquidGlassSurfaceColor] so nested [IosLiquidGlassSwitch] controls
- * refract the exact card surface color seamlessly.
+ * Authentic HyperOS 4 Grouped Surface Card (20.dp rounded corners, calm uniform surfaceContainer).
  */
 @Composable
 internal fun IosGroupedCard(
@@ -2244,9 +1613,8 @@ internal fun IosGroupedCard(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val ignoredBorder = borderColor
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val shape = RoundedCornerShape(cornerRadius)
-    val cardBg = containerColor ?: if (dark) Color(0xFF141414) else Color(0xFFFFFFFF)
+    val cardBg = containerColor ?: MiuixTheme.colorScheme.surfaceContainer
 
     CompositionLocalProvider(LocalLiquidGlassSurfaceColor provides cardBg) {
         if (onClick != null) {
@@ -2277,27 +1645,24 @@ internal fun IosGroupedCard(
 }
 
 /**
- * Inset Hairline Divider (matte monochrome industrial precision).
+ * Inset Hairline Divider (native MIUIX dividerLine).
  */
 @Composable
 internal fun IosInsetDivider(
     startIndent: Dp = 16.dp,
     endIndent: Dp = 16.dp,
 ) {
-    val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = startIndent, end = endIndent)
-            .height(0.65.dp)
-            .background(if (dark) Color(0xFF242424) else Color(0xFFE5E5E5)),
+            .height(0.5.dp)
+            .background(MiuixTheme.colorScheme.dividerLine.copy(alpha = 0.22f)),
     )
 }
 
 /**
- * Nothing Phone Monochrome Hardware Glyph Badge (30.dp, 8.dp corners):
- * Clean borderless matte squircle with high-contrast monochrome glyph;
- * preserves signature Nothing Red (#D71921) strictly when explicitly requested for alerts/red accents.
+ * Restrained HyperOS 4 Monochrome Glyph Badge (calm neutral fill, zero rainbow noise).
  */
 @Composable
 internal fun IosIconBadge(
@@ -2305,19 +1670,12 @@ internal fun IosIconBadge(
     tint: Color? = null,
     modifier: Modifier = Modifier,
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredTint = tint
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val isNothingRed = tint == IosPalette.nothingRed
-    val shape = RoundedCornerShape(8.dp)
-    val bgColor = when {
-        isNothingRed -> IosPalette.nothingRed
-        dark -> Color(0xFF1F1F1F)
-        else -> Color(0xFFEDEDED)
-    }
-    val iconColor = when {
-        isNothingRed -> Color.White
-        dark -> Color(0xFFF2F2F2)
-        else -> Color(0xFF141414)
-    }
+    val shape = RoundedCornerShape(10.dp)
+    val bgColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
+    val iconColor = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.86f)
     Box(
         modifier = modifier
             .size(30.dp)
@@ -2335,8 +1693,7 @@ internal fun IosIconBadge(
 }
 
 /**
- * MIUIX Compose × iOS 26/27 Grouped Switch Row featuring [IosLiquidGlassSwitch].
- * End padding (16.dp) aligns cleanly with [IosDisclosureRow] and [IosCheckmarkRow].
+ * Authentic HyperOS 4 Grouped Switch Row using native MIUIX [Switch] and unified MIUIX typography.
  */
 @Composable
 internal fun IosSwitchRow(
@@ -2352,7 +1709,7 @@ internal fun IosSwitchRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2361,24 +1718,23 @@ internal fun IosSwitchRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = title,
-                fontSize = 15.sp,
+                style = MiuixTheme.textStyles.headline1,
                 fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.42f),
             )
             if (!summary.isNullOrBlank()) {
                 Text(
                     text = summary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.92f else 0.45f),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.90f else 0.42f),
                 )
             }
         }
-        IosLiquidGlassSwitch(
+        Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
@@ -2387,7 +1743,7 @@ internal fun IosSwitchRow(
 }
 
 /**
- * Apple iOS 26/27 Checkmark Selection Row (matches Clear ✓ / Tinted Liquid Glass settings).
+ * HyperOS 4 Checkmark Selection Row (blue selected text + checkmark, matching HyperOS 4 Settings dropdown).
  */
 @Composable
 internal fun IosCheckmarkRow(
@@ -2409,7 +1765,7 @@ internal fun IosCheckmarkRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2419,22 +1775,25 @@ internal fun IosCheckmarkRow(
         ) {
             Text(
                 text = title,
-                fontSize = 15.5.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                style = MiuixTheme.textStyles.headline1,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) {
+                    IosPalette.blue(dark).copy(alpha = contentAlpha)
+                } else {
+                    MiuixTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                },
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp,
+                    style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = contentAlpha),
                 )
             }
         }
         if (selected) {
             Icon(
-                imageVector = MiuixIcons.Ok,
+                imageVector = HyperOs4Icons.Ok,
                 contentDescription = "Selected",
                 tint = IosPalette.blue(dark).copy(alpha = contentAlpha),
                 modifier = Modifier.size(19.dp),
@@ -2444,7 +1803,7 @@ internal fun IosCheckmarkRow(
 }
 
 /**
- * Apple iOS 26/27 Grouped Navigation / Disclosure Row with optional trailing value and chevron.
+ * Authentic HyperOS 4 Grouped Navigation / Disclosure Row with unified MIUIX typography.
  */
 @Composable
 internal fun IosDisclosureRow(
@@ -2460,7 +1819,7 @@ internal fun IosDisclosureRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2469,27 +1828,26 @@ internal fun IosDisclosureRow(
         }
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = title,
-                fontSize = 15.sp,
+                style = MiuixTheme.textStyles.headline1,
                 fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.45f),
+                color = MiuixTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.42f),
             )
             if (!summary.isNullOrBlank()) {
                 Text(
                     text = summary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.5.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.92f else 0.45f),
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.90f else 0.42f),
                 )
             }
         }
         if (!valueText.isNullOrBlank()) {
             Text(
                 text = valueText,
-                fontSize = 13.5.sp,
+                style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -2498,8 +1856,8 @@ internal fun IosDisclosureRow(
         Text(
             text = "›",
             fontSize = 20.sp,
-            fontWeight = FontWeight.Medium,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
+            fontWeight = FontWeight.Normal,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.50f),
         )
     }
 }

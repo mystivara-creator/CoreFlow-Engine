@@ -135,86 +135,7 @@ fun AppsTab(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Structured Zero-Profile Summary Strip (Calm in Lite Mode, Technical in Pro Mode)
-            item {
-                val heroChipInk = if (proMode) indigoInk else blueInk
-                IosGroupedCard(
-                    cornerRadius = 24.dp,
-                    insideMargin = PaddingValues(16.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(heroChipInk.copy(alpha = if (dark) 0.16f else 0.10f))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(greenInk),
-                            )
-                            Text(
-                                text = if (proMode) {
-                                    "App DNA · ${appDnaEntries.size}"
-                                } else {
-                                    if (strings.isIndonesian) {
-                                        "Otomatis · ${appDnaEntries.size} dipelajari"
-                                    } else {
-                                        "Auto · ${appDnaEntries.size} learned"
-                                    }
-                                },
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = heroChipInk,
-                                maxLines = 1,
-                            )
-                        }
-                        if (excludedSet.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(orangeInk.copy(alpha = if (dark) 0.18f else 0.11f))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = "${excludedSet.size} ${if (strings.isIndonesian) "Pabrik" else "Stock"}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = orangeInk,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = if (proMode) {
-                            if (strings.isIndonesian) {
-                                "CoreFlow otomatis mengenali game 3D & melatih App DNA tiap aplikasi. Ketuk ikon cari di pojok kanan bawah untuk filter cepat."
-                            } else {
-                                "CoreFlow automatically detects 3D games and learns each app's DNA. Tap the bottom-right search orb for Spotlight filtering."
-                            }
-                        } else {
-                            if (strings.isIndonesian) {
-                                "Semua aplikasi dioptimalkan otomatis. Gunakan ikon cari di kanan bawah atau ketuk aplikasi untuk mode bawaan pabrik."
-                            } else {
-                                "All apps are optimized automatically. Use the bottom-right search orb or tap an app for stock factory mode."
-                            }
-                        },
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
+            // Segmented Filter & Active Search Strip
 
             if (searchQuery.isNotBlank() && !isSearchActive) {
                 item {
@@ -326,20 +247,18 @@ fun AppsTab(
                     val isExpanded = expandedPackage == app.packageName
                     val badgeColor = when {
                         isExcluded -> orangeInk
-                        dna != null -> greenInk
-                        else -> blueInk
+                        else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
                     }
                     val badgeText = when {
                         isExcluded -> if (proMode) "Stock OEM" else (if (strings.isIndonesian) "Pabrik" else "Stock")
-                        dna != null && proMode -> String.format(Locale.US, "DNA %.2fx", dna.uclampBias)
-                        dna != null -> if (strings.isIndonesian) "Dioptimalkan" else "Optimized"
+                        dna != null && proMode -> String.format(Locale.US, "%.2f×", dna.uclampBias)
+                        dna != null -> if (strings.isIndonesian) "Optimal" else "Optimal"
                         else -> if (strings.isIndonesian) "Otomatis" else "Auto"
                     }
 
                     IosGroupedCard(
-                        cornerRadius = 24.dp,
-                        insideMargin = PaddingValues(14.dp),
-                        borderColor = if (isExcluded) orangeInk.copy(alpha = 0.45f) else null,
+                        cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             expandedPackage = if (isExpanded) null else app.packageName
@@ -363,13 +282,13 @@ fun AppsTab(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(RoundedCornerShape(11.dp))
-                                        .background(blueInk.copy(alpha = if (dark) 0.16f else 0.10f)),
+                                        .background(MiuixTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.10f else 0.06f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = app.label.take(1).uppercase(),
-                                        fontWeight = FontWeight.Bold,
-                                        color = blueInk,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MiuixTheme.colorScheme.onSurface,
                                     )
                                 }
                             }
@@ -381,50 +300,46 @@ fun AppsTab(
                                 ) {
                                     Text(
                                         text = app.label,
-                                        style = MiuixTheme.textStyles.body1,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                     if (app.isGame) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(purpleInk.copy(alpha = if (dark) 0.18f else 0.10f))
-                                                .padding(horizontal = 5.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(
-                                                text = "3D AUTO",
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = purpleInk,
-                                                maxLines = 1,
-                                            )
-                                        }
+                                        Text(
+                                            text = "3D",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = blueInk,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                                 Text(
                                     text = app.packageName,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(badgeColor.copy(alpha = if (isExcluded) 0.16f else (if (dark) 0.15f else 0.09f)))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
                                     text = badgeText,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isExcluded) FontWeight.SemiBold else FontWeight.Normal,
                                     color = badgeColor,
                                     maxLines = 1,
+                                )
+                                Text(
+                                    text = if (isExpanded) "⌃" else "›",
+                                    fontSize = 17.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.45f),
                                 )
                             }
                         }

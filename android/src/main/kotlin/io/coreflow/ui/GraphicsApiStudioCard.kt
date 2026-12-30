@@ -212,20 +212,13 @@ fun GraphicsApiStudioCard(
     val agslLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "AGSL Active" else "GPU Fallback"
 
     IosGroupedCard(
-        cornerRadius = 26.dp,
+        cornerRadius = 20.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // AGSL RuntimeShader Sapphire-Indigo Aurora Header (LTPO & Power-Save aware)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-                    .coreFlowGpuAuroraBackground(
-                        baseColor = MiuixTheme.colorScheme.surfaceContainer,
-                        primaryGlow = glowPrimary,
-                        secondaryGlow = glowSecondary,
-                        intensity = if (isDark) 0.58f else 0.48f,
-                    )
+                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -355,15 +348,14 @@ fun GraphicsApiStudioCard(
                 ) {
                     Text(
                         text = if (isIndonesian) "Driver GPU / Vulkan" else "GPU / Vulkan Driver",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MiuixTheme.textStyles.headline1,
+                        fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = stackState?.customDriverSource ?: "Stock OEM",
-                        fontSize = 11.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = if (stackState?.customDriverDetected == true) purpleInk
+                        style = MiuixTheme.textStyles.body2,
+                        color = if (stackState?.customDriverDetected == true) blueInk
                         else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -384,7 +376,7 @@ fun GraphicsApiStudioCard(
                 ) {
                     Text(
                         text = "RenderEngine: ${stackState?.renderEngineBackend ?: "auto"} · Per-app: $perAppLabel",
-                        fontSize = 11.5.sp,
+                        style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
@@ -392,7 +384,7 @@ fun GraphicsApiStudioCard(
                     )
                     Text(
                         text = if (isIndonesian) "Probe Ulang" else "Re-probe",
-                        fontSize = 11.5.sp,
+                        style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.SemiBold,
                         color = blueInk,
                         modifier = Modifier

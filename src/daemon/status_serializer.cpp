@@ -266,6 +266,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"sustainablePowerMw\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.sustainable_w * 1000.0)) : "null")
         << ",\"avgPowerMw\":" << safe_num(s.thermal_model.avg_power_w * 1000.0)
         << ",\"headroomMw\":" << (s.thermal_model.valid ? std::to_string(safe_num(s.thermal_model.headroom_w * 1000.0)) : "null")
+        << ",\"twinFlushes\":" << s.thermal_twin_flushes
         << "}"
         << ",\"thermalSource\":" << json_str(s.thermal_source)
         << ",\"cpuUtilPct\":" << safe_num(s.cpu_util_pct)
@@ -369,6 +370,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"coupledOrchestration\":{"
         << "\"regime\":" << static_cast<unsigned>(s.symbiotic_regime)
         << ",\"memoryBusScale\":" << safe_num(s.memory_bus_scale, 1.0)
+        << ",\"gpuHeadroomScale\":" << safe_num(s.gpu_headroom_scale, 1.0)
+        << ",\"waterfillPowerTransferPct\":" << safe_num(s.waterfill_power_transfer_pct, 0.0)
         << ",\"schedulerResponsivenessScale\":" << safe_num(s.scheduler_responsiveness_scale, 1.0)
         << ",\"thermalStepdownLead\":" << safe_num(s.thermal_stepdown_lead, 0.0)
         << ",\"couplingMask\":" << static_cast<unsigned>(s.coupling_mask)
@@ -387,6 +390,7 @@ std::string build_status_json(const RuntimeStatusData& s) {
             << ",\"samples\":" << d.samples
             << ",\"score\":" << safe_num(d.score)
             << ",\"confidence\":" << d.confidence
+            << ",\"bypassReason\":" << json_str(v6::CausalVerifier::bypass_reason_name(d.bypass_reason))
             << '}';
     }
     out << "}}"
@@ -568,6 +572,8 @@ std::string build_status_json(const RuntimeStatusData& s) {
         << ",\"batteryTechnology\":" << json_str(s.battery.battery_technology)
         << ",\"batteryAuthentic\":" << json_str(s.battery.battery_authentic)
         << ",\"batteryModel\":" << json_str(s.battery.battery_model)
+        << ",\"cellJouleLossMw\":" << safe_num(s.cell_joule_loss_mw, 0.0)
+        << ",\"electrochemicalScaleCap\":" << safe_num(s.electrochemical_scale_cap, 1.0)
         << "}"
         << ",\"session\":{"
         << "\"uptimeSec\":" << s.session.uptime_sec

@@ -24,7 +24,7 @@ namespace {
 constexpr double kMinLogDeltaMw = 50.0;
 constexpr double kMinPowerSpanMw = 250.0;
 constexpr double kMinScaleSpan = 0.28;
-constexpr double kMaxMeanRelNoise = 0.22;
+constexpr double kMaxMeanRelNoise = 0.36;
 constexpr double kMinFitR2 = 0.70;
 constexpr double kMinMonotonicRatio = 0.75;
 

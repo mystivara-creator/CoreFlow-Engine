@@ -36,12 +36,13 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
         1.0
     };
 
-    // Under thermal guard or heavy PID throttling, keep all symbiotic overrides neutral.
-    if input.thermal_guard || cap_scale < 0.78 {
+    // Under thermal guard or severe emergency floor, keep all symbiotic overrides neutral.
+    if input.thermal_guard || cap_scale < 0.50 {
         return SymbioticPlan {
             regime: REGIME_BALANCED,
             cluster_imbalance: 0.0,
             cpu_uclamp_scale: 1.0,
+            gpu_headroom_scale: 1.0,
             helper_uclamp_ratio: 0.65,
             boost_gpu_memory_supply: false,
             io_supply_boost: false,
@@ -49,9 +50,17 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
             memory_bus_scale: 1.0,
             scheduler_responsiveness_scale: 1.0,
             thermal_stepdown_lead: 0.0,
+            waterfill_power_transfer_pct: 0.0,
             coupling_mask: 0,
         };
     }
+
+    let edp_alpha = if input.edp_power_exponent.is_finite() && input.edp_power_exponent >= 1.35 {
+        input.edp_power_exponent.clamp(1.35, 2.80)
+    } else {
+        1.80
+    };
+    let allow_boost = input.allow_speculative_boost;
 
     let little_r = sanitize_unit(input.little_freq_ratio);
     let mid_r = sanitize_unit(input.mid_freq_ratio);
@@ -117,10 +126,12 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
 
     let mut regime = REGIME_BALANCED;
     let mut cpu_uclamp_scale: f64 = 1.0;
+    let mut gpu_headroom_scale: f64 = 1.0;
     let mut helper_uclamp_ratio: f64 = 0.65;
     let mut boost_gpu_memory_supply = false;
     let mut io_supply_boost = false;
     let mut encourage_cluster_spread = false;
+    let mut waterfill_power_transfer_pct: f64 = 0.0;
 
     if cluster_imbalance > 0.25 {
         // Relieve single-cluster hotspot: ease Tier-1 Prime pinning slightly while raising Tier-2
@@ -132,23 +143,42 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
         encourage_cluster_spread = true;
     }
 
-    // 2. CPU-GPU-Memory Symbiotic Co-Pacing (orthogonal axes):
-    if l_gpu >= 0.72 && l_cpu <= 0.45 {
-        // GPU-bound scene: CPU has spare headroom -> redirect silicon power/thermal budget to GPU
-        // and keep GPU/memory supply knobs engaged.
-        let gpu_excess = ((l_gpu - 0.72) / 0.28).clamp(0.0, 1.0);
-        let gpu_cpu_scale = (0.95 - gpu_excess * 0.05).clamp(0.90, 0.95);
+    // 2. Marginal FPS-per-Watt Water-Filling (Lagrange Cross-Domain Power Transfer):
+    // Under calibrated silicon dynamic power law P ~ s^alpha (alpha in 1.35..2.80), trimming an
+    // unconstrained domain by ds releases fractional power saved_frac = 1 - s^alpha.
+    // We transfer a conserved fraction of that freed thermal wattage directly to the bottlenecked
+    // domain (GPU <-> CPU + Memory Bus), working across the entire active thermal band (0.50..1.0).
+    let thermal_tightness = ((1.0 - cap_scale) / 0.50).clamp(0.0, 1.0);
+    if l_gpu >= 0.70 && l_cpu <= 0.48 {
+        // GPU-bound scene: CPU has spare headroom -> shed unconstrained CPU dynamic power
+        // and transfer conserved thermal wattage to GPU headroom + memory bus supply.
+        let gpu_excess = ((l_gpu - 0.70) / 0.30).clamp(0.0, 1.0);
+        let cpu_shed_depth = 0.05 + gpu_excess * 0.05 + thermal_tightness * 0.04;
+        let gpu_cpu_scale = (1.0 - cpu_shed_depth).clamp(0.86, 0.95);
         cpu_uclamp_scale = cpu_uclamp_scale.min(gpu_cpu_scale);
-        boost_gpu_memory_supply = true;
+        let saved_power_frac = (1.0 - cpu_uclamp_scale.powf(edp_alpha)).clamp(0.0, 0.35);
+        waterfill_power_transfer_pct = saved_power_frac * 100.0;
+        if allow_boost {
+            // Convert conserved wattage into GPU headroom strictly bounded by total envelope.
+            let gpu_gain = (saved_power_frac * 0.36).clamp(0.0, 0.10);
+            gpu_headroom_scale = (1.0 + gpu_gain).clamp(1.0, 1.10);
+            boost_gpu_memory_supply = true;
+        }
         if regime == REGIME_BALANCED {
             regime = REGIME_GPU_BOUND;
         }
     } else if l_cpu >= 0.65 && (0.08..=0.55).contains(&l_gpu) && render_q >= 0.35 {
         // CPU draw-call bound: GPU is actively rendering (>= 8%) and waiting on foreground CPU
         // draw-calls (render_pressure >= 0.35), NOT a 0%-GPU background dex2oat/sync spike.
+        // Trim surplus GPU ceiling slightly and redirect conserved thermal wattage to CPU workers.
         let cpu_excess = ((l_cpu - 0.65) / 0.35).clamp(0.0, 1.0);
-        if !encourage_cluster_spread {
-            cpu_uclamp_scale = (1.04 + cpu_excess * 0.04).clamp(1.04, 1.08);
+        let gpu_shed_depth = 0.04 + cpu_excess * 0.05 + thermal_tightness * 0.03;
+        gpu_headroom_scale = (1.0 - gpu_shed_depth).clamp(0.88, 0.96);
+        let saved_power_frac = (1.0 - gpu_headroom_scale.powf(edp_alpha)).clamp(0.0, 0.30);
+        waterfill_power_transfer_pct = saved_power_frac * 100.0;
+        if allow_boost && !encourage_cluster_spread {
+            let cpu_gain = (0.04 + cpu_excess * 0.03 + saved_power_frac * 0.12).clamp(0.04, 0.09);
+            cpu_uclamp_scale = (1.0 + cpu_gain).clamp(1.04, 1.09);
         }
         helper_uclamp_ratio = helper_uclamp_ratio.max((0.75 + cpu_excess * 0.06).clamp(0.75, 0.81));
         encourage_cluster_spread = true;
@@ -157,7 +187,7 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
         }
     }
 
-    if l_mem_io >= 0.40 && avail_ram >= 0.25 {
+    if allow_boost && l_mem_io >= 0.40 && avail_ram >= 0.25 {
         // Storage/Memory queue pressure: boost read-ahead & asset supply so compute pipelines don't stall.
         io_supply_boost = true;
         if regime == REGIME_BALANCED {
@@ -167,11 +197,11 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
 
     // 3. Coupled Multi-Domain Orchestration (Pillar 2):
     //    (a) Compute <-> Memory Bus: scale memory bus floor up to 1.25x OEM baseline
-    //        whenever sustained compute demand (CPU/GPU/mem-IO) rises while thermal headroom holds.
+    //        whenever sustained compute demand (CPU/GPU/mem-IO) rises and Brain 0 permits boosts.
     let mut coupling_mask: u8 = 0;
     let compute_demand = l_gpu.max(l_cpu * 0.90).max(l_mem_io);
     let mut memory_bus_scale = 1.0;
-    if compute_demand >= 0.55 || boost_gpu_memory_supply || io_supply_boost {
+    if allow_boost && (compute_demand >= 0.55 || boost_gpu_memory_supply || io_supply_boost) {
         let excess = ((compute_demand - 0.50) / 0.50).clamp(0.0, 1.0);
         let boost = (0.06 + excess * 0.19) * cap_scale;
         memory_bus_scale = (1.0 + boost).clamp(1.0, 1.25);
@@ -192,11 +222,12 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
     }
 
     //    (c) Performance Headroom <-> Thermal Envelope Step-Down Lead:
-    //        Whenever wider headroom is opened (memory bus raised, CPU UClamp boosted,
+    //        Whenever wider headroom is opened (memory bus raised, CPU/GPU boosted,
     //        or GPU/IO supply boosted), shift thermal step-down earlier (0.00..0.15)
     //        so silicon transitions smoothly instead of slamming into thermal throttle.
     let headroom_open = (memory_bus_scale - 1.0) * 0.32
         + (cpu_uclamp_scale - 1.0).max(0.0) * 0.55
+        + (gpu_headroom_scale - 1.0).max(0.0) * 0.35
         + if boost_gpu_memory_supply { 0.03 } else { 0.0 }
         + if io_supply_boost { 0.02 } else { 0.0 };
     let thermal_stepdown_lead = headroom_open.clamp(0.0, 0.15);
@@ -204,10 +235,18 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
         coupling_mask |= COUPLING_HEADROOM_THERMAL;
     }
 
+    // Enforce Brain 0 speculative boost veto strictly (allow shedding <= 1.0 only).
+    if !allow_boost {
+        cpu_uclamp_scale = cpu_uclamp_scale.min(1.0);
+        gpu_headroom_scale = gpu_headroom_scale.min(1.0);
+        memory_bus_scale = 1.0;
+    }
+
     SymbioticPlan {
         regime,
         cluster_imbalance,
-        cpu_uclamp_scale: cpu_uclamp_scale.clamp(0.88, 1.10),
+        cpu_uclamp_scale: cpu_uclamp_scale.clamp(0.86, 1.10),
+        gpu_headroom_scale: gpu_headroom_scale.clamp(0.85, 1.12),
         helper_uclamp_ratio: helper_uclamp_ratio.clamp(0.60, 0.84),
         boost_gpu_memory_supply,
         io_supply_boost,
@@ -215,6 +254,7 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
         memory_bus_scale,
         scheduler_responsiveness_scale,
         thermal_stepdown_lead,
+        waterfill_power_transfer_pct: waterfill_power_transfer_pct.clamp(0.0, 35.0),
         coupling_mask,
     }
 }
@@ -238,6 +278,8 @@ mod tests {
             capacity_scale: 1.0,
             thermal_guard: false,
             starvation_pressure: -1.0,
+            edp_power_exponent: 1.8,
+            allow_speculative_boost: true,
         }
     }
 
@@ -264,6 +306,8 @@ mod tests {
         let plan = compute_symbiotic_plan(inp);
         assert_eq!(plan.regime, REGIME_GPU_BOUND);
         assert!(plan.cpu_uclamp_scale <= 0.94);
+        assert!(plan.gpu_headroom_scale > 1.02);
+        assert!(plan.waterfill_power_transfer_pct > 10.0);
         assert!(plan.boost_gpu_memory_supply);
     }
 
@@ -276,6 +320,8 @@ mod tests {
         let plan = compute_symbiotic_plan(inp);
         assert_eq!(plan.regime, REGIME_CPU_DRAW_BOUND);
         assert!(plan.cpu_uclamp_scale > 1.04);
+        assert!(plan.gpu_headroom_scale < 0.96);
+        assert!(plan.waterfill_power_transfer_pct > 5.0);
         assert!(plan.helper_uclamp_ratio >= 0.76);
         assert!(plan.encourage_cluster_spread);
     }
@@ -291,6 +337,7 @@ mod tests {
         let plan = compute_symbiotic_plan(inp);
         assert_eq!(plan.regime, REGIME_BALANCED);
         assert_eq!(plan.cpu_uclamp_scale, 1.0);
+        assert_eq!(plan.gpu_headroom_scale, 1.0);
         assert_eq!(plan.helper_uclamp_ratio, 0.65);
         assert!(!plan.boost_gpu_memory_supply);
         assert!(!plan.io_supply_boost);
@@ -298,6 +345,7 @@ mod tests {
         assert_eq!(plan.memory_bus_scale, 1.0);
         assert_eq!(plan.scheduler_responsiveness_scale, 1.0);
         assert_eq!(plan.thermal_stepdown_lead, 0.0);
+        assert_eq!(plan.waterfill_power_transfer_pct, 0.0);
         assert_eq!(plan.coupling_mask, 0);
     }
 
@@ -327,6 +375,7 @@ mod tests {
         let plan = compute_symbiotic_plan(inp);
         assert_eq!(plan.regime, REGIME_BALANCED);
         assert_eq!(plan.cpu_uclamp_scale, 1.0);
+        assert_eq!(plan.gpu_headroom_scale, 1.0);
         assert!(!plan.encourage_cluster_spread);
 
         // Even with higher render_pressure, GPU < 8% cannot be draw-call bound
@@ -350,5 +399,41 @@ mod tests {
         assert_eq!(plan.regime, REGIME_CPU_DRAW_BOUND);
         assert!(plan.cpu_uclamp_scale > 1.04);
         assert!(plan.encourage_cluster_spread);
+    }
+
+    #[test]
+    fn water_filling_operates_in_warm_thermal_band_and_scales_with_edp_alpha() {
+        let mut inp_low_alpha = neutral_input();
+        inp_low_alpha.capacity_scale = 0.68; // Warm sustained gaming band (previously shut off!)
+        inp_low_alpha.gpu_busy_pct = 92.0;
+        inp_low_alpha.render_pressure = 0.25;
+        inp_low_alpha.edp_power_exponent = 1.5;
+
+        let mut inp_high_alpha = neutral_input();
+        inp_high_alpha.capacity_scale = 0.68;
+        inp_high_alpha.gpu_busy_pct = 92.0;
+        inp_high_alpha.render_pressure = 0.25;
+        inp_high_alpha.edp_power_exponent = 2.6;
+
+        let p_low = compute_symbiotic_plan(inp_low_alpha);
+        let p_high = compute_symbiotic_plan(inp_high_alpha);
+        assert_eq!(p_low.regime, REGIME_GPU_BOUND);
+        assert_eq!(p_high.regime, REGIME_GPU_BOUND);
+        assert!(p_high.waterfill_power_transfer_pct > p_low.waterfill_power_transfer_pct);
+        assert!(p_high.gpu_headroom_scale > p_low.gpu_headroom_scale);
+    }
+
+    #[test]
+    fn cortex_speculative_boost_veto_clamps_all_upward_boosts_to_unity() {
+        let mut inp = neutral_input();
+        inp.gpu_busy_pct = 92.0;
+        inp.render_pressure = 0.25;
+        inp.allow_speculative_boost = false;
+        let plan = compute_symbiotic_plan(inp);
+        assert_eq!(plan.regime, REGIME_GPU_BOUND);
+        assert!(plan.cpu_uclamp_scale < 1.0); // Shedding surplus CPU still allowed!
+        assert!(plan.gpu_headroom_scale <= 1.0); // Upward boost strictly vetoed!
+        assert_eq!(plan.memory_bus_scale, 1.0);
+        assert!(!plan.boost_gpu_memory_supply);
     }
 }

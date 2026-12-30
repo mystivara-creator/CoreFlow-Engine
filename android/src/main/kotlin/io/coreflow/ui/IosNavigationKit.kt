@@ -247,16 +247,16 @@ internal fun IosPrimaryButton(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f),
         label = "iosPrimaryBtnScale",
     )
-    val shape = RoundedCornerShape(999.dp)
+    val shape = RoundedCornerShape(14.dp)
     val bgColor = if (enabled) {
         IosPalette.blue(dark)
     } else {
-        if (dark) Color(0xFF242424) else Color(0xFFE0E0E0)
+        if (dark) Color(0xFF242428) else Color(0xFFE4E4E8)
     }
     val fgColor = if (enabled) {
-        if (dark) Color(0xFF0A0A0A) else Color.White
+        Color.White
     } else {
-        if (dark) Color(0xFF8E8E93) else Color(0xFF7A7A7A)
+        if (dark) Color(0xFF8E8E93) else Color(0xFF7A7A80)
     }
 
     Box(
@@ -281,7 +281,6 @@ internal fun IosPrimaryButton(
             text = text,
             fontSize = 14.5.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.15).sp,
             color = fgColor,
             maxLines = 1,
             softWrap = false,
@@ -291,7 +290,7 @@ internal fun IosPrimaryButton(
 }
 
 /**
- * Pure monochrome iOS 26 translucent glass secondary pill button.
+ * Authentic HyperOS 4 neutral secondary button (matching HyperOS 4 Updater bottom button).
  */
 @Composable
 internal fun IosSecondaryButton(
@@ -306,26 +305,13 @@ internal fun IosSecondaryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f),
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
         label = "iosSecondaryBtnScale",
     )
-    val shape = RoundedCornerShape(999.dp)
-    val bgColor = if (dark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.065f)
-    val fgColor = if (dark) Color(0xFFF5F5F7) else Color(0xFF111113)
-    val rimBrush = if (dark) {
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.24f),
-            0.5f to Color.White.copy(alpha = 0.05f),
-            1f to Color.White.copy(alpha = 0.14f),
-        )
-    } else {
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.92f),
-            0.5f to Color.Black.copy(alpha = 0.06f),
-            1f to Color.White.copy(alpha = 0.76f),
-        )
-    }
+    val shape = RoundedCornerShape(14.dp)
+    val bgColor = if (dark) Color(0xFF2A2A2E) else Color(0xFFECECF0)
+    val fgColor = if (dark) Color(0xFFF2F2F7) else Color(0xFF141416)
 
     Box(
         modifier = modifier
@@ -337,7 +323,6 @@ internal fun IosSecondaryButton(
             }
             .clip(shape)
             .background(bgColor)
-            .border(0.8.dp, rimBrush, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
@@ -349,9 +334,8 @@ internal fun IosSecondaryButton(
     ) {
         Text(
             text = text,
-            fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.15).sp,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
             color = fgColor,
             maxLines = 1,
             softWrap = false,

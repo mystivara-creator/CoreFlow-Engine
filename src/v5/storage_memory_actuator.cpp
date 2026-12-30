@@ -541,6 +541,7 @@ void StorageMemoryActuator::apply(
             return;
         }
 
+        bool active_pressure_intervention = false;
         // Respect OEM kernel MM policy: only tune MGLRU min_ttl_ms if the kernel/ROM already has
         // MGLRU enabled (never force-flip OEM 0x0000 on HyperOS 4 / custom mi_reclaim kernels).
         // Two-regime thrashing physics:
@@ -566,7 +567,9 @@ void StorageMemoryActuator::apply(
                         std::clamp(std::lround(raw_ttl / 50.0) * 50L, 100L, ttl_ceil));
                 }
                 const double ttl_deadband = (ttl_ms == 0U) ? 0.0 : 100.0;
-                (void)write_managed_node(topo.vm.mglru_min_ttl_path, std::to_string(ttl_ms), now_ms, 0.0, false, ttl_deadband);
+                if (write_managed_node(topo.vm.mglru_min_ttl_path, std::to_string(ttl_ms), now_ms, 0.0, false, ttl_deadband)) {
+                    active_pressure_intervention = true;
+                }
             }
         } else {
             rollback_managed_node(topo.vm.mglru_min_ttl_path);
@@ -576,7 +579,9 @@ void StorageMemoryActuator::apply(
             if (calm_mode) {
                 rollback_managed_node(topo.vm.page_cluster_path);
             } else {
-                (void)write_managed_node(topo.vm.page_cluster_path, "0", now_ms, 0.0, false, 0.0, true);
+                if (write_managed_node(topo.vm.page_cluster_path, "0", now_ms, 0.0, false, 0.0, true)) {
+                    active_pressure_intervention = true;
+                }
             }
         }
 
@@ -589,7 +594,8 @@ void StorageMemoryActuator::apply(
             // - Hold calibrated swappiness actively whenever screen is ON (not Excluded/ScreenOff)
             //   so ActiveTamperGuard protects it against external tweakers while yielding to OEM daemons.
             const bool awake_managed = (ctx.mode != ContextMode::ScreenOff && ctx.mode != ContextMode::Excluded);
-            const bool need_swap_adapt = awake_managed && (!calm_mode || avail_ratio < 0.30 || mem_psi >= 5.0 || thrashing >= 0.20 || coordinator_ != nullptr);
+            const bool pressure_or_active_swap = !calm_mode || avail_ratio < 0.30 || mem_psi >= 5.0 || thrashing >= 0.20;
+            const bool need_swap_adapt = awake_managed && (pressure_or_active_swap || coordinator_ != nullptr);
             if (need_swap_adapt) {
                 const double formula_base = topo.zram_active ? (45.0 + 25.0 * std::min(zram_ratio, 1.0)) : 35.0;
                 const double base_swap = (topo.zram_active && topo.vm.baseline_swappiness > 0U)
@@ -619,7 +625,12 @@ void StorageMemoryActuator::apply(
                                             mem_psi_norm * 15.0 + thrash_delta + comp_delta;
                 const uint32_t swap_val = static_cast<uint32_t>(
                     std::clamp(std::lround(adapted_swap / 5.0) * 5L, 30L, max_swap));
-                (void)write_managed_node(topo.vm.swappiness_path, std::to_string(swap_val), now_ms, 0.0, false, 5.0, true);
+                if (write_managed_node(topo.vm.swappiness_path, std::to_string(swap_val), now_ms, 0.0, false, 5.0, true) &&
+                    pressure_or_active_swap &&
+                    (avail_ratio < 0.30 || mem_psi >= 5.0 || thrashing >= 0.20 ||
+                     file_refault_dominant || reclaim_storm)) {
+                    active_pressure_intervention = true;
+                }
             } else {
                 rollback_managed_node(topo.vm.swappiness_path);
             }
@@ -635,7 +646,9 @@ void StorageMemoryActuator::apply(
             const bool plentiful_ram = (avail_ratio >= 0.30 && mem_psi < 8.0 && thrashing < 0.25 && !reclaim_storm);
             if (active_dma_burst && plentiful_ram && base_wm < 50U) {
                 const uint32_t wm = std::min<uint32_t>(base_wm + 15U, 50U);
-                (void)write_managed_node(topo.vm.watermark_scale_factor_path, std::to_string(wm), now_ms, 0.0, false, 5.0);
+                if (write_managed_node(topo.vm.watermark_scale_factor_path, std::to_string(wm), now_ms, 0.0, false, 5.0)) {
+                    active_pressure_intervention = true;
+                }
             } else {
                 rollback_managed_node(topo.vm.watermark_scale_factor_path);
             }
@@ -645,7 +658,9 @@ void StorageMemoryActuator::apply(
             // Pause proactive compaction stalls ONLY during latency-critical LaunchBurst, Camera & Gaming;
             // release cleanly back to OEM baseline when calm/interactive.
             if (ctx.mode == ContextMode::LaunchBurst || ctx.mode == ContextMode::Gaming || ctx.camera_boost_active) {
-                (void)write_managed_node(topo.vm.compaction_proactiveness_path, "0", now_ms, 0.0, false, 0.0);
+                if (write_managed_node(topo.vm.compaction_proactiveness_path, "0", now_ms, 0.0, false, 0.0)) {
+                    active_pressure_intervention = true;
+                }
             } else {
                 rollback_managed_node(topo.vm.compaction_proactiveness_path);
             }
@@ -663,6 +678,18 @@ void StorageMemoryActuator::apply(
             (void)prefetch_app_assets(ctx.foreground_pid, ctx.foreground_package,
                                       budget_basis, now_ms);
         }
+        const bool genuine_mem_or_io_pressure =
+            refault_file_ps >= 200.0 ||
+            reclaim_storm ||
+            mem_psi >= 5.0 ||
+            io_psi >= 5.0 ||
+            thrashing >= 0.20 ||
+            avail_ratio < 0.30 ||
+            telemetry.io_supply_boost ||
+            stats_.burst_active;
+        stats_.vm_or_storage_active =
+            genuine_mem_or_io_pressure &&
+            (active_pressure_intervention || stats_.burst_active || telemetry.io_supply_boost);
     } else {
         rollback_managed_node(topo.vm.mglru_enabled_path);
         rollback_managed_node(topo.vm.mglru_min_ttl_path);
@@ -670,8 +697,8 @@ void StorageMemoryActuator::apply(
         rollback_managed_node(topo.vm.swappiness_path);
         rollback_managed_node(topo.vm.compaction_proactiveness_path);
         rollback_managed_node(topo.vm.watermark_scale_factor_path);
+        stats_.vm_or_storage_active = false;
     }
-    stats_.vm_or_storage_active = !last_written_.empty();
 }
 
 uint64_t StorageMemoryActuator::prefetch_app_assets(

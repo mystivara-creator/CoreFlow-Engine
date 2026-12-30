@@ -6,11 +6,14 @@ const STEP_MS: u64 = 10_000;
 const STEP_S: f64 = 10.0;
 const RING: usize = 60;
 const MIN_STEPS: u32 = 60;
+const MIN_PRIOR_STEPS: u32 = 12;
 const FORGET_STEADY: f64 = 0.996;
 const FORGET_ADAPT: f64 = 0.925;
 const MAX_GAP_MS: u64 = 120_000;
 
-/// Online first-order lumped-RC chassis identification with innovation-triggered adaptive forgetting.
+/// Online first-order lumped-RC chassis identification with innovation-triggered adaptive forgetting
+/// and Persistent Digital Thermal Twin prior seeding (separates intrinsic chassis constants R_theta/tau
+/// from extrinsic room ambient temperature T_amb across ScreenOff naps and reboots).
 ///
 /// Physical model (battery/skin temperature as the chassis node, total system power as input):
 ///   C dT/dt = P - (T - Ta) / R_theta
@@ -48,6 +51,11 @@ pub struct ThermalModelEstimator {
     innovation_ewma: f64,
     shift_streak: u8,
     adapt_steps_remaining: u8,
+    // Intrinsic Digital Thermal Twin prior (persisted across reboots & ScreenOff naps)
+    prior_seeded: bool,
+    prior_r_theta: f64,
+    prior_tau_s: f64,
+    prior_confidence: u32,
     // Excitation ring + slowly decayed persistent-excitation information bank
     ring_p: [f64; RING],
     ring_t: [f64; RING],
@@ -84,6 +92,10 @@ pub fn new_thermal_model_estimator() -> Box<ThermalModelEstimator> {
         innovation_ewma: 0.0,
         shift_streak: 0,
         adapt_steps_remaining: 0,
+        prior_seeded: false,
+        prior_r_theta: 0.0,
+        prior_tau_s: 0.0,
+        prior_confidence: 0,
         ring_p: [0.0; RING],
         ring_t: [0.0; RING],
         ring_len: 0,
@@ -134,6 +146,10 @@ impl ThermalModelEstimator {
         self.innovation_ewma = 0.0;
         self.shift_streak = 0;
         self.adapt_steps_remaining = 0;
+        self.prior_seeded = false;
+        self.prior_r_theta = 0.0;
+        self.prior_tau_s = 0.0;
+        self.prior_confidence = 0;
         self.ring_len = 0;
         self.ring_head = 0;
         self.info_std_p = 0.0;
@@ -142,6 +158,39 @@ impl ThermalModelEstimator {
         self.q_step_min = 1.5;
         self.q_step_obs = 0;
         self.avg_power_w = 0.0;
+    }
+
+    /// Seed intrinsic physical chassis constants `(R_theta, tau)` from persisted `CFTM1` state
+    /// (or prior validated session) while leaving extrinsic room ambient `c` wide open to lock
+    /// rapidly onto the current environment. Fail-closed on implausible values.
+    pub fn seed_prior(&mut self, r_theta_c_per_w: f64, tau_s: f64, confidence: u32) -> bool {
+        if !r_theta_c_per_w.is_finite()
+            || !tau_s.is_finite()
+            || !(1.0..=14.0).contains(&r_theta_c_per_w)
+            || !(60.0..=2400.0).contains(&tau_s)
+            || confidence < 50
+        {
+            return false;
+        }
+        let a0 = (-STEP_S / tau_s).exp();
+        if !a0.is_finite() || a0 <= 0.0 || a0 >= 1.0 {
+            return false;
+        }
+        let b0 = r_theta_c_per_w * (1.0 - a0);
+        self.reset();
+        self.prior_seeded = true;
+        self.prior_r_theta = r_theta_c_per_w;
+        self.prior_tau_s = tau_s;
+        self.prior_confidence = confidence.clamp(50, 100);
+        self.theta = [a0, b0, 0.0];
+        // Strictly PSD Bayesian prior: tightly lock validated intrinsic (a, b) while leaving
+        // extrinsic room ambient intercept c >8000x looser so room temperature changes on coarse
+        // 1 C integer sensors are absorbed cleanly by T_amb rather than corrupting (R_theta, tau).
+        self.cov = [[0.0; 3]; 3];
+        self.cov[0][0] = 5.0e-6;
+        self.cov[1][1] = 2.5e-4;
+        self.cov[2][2] = 2.0;
+        true
     }
 
     fn quantization_step_est(&self) -> f64 {
@@ -189,7 +238,27 @@ impl ThermalModelEstimator {
             && (ts_ms <= self.step_start_ms
                 || ts_ms.saturating_sub(self.step_start_ms) > MAX_GAP_MS)
         {
-            self.reset();
+            // Across a ScreenOff nap (> 120s), preserve validated intrinsic chassis physics (R_theta, tau)
+            // as a Bayesian prior while breaking the stale time-series chain and re-opening T_amb.
+            let snap_before_gap = self.snapshot(target_c);
+            let carry_prior = if snap_before_gap.valid && snap_before_gap.confidence >= 55 {
+                Some((
+                    snap_before_gap.r_theta_c_per_w,
+                    snap_before_gap.tau_s,
+                    snap_before_gap.confidence,
+                ))
+            } else if self.prior_seeded {
+                Some((self.prior_r_theta, self.prior_tau_s, self.prior_confidence))
+            } else {
+                None
+            };
+            if let Some((r_prior, tau_prior, conf_prior)) = carry_prior {
+                if !self.seed_prior(r_prior, tau_prior, conf_prior) {
+                    self.reset();
+                }
+            } else {
+                self.reset();
+            }
         }
         if !self.have_step {
             self.have_step = true;
@@ -234,6 +303,11 @@ impl ThermalModelEstimator {
         if !self.have_t0 {
             self.have_t0 = true;
             self.t0 = raw_temp;
+            if self.prior_seeded && self.theta[0] > 0.0 && self.theta[0] < 1.0 {
+                let one_minus_a = 1.0 - self.theta[0];
+                let est_ta = (raw_temp - p * self.prior_r_theta).clamp(15.0, 38.0);
+                self.theta[2] = one_minus_a * (est_ta - raw_temp);
+            }
         }
         if self.last_distinct_temp_c <= 0.0 {
             self.last_distinct_temp_c = raw_temp;
@@ -424,7 +498,12 @@ impl ThermalModelEstimator {
     }
 
     fn snapshot(&self, target_c: f64) -> ThermalModelResult {
-        if self.steps < MIN_STEPS || self.ring_len < MIN_STEPS as usize {
+        let min_steps = if self.prior_seeded {
+            MIN_PRIOR_STEPS
+        } else {
+            MIN_STEPS
+        };
+        if self.steps < min_steps || self.ring_len < min_steps as usize {
             return invalid(self.steps, self.avg_power_w);
         }
         // Persistent-excitation gates combining recent 10-minute window with slowly decayed
@@ -433,7 +512,15 @@ impl ThermalModelEstimator {
         let (win_std_p, win_span) = self.ring_excitation();
         let eff_std_p = win_std_p.max(self.info_std_p);
         let eff_span = win_span.max(self.info_span);
-        if eff_std_p < 0.25 || eff_span < 0.8 {
+        let q_est = self.quantization_step_est();
+        let flatline_std_p_thresh = if q_est >= 0.45 { 1.10 } else { 0.35 };
+        let flatlined =
+            self.ring_len >= RING && win_span < 0.05 && win_std_p >= flatline_std_p_thresh;
+        if flatlined {
+            return invalid(self.steps, self.avg_power_w);
+        }
+        let live_excited = eff_std_p >= 0.25 && eff_span >= 0.8;
+        if !live_excited && !self.prior_seeded {
             return invalid(self.steps, self.avg_power_w);
         }
 
@@ -446,17 +533,26 @@ impl ThermalModelEstimator {
         let r_theta = b / one_minus_a;
         let ambient = self.t0 + c / one_minus_a;
         // Smartphone physical envelope: R_theta spans ~2.5 C/W (Peltier/vapor-chamber) to ~13 C/W
-        // (thick case). Simultaneous cold ambient (<16 C) + high R_theta (>10.5 C/W) is a collinearity
-        // artifact under narrow power excitation (real coolers / cold air LOWER R_theta, never raise it).
-        if !(60.0..=3600.0).contains(&tau)
+        // (thick case), tau <= 1500s (25 min). Simultaneous cold ambient + high R_theta / inflated
+        // tau is a collinearity artifact under narrow power excitation (real coolers LOWER R_theta).
+        if !(60.0..=1500.0).contains(&tau)
             || !(1.0..=14.0).contains(&r_theta)
             || !(5.0..=45.0).contains(&ambient)
             || (ambient < 16.0 && r_theta > 10.5)
+            || (tau > 1100.0 && r_theta > 9.5 && ambient < 23.0)
         {
             return invalid(self.steps, self.avg_power_w);
         }
+        if self.prior_seeded && !live_excited {
+            let r_lo = self.prior_r_theta * 0.65;
+            let r_hi = self.prior_r_theta * 1.45;
+            let tau_lo = self.prior_tau_s * 0.55;
+            let tau_hi = self.prior_tau_s * 1.75;
+            if !(r_lo..=r_hi).contains(&r_theta) || !(tau_lo..=tau_hi).contains(&tau) {
+                return invalid(self.steps, self.avg_power_w);
+            }
+        }
 
-        let q_est = self.quantization_step_est();
         let damp_floor = 0.12_f64.max(0.25 * q_est);
         let residual_damp = if self.shift_streak >= 6 {
             (1.0 - (self.innovation_ewma.abs() - damp_floor).max(0.0) / 0.55).clamp(0.15, 1.0)
@@ -469,7 +565,15 @@ impl ThermalModelEstimator {
         // add a bounded quantization allowance only once genuine span >= 0.8 C is observed.
         let span_adj = eff_span + 0.35 * q_est.min(1.0);
         let t_factor = (span_adj / 2.6).min(1.0);
-        let conf = step_factor * p_factor * t_factor * residual_damp * 100.0;
+        let live_conf = step_factor * p_factor * t_factor * residual_damp * 100.0;
+        let prior_conf = if self.prior_seeded {
+            let warm_ramp = (f64::from(self.steps) / 24.0).clamp(0.0, 1.0);
+            let prior_cap = f64::from(self.prior_confidence.min(72));
+            prior_cap * warm_ramp * residual_damp
+        } else {
+            0.0
+        };
+        let conf = live_conf.max(prior_conf);
         let sustainable = if target_c.is_finite() {
             ((target_c - ambient) / r_theta).max(0.0)
         } else {
@@ -934,11 +1038,145 @@ mod tests {
         est.theta = [a, 12.0 * one_minus_a, (12.0 - est.t0) * one_minus_a];
         assert!(!est.snapshot(38.0).valid);
 
+        // Reject PARROTPRO 6.9h multi-hour drift (tau=1627s, R=10.09, Ta=21.7)
+        let a_drift = (-STEP_S / 1627.0).exp();
+        let oma_drift = 1.0 - a_drift;
+        est.theta = [a_drift, 10.09 * oma_drift, (21.7 - est.t0) * oma_drift];
+        assert!(!est.snapshot(38.0).valid, "inflated tau=1627s drift must fail closed");
+
         // Genuine Peltier cooler (R=3.5, Ta=14.0) MUST remain valid
         let a_cool = (-STEP_S / 240.0).exp();
         let oma_cool = 1.0 - a_cool;
         est.theta = [a_cool, 3.5 * oma_cool, (14.0 - est.t0) * oma_cool];
         let peltier = est.snapshot(38.0);
         assert!(peltier.valid, "real Peltier cooler (R=3.5, Ta=14.0) must stay valid");
+    }
+
+    #[test]
+    fn seeded_prior_eliminates_reboot_amnesia_and_locks_ambient_quickly() {
+        let mut est = new_thermal_model_estimator();
+        assert!(!est.seed_prior(0.3, 400.0, 75), "implausible low R_theta must fail closed");
+        assert!(!est.seed_prior(20.0, 400.0, 75), "implausible high R_theta must fail closed");
+        assert!(!est.seed_prior(5.3, 425.0, 30), "low confidence prior must fail closed");
+        assert!(est.seed_prior(5.3, 425.0, 75));
+
+        // Simulate a fresh post-reboot session in a NEW ambient room (30.0 C instead of 26.5 C)
+        let r_true = 5.3;
+        let tau_true = 425.0;
+        let c_true = tau_true / r_true;
+        let ta_new = 30.0;
+        let mut t: f64 = ta_new + 3.0;
+        let mut last = invalid(0, 0.0);
+        // Only 4 minutes (240s -> ~23 steps), far below cold-start 60-step barrier
+        for sec in 0..240u64 {
+            let p = if sec < 120 { 1.4 } else { 2.8 };
+            t += (p - (t - ta_new) / r_true) / c_true;
+            let meas = (t * 10.0).round() / 10.0;
+            last = est.push_sample(1_000 + sec * 1_000, meas, p, 38.0);
+        }
+        assert!(
+            last.valid && last.confidence >= 45,
+            "seeded prior must unlock closed-loop within 4 min (valid={} conf={} steps={})",
+            last.valid,
+            last.confidence,
+            last.steps
+        );
+        assert!(
+            (last.r_theta_c_per_w - r_true).abs() < 1.2,
+            "R_theta drifted too far from prior: {}",
+            last.r_theta_c_per_w
+        );
+        assert!(
+            (last.ambient_c - ta_new).abs() < 2.2,
+            "extrinsic ambient failed to lock on new room temp (got {}, expected ~{})",
+            last.ambient_c,
+            ta_new
+        );
+    }
+
+    #[test]
+    fn screen_off_nap_preserves_validated_chassis_twin_across_gap() {
+        let mut est = new_thermal_model_estimator();
+        let mut rng = Lcg(42);
+        let r_true = 5.4;
+        let tau_true = 420.0;
+        let c_true = tau_true / r_true;
+        let ta = 27.0;
+        let mut t = ta + 3.0;
+        let mut p = 1.8;
+        let mut ts = 1_000u64;
+        let mut before = invalid(0, 0.0);
+        for sec in 0..3600u64 {
+            if sec % 40 == 0 {
+                p = 0.7 + rng.next() * 4.5;
+            }
+            t += (p - (t - ta) / r_true) / c_true;
+            before = est.push_sample(ts, (t * 10.0).round() / 10.0, p, 38.0);
+            ts += 1_000;
+        }
+        assert!(before.valid && before.confidence >= 60);
+
+        // Simulate a 15-minute ScreenOff nap (> MAX_GAP_MS = 120s)
+        ts += 900_000;
+        t = ta + 2.0;
+        let mut after = invalid(0, 0.0);
+        for sec in 0..260u64 {
+            p = if sec < 130 { 1.5 } else { 2.6 };
+            t += (p - (t - ta) / r_true) / c_true;
+            after = est.push_sample(ts, (t * 10.0).round() / 10.0, p, 38.0);
+            ts += 1_000;
+        }
+        assert!(
+            after.valid && after.confidence >= 45,
+            "ScreenOff nap must preserve intrinsic twin without 10-min amnesia (valid={} conf={})",
+            after.valid,
+            after.confidence
+        );
+    }
+
+    #[test]
+    fn seeded_prior_survives_coarse_1c_unexcited_browsing_in_new_room() {
+        let mut est = new_thermal_model_estimator();
+        let r_true = 5.3;
+        let tau_true = 425.0;
+        let c_true = tau_true / r_true;
+        assert!(est.seed_prior(r_true, tau_true, 80));
+
+        // Wake up on a coarse 1 C integer battery sensor (like PARROTPRO) in a +5 C warmer room (31 C)
+        // doing steady low-excitation browsing (std_p < 0.08 W) where cold-start would fail or drift.
+        let ta_new = 31.0;
+        let mut t: f64 = 36.2;
+        let mut last = invalid(0, 0.0);
+        for sec in 0..300u64 {
+            let p = 1.35 + ((sec % 30) as f64 / 30.0) * 0.12;
+            t += (p - (t - ta_new) / r_true) / c_true;
+            let meas_1c = t.round();
+            last = est.push_sample(1_000 + sec * 1_000, meas_1c, p, 38.0);
+        }
+        assert!(
+            last.valid && last.confidence >= 45,
+            "tightened prior must stay valid on 1C coarse sensor (valid={} conf={} steps={})",
+            last.valid,
+            last.confidence,
+            last.steps
+        );
+        assert!(
+            (last.r_theta_c_per_w - r_true).abs() < 0.85,
+            "tightened Bayesian prior must not corrupt R_theta on 1C sensor (got {}, true {})",
+            last.r_theta_c_per_w,
+            r_true
+        );
+        assert!(
+            (last.tau_s - tau_true).abs() < 85.0,
+            "tightened Bayesian prior must not corrupt tau on 1C sensor (got {}, true {})",
+            last.tau_s,
+            tau_true
+        );
+        assert!(
+            (last.ambient_c - ta_new).abs() < 2.5,
+            "extrinsic T_amb must absorb new room temp (got {}, expected ~{})",
+            last.ambient_c,
+            ta_new
+        );
     }
 }

@@ -77,11 +77,14 @@ pub mod ffi {
         capacity_scale: f64,
         thermal_guard: bool,
         starvation_pressure: f64,
+        edp_power_exponent: f64,
+        allow_speculative_boost: bool,
     }
     struct SymbioticPlan {
         regime: u8,
         cluster_imbalance: f64,
         cpu_uclamp_scale: f64,
+        gpu_headroom_scale: f64,
         helper_uclamp_ratio: f64,
         boost_gpu_memory_supply: bool,
         io_supply_boost: bool,
@@ -89,6 +92,7 @@ pub mod ffi {
         memory_bus_scale: f64,
         scheduler_responsiveness_scale: f64,
         thermal_stepdown_lead: f64,
+        waterfill_power_transfer_pct: f64,
         coupling_mask: u8,
     }
     struct ThermalTrendResult {
@@ -162,6 +166,12 @@ pub mod ffi {
 
         type ThermalModelEstimator;
         fn new_thermal_model_estimator() -> Box<ThermalModelEstimator>;
+        fn seed_prior(
+            self: &mut ThermalModelEstimator,
+            r_theta_c_per_w: f64,
+            tau_s: f64,
+            confidence: u32,
+        ) -> bool;
         fn push_sample(
             self: &mut ThermalModelEstimator,
             ts_ms: u64,

@@ -106,26 +106,29 @@ int main() {
     assert(std::abs(eq_cooler.effective_target_c - 38.0) < 1e-6);
     assert(eq_cooler.power_budget_w > 5.0 && eq_cooler.effective_scale >= 0.99);
 
-    // 5. Rust Orthogonal Symbiotic Orchestrator (single-cluster hotspot + Little's Law CPU-GPU-Memory co-pacing)
-    auto sym_hotspot = compute_symbiotic_plan({0.30, 0.44, 0.94, 52.0, 0.62, 48.0, 10.0, 2.0, 2.0, 0.45, 1.0, false, -1.0});
+    // 5. Rust Marginal FPS-per-Watt Water-Filling Orchestrator
+    auto sym_hotspot = compute_symbiotic_plan({0.30, 0.44, 0.94, 52.0, 0.62, 48.0, 10.0, 2.0, 2.0, 0.45, 1.0, false, -1.0, 1.8, true});
     assert(sym_hotspot.regime == 4U);
     assert(sym_hotspot.cluster_imbalance > 0.30);
     assert(sym_hotspot.cpu_uclamp_scale < 1.0);
     assert(sym_hotspot.helper_uclamp_ratio >= 0.75);
     assert(sym_hotspot.encourage_cluster_spread);
 
-    auto sym_gpu = compute_symbiotic_plan({0.35, 0.52, 0.58, 30.0, 0.32, 86.0, 3.0, 2.0, 4.0, 0.48, 1.0, false, -1.0});
+    auto sym_gpu = compute_symbiotic_plan({0.35, 0.52, 0.58, 30.0, 0.32, 86.0, 3.0, 2.0, 4.0, 0.48, 0.72, false, -1.0, 2.4, true});
     assert(sym_gpu.regime == 1U);
     assert(sym_gpu.boost_gpu_memory_supply && !sym_gpu.io_supply_boost);
     assert(sym_gpu.cpu_uclamp_scale < 1.0);
+    assert(sym_gpu.gpu_headroom_scale > 1.02);
+    assert(sym_gpu.waterfill_power_transfer_pct > 15.0);
 
-    auto sym_io = compute_symbiotic_plan({0.35, 0.45, 0.50, 35.0, 0.30, 30.0, 4.0, 2.0, 14.0, 0.45, 1.0, false, -1.0});
+    auto sym_io = compute_symbiotic_plan({0.35, 0.45, 0.50, 35.0, 0.30, 30.0, 4.0, 2.0, 14.0, 0.45, 1.0, false, -1.0, 1.8, true});
     assert(sym_io.regime == 3U);
     assert(sym_io.io_supply_boost && !sym_io.boost_gpu_memory_supply);
 
-    auto sym_cpu = compute_symbiotic_plan({0.55, 0.65, 0.72, 74.0, 0.72, 34.0, 18.0, 2.0, 2.0, 0.50, 1.0, false, -1.0});
+    auto sym_cpu = compute_symbiotic_plan({0.55, 0.65, 0.72, 74.0, 0.72, 34.0, 18.0, 2.0, 2.0, 0.50, 1.0, false, -1.0, 2.0, true});
     assert(sym_cpu.regime == 2U);
     assert(sym_cpu.cpu_uclamp_scale > 1.0);
+    assert(sym_cpu.gpu_headroom_scale < 0.96);
     assert(sym_cpu.helper_uclamp_ratio >= 0.72);
     assert(sym_cpu.memory_bus_scale > 1.05 && sym_cpu.memory_bus_scale <= 1.25);
     assert(sym_cpu.scheduler_responsiveness_scale >= 0.70 && sym_cpu.scheduler_responsiveness_scale < 0.90);
@@ -133,21 +136,27 @@ int main() {
     assert(sym_cpu.coupling_mask == 0x07U);
 
     // Schedstat starvation alone flags CpuDrawBound when GPU is actively rendering
-    auto sym_starv = compute_symbiotic_plan({0.45, 0.50, 0.55, 35.0, 0.45, 30.0, 2.0, 1.0, 1.0, 0.50, 1.0, false, 0.80});
+    auto sym_starv = compute_symbiotic_plan({0.45, 0.50, 0.55, 35.0, 0.45, 30.0, 2.0, 1.0, 1.0, 0.50, 1.0, false, 0.80, 1.8, true});
     assert(sym_starv.regime == 2U && sym_starv.cpu_uclamp_scale > 1.04);
 
     // Background 92% CPU (dex2oat/post-boot storm) with 0% GPU must NEVER trigger CpuDrawBound
-    auto sym_bg_storm = compute_symbiotic_plan({0.55, 0.65, 0.72, 92.0, 0.22, 0.0, 24.0, 2.0, 2.0, 0.50, 1.0, false, -1.0});
+    auto sym_bg_storm = compute_symbiotic_plan({0.55, 0.65, 0.72, 92.0, 0.22, 0.0, 24.0, 2.0, 2.0, 0.50, 1.0, false, -1.0, 1.8, true});
     assert(sym_bg_storm.regime == 0U);
     assert(sym_bg_storm.cpu_uclamp_scale == 1.0);
 
-    auto sym_hot_guard = compute_symbiotic_plan({0.30, 0.40, 0.95, 65.0, 0.85, 88.0, 22.0, 5.0, 14.0, 0.45, 0.75, true, 0.90});
+    auto sym_hot_guard = compute_symbiotic_plan({0.30, 0.40, 0.95, 65.0, 0.85, 88.0, 22.0, 5.0, 14.0, 0.45, 0.75, true, 0.90, 1.8, true});
     assert(!sym_hot_guard.boost_gpu_memory_supply && !sym_hot_guard.io_supply_boost);
     assert(sym_hot_guard.cpu_uclamp_scale <= 1.0);
+    assert(sym_hot_guard.gpu_headroom_scale == 1.0);
     assert(sym_hot_guard.memory_bus_scale == 1.0);
     assert(sym_hot_guard.scheduler_responsiveness_scale == 1.0);
     assert(sym_hot_guard.thermal_stepdown_lead == 0.0);
     assert(sym_hot_guard.coupling_mask == 0U);
+
+    // 5b. Rust ThermalModelEstimator Persistent Digital Thermal Twin FFI seed_prior
+    auto tm_twin = new_thermal_model_estimator();
+    assert(!tm_twin->seed_prior(0.2, 400.0, 80));
+    assert(tm_twin->seed_prior(5.3, 425.0, 75));
 
     // 6. Rust Markov AppPreloader + Cross-Reboot export_state/import_state
     auto preloader = new_app_preloader();

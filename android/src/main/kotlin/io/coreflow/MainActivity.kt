@@ -64,12 +64,9 @@ class MainActivity : ComponentActivity() {
                 ColorSchemeMode.Light, ColorSchemeMode.MonetLight -> false
                 else -> isSysDark
             }
-            // Nothing Phone Monochrome Industrial palette: high-contrast matte silver/obsidian keyColor
+            // Authentic MIUIX Compose ThemeController (official HyperOS dark/light/Monet palette)
             val themeController = remember(selectedMode, isSysDark) {
-                ThemeController(
-                    colorSchemeMode = selectedMode,
-                    keyColor = if (effectiveDark) Color(0xFFEBEBEB) else Color(0xFF141414),
-                )
+                ThemeController(colorSchemeMode = selectedMode)
             }
 
             SideEffect {
@@ -77,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 controller.isAppearanceLightStatusBars = !effectiveDark
                 controller.isAppearanceLightNavigationBars = !effectiveDark
                 window.decorView.setBackgroundColor(
-                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF4F4F4.toInt(),
+                    if (effectiveDark) android.graphics.Color.BLACK else 0xFFF7F7F7.toInt(),
                 )
             }
 
@@ -101,7 +98,7 @@ class MainActivity : ComponentActivity() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (effectiveDark) Color.Black else Color(0xFFF4F4F4)),
+                    .background(if (effectiveDark) Color.Black else Color(0xFFF7F7F7)),
             ) {
                 MiuixTheme(controller = themeController) {
                     CoreFlowApp(

@@ -133,14 +133,16 @@ object CoreFlowUpdateChecker {
                 val suffix = match.groupValues[4]
                 val isSovereignRebuild = major == 6 && suffix.equals("R", ignoreCase = true)
                 val isPostRebuild61 = major == 6 && minor == 1 && patch > 0 && suffix.isEmpty()
+                val isPostRebuild63 = major == 6 && minor == 3 && suffix.isEmpty()
                 val semverCode = when {
                     isSovereignRebuild -> 63000 + minor * 1000 + patch * 100
                     isPostRebuild61 -> 64000 + patch * 100
+                    isPostRebuild63 -> 65200 + patch * 100
                     else -> major * 10000 + minor * 1000 + patch * 100
                 }
                 return if (explicitCode > 0 && explicitCode >= semverCode && explicitCode < semverCode + 100) {
                     explicitCode
-                } else if (explicitCode > semverCode && !isSovereignRebuild && !isPostRebuild61) {
+                } else if (explicitCode > semverCode && !isSovereignRebuild && !isPostRebuild61 && !isPostRebuild63) {
                     explicitCode
                 } else {
                     semverCode

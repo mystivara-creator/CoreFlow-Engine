@@ -8,6 +8,7 @@
 #include "coreflow/v5/thread_scheduler.hpp"
 #include "coreflow/v6/edp_knee_calibrator.hpp"
 #include "coreflow/v6/frame_pacing_sensor.hpp"
+#include "coreflow/v6/thermal_twin_store.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -651,6 +652,68 @@ void test_edp_multi_hour_mixed_workload_and_rolling_ewma_adaptation() {
     std::cout << "[PASS] EdpKneeCalibrator survives multi-hour mixed workload & adapts via bounded rolling EWMA\n";
 }
 
+void test_thermal_twin_cftm1_persistence_and_ota_reset() {
+    const fs::path tmp = make_temp_dir("thermal_twin_cftm1");
+    const fs::path twin_file = tmp / "thermal_twin.map";
+
+    ThermalTwinStore store;
+    store.initialize(tmp.string(), "6.6.118-gki", "PARROTPRO_OS3");
+    assert(!store.prior().valid);
+    assert(store.prior().flush_count == 0U);
+
+    // 1. Implausible / low-confidence observations are strictly ignored (Zero-Wear: no file written)
+    store.observe_live_model(false, 2.5, 220.0, 80U);
+    store.observe_live_model(true, 2.5, 220.0, 20U);   // confidence < 45
+    store.observe_live_model(true, 0.1, 220.0, 85U);   // R_theta out of bounds
+    store.observe_live_model(true, 2.5, 9000.0, 85U);  // tau_s out of bounds
+    assert(!store.prior().valid);
+    assert(!store.flush_if_significant());
+    assert(!fs::exists(twin_file));
+
+    // 2. Converged intrinsic chassis parameters (R_theta=2.65 C/W, tau=245s, conf=78) persist cleanly
+    store.observe_live_model(true, 2.65, 245.0, 78U);
+    assert(store.prior().valid);
+    assert(store.flush_if_significant());
+    assert(fs::exists(twin_file));
+    assert(store.prior().flush_count == 1U);
+
+    // Zero-Wear: sub-threshold drift (2.66 C/W, 247s, conf=80) does NOT rewrite flash!
+    store.observe_live_model(true, 2.66, 247.0, 80U);
+    assert(!store.flush_if_significant());
+    assert(store.prior().flush_count == 1U);
+
+    // Significant drift (>= kSignificantRDelta = 0.35 C/W across sustained observations) triggers atomic Zero-Wear update
+    for (int i = 0; i < 15; ++i) {
+        store.observe_live_model(true, 3.25, 247.0, 82U);
+    }
+    const double drifted_r = store.prior().r_theta_c_per_w;
+    assert(drifted_r >= 3.10);
+    assert(store.flush_if_significant());
+    assert(store.prior().flush_count == 2U);
+
+    // 3. Reload on identical kernel + ROM restores exact intrinsic (R_theta, tau_s, confidence)
+    {
+        ThermalTwinStore reloaded;
+        reloaded.initialize(tmp.string(), "6.6.118-gki", "PARROTPRO_OS3");
+        assert(reloaded.prior().valid);
+        assert(std::abs(reloaded.prior().r_theta_c_per_w - drifted_r) < 1e-3);
+        assert(std::abs(reloaded.prior().tau_s - store.prior().tau_s) < 0.1);
+        assert(reloaded.prior().confidence == 82U);
+    }
+
+    // 4. Kernel or ROM OTA auto-invalidates CFTM1 cleanly
+    {
+        ThermalTwinStore ota;
+        ota.initialize(tmp.string(), "6.6.130-gki", "PARROTPRO_OS3");
+        assert(!ota.prior().valid);
+        assert(!fs::exists(twin_file));
+    }
+
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    std::cout << "[PASS] Persistent Digital Thermal Twin (CFTM1) round-trip, Zero-Wear drift & OTA invalidation\n";
+}
+
 } // namespace
 
 int main() {
@@ -661,6 +724,7 @@ int main() {
     test_edp_zero_wear_cfedp1_persistence_and_ota_reset();
     test_edp_rejects_idle_cstate_hispeed_spikes_and_handles_fuel_gauge_jitter();
     test_edp_multi_hour_mixed_workload_and_rolling_ewma_adaptation();
-    std::cout << "ALL V6 PHASE 3 P99 DEADLINE & SILICON EDP KNEE TESTS PASSED!\n";
+    test_thermal_twin_cftm1_persistence_and_ota_reset();
+    std::cout << "ALL V6 PHASE 3 P99 DEADLINE, SILICON EDP KNEE & THERMAL TWIN TESTS PASSED!\n";
     return 0;
 }

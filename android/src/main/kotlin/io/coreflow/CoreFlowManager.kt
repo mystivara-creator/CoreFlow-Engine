@@ -256,6 +256,8 @@ object CoreFlowManager {
         val batteryTechnology: String = "Unknown",
         val batteryAuthentic: String = "unknown",
         val batteryModel: String = "",
+        val cellJouleLossMw: Float = 0f,
+        val electrochemicalScaleCap: Float = 1f,
     )
 
     data class AppRules(
@@ -335,6 +337,7 @@ object CoreFlowManager {
         val sustainablePowerMw: Float? = null,
         val avgPowerMw: Float = 0f,
         val headroomMw: Float? = null,
+        val twinFlushes: Long = 0L,
     )
 
     data class SiliconEdpStats(
@@ -355,6 +358,7 @@ object CoreFlowManager {
         val samples: Int = 0,
         val score: Float = 0f,
         val confidence: Int = 0,
+        val bypassReason: String = "none",
     )
 
     data class CausalVerificationStats(
@@ -429,6 +433,8 @@ object CoreFlowManager {
     data class CoupledOrchestrationStats(
         val regime: Int = 0,
         val memoryBusScale: Float = 1.0f,
+        val gpuHeadroomScale: Float = 1.0f,
+        val waterfillPowerTransferPct: Float = 0.0f,
         val schedulerResponsivenessScale: Float = 1.0f,
         val thermalStepdownLead: Float = 0.0f,
         val couplingMask: Int = 0,
@@ -835,7 +841,7 @@ object CoreFlowManager {
             }
 
             DaemonStatus(
-                version = json.optString("version", "6.2.5"),
+                version = json.optString("version", "6.3.0"),
                 isRunning = json.optBoolean("running", false),
                 pid = json.optInt("pid", 0),
                 profile = Profile.fromConfigValue(json.optString("profile", "autonomous")),
@@ -948,6 +954,7 @@ object CoreFlowManager {
                         sustainablePowerMw = tm.optNullableFloat("sustainablePowerMw"),
                         avgPowerMw = tm.optFiniteFloat("avgPowerMw", 0f),
                         headroomMw = tm.optNullableFloat("headroomMw"),
+                        twinFlushes = tm?.optLong("twinFlushes", 0L) ?: 0L,
                     )
                 },
                 siliconEdp = run {
@@ -986,6 +993,7 @@ object CoreFlowManager {
                                         samples = d.optInt("samples", 0),
                                         score = d.optFiniteFloat("score", 0f),
                                         confidence = d.optInt("confidence", 0),
+                                        bypassReason = d.optString("bypassReason", "none").ifBlank { "none" },
                                     ),
                                 )
                             }
@@ -1012,6 +1020,8 @@ object CoreFlowManager {
                 coupledOrchestration = CoupledOrchestrationStats(
                     regime = coupledJson?.optInt("regime", 0) ?: 0,
                     memoryBusScale = coupledJson.optFiniteFloat("memoryBusScale", 1.0f),
+                    gpuHeadroomScale = coupledJson.optFiniteFloat("gpuHeadroomScale", 1.0f),
+                    waterfillPowerTransferPct = coupledJson.optFiniteFloat("waterfillPowerTransferPct", 0.0f),
                     schedulerResponsivenessScale = coupledJson.optFiniteFloat("schedulerResponsivenessScale", 1.0f),
                     thermalStepdownLead = coupledJson.optFiniteFloat("thermalStepdownLead", 0.0f),
                     couplingMask = coupledJson?.optInt("couplingMask", 0) ?: 0,
@@ -1057,6 +1067,8 @@ object CoreFlowManager {
                     batteryTechnology = battJson?.optString("batteryTechnology", "Unknown").orEmpty().ifBlank { "Unknown" },
                     batteryAuthentic = battJson?.optString("batteryAuthentic", "unknown").orEmpty().ifBlank { "unknown" },
                     batteryModel = battJson?.optString("batteryModel", "").orEmpty(),
+                    cellJouleLossMw = battJson.optFiniteFloat("cellJouleLossMw", 0f),
+                    electrochemicalScaleCap = battJson.optFiniteFloat("electrochemicalScaleCap", 1f),
                 ),
                 hardware = HardwareInfo(
                     socModel = hardwareJson?.optString("socModel", "Unknown SoC").orEmpty().ifBlank { "Unknown SoC" },

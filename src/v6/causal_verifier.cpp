@@ -159,6 +159,16 @@ const char* CausalVerifier::state_name(CausalState state) noexcept {
     return "probing";
 }
 
+const char* CausalVerifier::bypass_reason_name(CausalBypassReason reason) noexcept {
+    switch (reason) {
+        case CausalBypassReason::None: return "none";
+        case CausalBypassReason::NoMeasurableGain: return "no_measurable_gain";
+        case CausalBypassReason::PowerRegression: return "power_regression";
+        case CausalBypassReason::NegativeUxImpact: return "negative_ux_impact";
+    }
+    return "none";
+}
+
 bool CausalVerifier::parse_domain_key(std::string_view key, CausalDomain& out) noexcept {
     for (size_t i = 0U; i < kDomainCount; ++i) {
         const auto d = static_cast<CausalDomain>(i);
@@ -230,6 +240,7 @@ CausalDomainSnapshot CausalVerifier::domain_snapshot(CausalDomain domain) const 
     snap.score = tr.score;
     snap.confidence = tr.confidence;
     snap.bypass_epochs = tr.bypass_epochs;
+    snap.bypass_reason = tr.bypass_reason;
     return snap;
 }
 
@@ -410,7 +421,15 @@ bool CausalVerifier::evaluate_domain_effect(
             const double vel_drop = (pre.thermal_vel_cpm > 0.15)
                 ? std::clamp((pre.thermal_vel_cpm - post.thermal_vel_cpm) * 0.25, -0.25, 0.45)
                 : pwr_drop;
-            out_effect = std::clamp(std::max(pwr_drop, 0.55 * pwr_drop + 0.45 * vel_drop), -0.30, 0.60);
+            double eff = std::max(pwr_drop, 0.55 * pwr_drop + 0.45 * vel_drop);
+            if (pwr_drop < 0.04) {
+                const bool jank_worse = pre.jank_ok && post.jank_ok && (post.jank_ratio - pre.jank_ratio) >= 0.04;
+                const bool starv_worse = pre.starv_ok && post.starv_ok && (post.starvation - pre.starvation) >= 0.15;
+                if (jank_worse || starv_worse) {
+                    eff = std::min(eff, -0.08);
+                }
+            }
+            out_effect = std::clamp(eff, -0.30, 0.60);
             return true;
         }
         case CausalDomain::ThermalGpuCap: {
@@ -518,18 +537,25 @@ bool CausalVerifier::evaluate_domain_effect(
             return false;
         }
         case CausalDomain::MemoryBusFloor: {
-            if (pre.gpu_busy_pct < 30.0 && !(pre.io_psi_ok && pre.io_psi >= 5.0)) return false;
-            if (d_gpu > kMaxMatchedLoadDeltaPct) return false;
+            const bool bus_load_present =
+                pre.gpu_busy_pct >= 25.0 ||
+                (pre.io_psi_ok && pre.io_psi >= 5.0) ||
+                (pre.starv_ok && pre.starvation >= 0.12) ||
+                (pre.cpu_psi_ok && pre.cpu_psi >= 8.0);
+            if (!bus_load_present) return false;
+            if (d_gpu > kMaxMatchedLoadDeltaPct || d_cpu > kMaxMatchedLoadDeltaPct) return false;
             const bool jank_hr = (pre.jank_ok && post.jank_ok && pre.jank_ratio >= 0.025);
             const bool io_hr = (pre.io_psi_ok && post.io_psi_ok && pre.io_psi >= 4.0);
             const bool starv_hr = (pre.starv_ok && post.starv_ok && pre.starvation >= 0.12);
+            const bool cpu_psi_hr = (pre.cpu_psi_ok && post.cpu_psi_ok && pre.cpu_psi >= 8.0);
             const bool power_ok = (pre.power_ok && post.power_ok);
 
-            if (jank_hr || io_hr || starv_hr) {
+            if (jank_hr || io_hr || starv_hr || cpu_psi_hr) {
                 double best = -1.0;
                 if (jank_hr) best = std::max(best, std::clamp((pre.jank_ratio - post.jank_ratio) * 2.5, -0.30, 0.50));
                 if (io_hr) best = std::max(best, std::clamp((pre.io_psi - post.io_psi) / std::max(pre.io_psi, 5.0), -0.30, 0.50));
                 if (starv_hr) best = std::max(best, std::clamp((pre.starvation - post.starvation) * 1.5, -0.30, 0.50));
+                if (cpu_psi_hr) best = std::max(best, std::clamp((pre.cpu_psi - post.cpu_psi) / 25.0, -0.25, 0.45));
                 const bool tight_power_match = power_ok &&
                     d_cpu <= kMaxPowerMatchedLoadDeltaPct && d_gpu <= kMaxPowerMatchedLoadDeltaPct;
                 out_effect = apply_power_tradeoff(best, pre.power_mw, post.power_mw, tight_power_match);
@@ -630,6 +656,16 @@ void CausalVerifier::finalize_trial(
     ++tr.samples;
     if (effect >= kPositiveTrialEffectFloor && tr.positive_trials < 100000U) {
         ++tr.positive_trials;
+    } else if (effect <= -0.02) {
+        const bool pwr_reg = tr.trial_pre.power_ok && post.power_ok &&
+                             post.power_mw > tr.trial_pre.power_mw * 1.04;
+        const bool ux_reg = (tr.trial_pre.jank_ok && post.jank_ok && post.jank_ratio > tr.trial_pre.jank_ratio + 0.015) ||
+                            (tr.trial_pre.starv_ok && post.starv_ok && post.starvation > tr.trial_pre.starvation + 0.04);
+        if (ux_reg && tr.neg_ux_trials < 100000U) {
+            ++tr.neg_ux_trials;
+        } else if (pwr_reg && tr.power_reg_trials < 100000U) {
+            ++tr.power_reg_trials;
+        }
     }
     if (tr.samples == 1U) {
         tr.score = effect;
@@ -659,6 +695,13 @@ void CausalVerifier::finalize_trial(
     }
     if (bypass_triggered) {
         tr.state = CausalState::BypassedIneffective;
+        if (tr.neg_ux_trials >= tr.power_reg_trials && tr.neg_ux_trials > 0U) {
+            tr.bypass_reason = CausalBypassReason::NegativeUxImpact;
+        } else if (tr.power_reg_trials > 0U) {
+            tr.bypass_reason = CausalBypassReason::PowerRegression;
+        } else {
+            tr.bypass_reason = CausalBypassReason::NoMeasurableGain;
+        }
         if (prev_state != CausalState::BypassedIneffective) {
             tr.bypassed_at_ms = clock_ms;
             if (tr.bypass_epochs < kMaxAutoBypassEpochs) {
@@ -669,6 +712,7 @@ void CausalVerifier::finalize_trial(
         }
     } else if (tr.samples >= kMinSamplesForVerify && tr.score >= kVerifyScoreThreshold) {
         tr.state = CausalState::VerifiedEffective;
+        tr.bypass_reason = CausalBypassReason::None;
         if (prev_state != CausalState::VerifiedEffective) {
             result.newly_verified_mask |= bit;
             significant_dirty_ = true;
@@ -702,8 +746,11 @@ CausalObserveResult CausalVerifier::observe(const CausalObservation& obs) noexce
                 tr.state = CausalState::Probing;
                 tr.samples = 0U;
                 tr.positive_trials = 0U;
+                tr.power_reg_trials = 0U;
+                tr.neg_ux_trials = 0U;
                 tr.score = 0.0;
                 tr.confidence = 0U;
+                tr.bypass_reason = CausalBypassReason::None;
                 tr.in_trial = false;
                 tr.pre_samples = 0U;
                 tr.latched_until_inactive = false;
@@ -839,7 +886,10 @@ void CausalVerifier::load_locked() noexcept {
 
         uint8_t epochs = (st == CausalState::BypassedIneffective) ? 1U : 0U;
         uint64_t bypassed_at = 0U;
-        std::string epochs_tok, bypassed_tok;
+        CausalBypassReason reason = (st == CausalState::BypassedIneffective)
+            ? CausalBypassReason::NoMeasurableGain
+            : CausalBypassReason::None;
+        std::string epochs_tok, bypassed_tok, reason_tok;
         if (std::getline(ls, epochs_tok, '\t') && std::getline(ls, bypassed_tok, '\t')) {
             char* end_e = nullptr;
             const unsigned long ep_ul = std::strtoul(epochs_tok.c_str(), &end_e, 10);
@@ -851,6 +901,12 @@ void CausalVerifier::load_locked() noexcept {
             if (end_b != bypassed_tok.c_str() && *end_b == '\0') {
                 bypassed_at = static_cast<uint64_t>(bp_ull);
             }
+            if (std::getline(ls, reason_tok, '\t')) {
+                if (reason_tok == "power_regression") reason = CausalBypassReason::PowerRegression;
+                else if (reason_tok == "negative_ux_impact") reason = CausalBypassReason::NegativeUxImpact;
+                else if (reason_tok == "no_measurable_gain") reason = CausalBypassReason::NoMeasurableGain;
+                else if (reason_tok == "none") reason = CausalBypassReason::None;
+            }
         }
 
         auto& tr = trackers_[static_cast<size_t>(dom)];
@@ -861,6 +917,7 @@ void CausalVerifier::load_locked() noexcept {
         tr.confidence = static_cast<uint32_t>(std::min<unsigned long>(conf_ul, 100UL));
         tr.bypass_epochs = epochs;
         tr.bypassed_at_ms = bypassed_at;
+        tr.bypass_reason = (st == CausalState::BypassedIneffective) ? reason : CausalBypassReason::None;
         tr.persisted_state = tr.state;
         tr.persisted_score = tr.score;
     }
@@ -877,18 +934,19 @@ bool CausalVerifier::persist_locked() noexcept {
     }
 
     std::string payload = "CFEM3\t" + kernel_release_ + "\t" + rom_fingerprint_ + "\n";
-    char line_buf[200];
+    char line_buf[256];
     for (size_t i = 0U; i < kDomainCount; ++i) {
         const auto dom = static_cast<CausalDomain>(i);
         const auto& tr = trackers_[i];
         const int n = std::snprintf(
-            line_buf, sizeof(line_buf), "%s\t%s\t%u\t%.4f\t%u\t%u\t%llu\n",
+            line_buf, sizeof(line_buf), "%s\t%s\t%u\t%.4f\t%u\t%u\t%llu\t%s\n",
             domain_key(dom), state_name(tr.state),
             static_cast<unsigned>(tr.samples),
             std::isfinite(tr.score) ? tr.score : 0.0,
             static_cast<unsigned>(tr.confidence),
             static_cast<unsigned>(tr.bypass_epochs),
-            static_cast<unsigned long long>(tr.bypassed_at_ms));
+            static_cast<unsigned long long>(tr.bypassed_at_ms),
+            bypass_reason_name(tr.bypass_reason));
         if (n > 0 && static_cast<size_t>(n) < sizeof(line_buf)) {
             payload.append(line_buf, static_cast<size_t>(n));
         }

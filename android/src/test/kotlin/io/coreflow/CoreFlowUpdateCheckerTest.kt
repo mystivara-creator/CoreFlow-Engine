@@ -334,4 +334,35 @@ class CoreFlowUpdateCheckerTest {
             ),
         )
     }
+
+    @Test
+    fun v630NeverDowngradesToV625AndUpgradesToV631() {
+        assertFalse(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.2.5",
+                remoteCode = 65100,
+                localVersion = "6.3.0",
+                localCode = 65200,
+                isCompanionApp = true,
+            ),
+        )
+        assertFalse(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.2.5",
+                remoteCode = 65100,
+                localVersion = "6.3.0-debug",
+                localCode = 65242,
+                isCompanionApp = true,
+            ),
+        )
+        assertTrue(
+            CoreFlowUpdateChecker.isRemoteNewer(
+                remoteVersion = "v6.3.1",
+                remoteCode = 65300,
+                localVersion = "6.3.0",
+                localCode = 65242,
+                isCompanionApp = true,
+            ),
+        )
+    }
 }

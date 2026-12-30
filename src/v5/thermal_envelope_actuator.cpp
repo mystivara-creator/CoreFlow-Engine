@@ -721,14 +721,19 @@ void ThermalEnvelopeActuator::apply(
                 (void)write_managed_node(topo.gpu.idle_timer_path, std::to_string(idle_ms), now_ms, 15U);
             }
 
+            const double gpu_waterfill = (!thermal_guard && std::isfinite(telemetry.gpu_headroom_scale))
+                ? std::clamp(telemetry.gpu_headroom_scale, 0.85, 1.12)
+                : 1.0;
+            const double gpu_eff_scale = std::clamp(effective_scale * gpu_waterfill, 0.25, 1.0);
+
             if (topo.gpu.is_kgsl &&
                 !topo.gpu.kgsl_max_pwrlevel_path.empty() &&
                 !topo.gpu.kgsl_min_pwrlevel_path.empty()) {
                 const auto [target_max, target_min] = compute_kgsl_levels(
-                    topo.gpu.kgsl_num_pwrlevels, mode, profile, effective_scale, thermal_guard);
+                    topo.gpu.kgsl_num_pwrlevels, mode, profile, gpu_eff_scale, thermal_guard);
                 // Collaborate with OEM GPU daemon (perfd): only touch min_pwrlevel during active
                 // Gaming or thermal pacing; otherwise leave OEM min_pwrlevel untouched to avoid contention.
-                const bool manage_min = (mode == ContextMode::Gaming || thermal_guard || effective_scale < 0.95);
+                const bool manage_min = (mode == ContextMode::Gaming || thermal_guard || gpu_eff_scale < 0.95);
                 if (!manage_min) {
                     rollback_managed_node(topo.gpu.kgsl_min_pwrlevel_path);
                     if (target_max == 0U) {
@@ -753,7 +758,7 @@ void ThermalEnvelopeActuator::apply(
                     gpu_cap_active = (target_max > 0U && max_ok);
                 }
             } else if (!topo.gpu.devfreq_max_freq_path.empty() && !topo.gpu.devfreq_opps_hz.empty()) {
-                if (!thermal_guard && effective_scale >= 0.95 &&
+                if (!thermal_guard && gpu_eff_scale >= 0.95 &&
                     !(mode == ContextMode::Efficiency && profile == PerformanceProfile::Battery)) {
                     rollback_managed_node(topo.gpu.devfreq_max_freq_path);
                 } else {
@@ -761,7 +766,7 @@ void ThermalEnvelopeActuator::apply(
                     if (thermal_guard) base_tier = 0.65;
                     else if (mode == ContextMode::ScreenOff) base_tier = 0.35;
                     else if (mode == ContextMode::Efficiency && profile == PerformanceProfile::Battery) base_tier = 0.85;
-                    const double tier = std::clamp(base_tier * effective_scale, 0.30, 1.0);
+                    const double tier = std::clamp(base_tier * gpu_eff_scale, 0.30, 1.0);
                     const uint64_t freq = select_opp(topo.gpu.devfreq_opps_hz, tier);
                     if (freq > 0U && write_managed_node(topo.gpu.devfreq_max_freq_path, std::to_string(freq), now_ms)) {
                         gpu_cap_active = (freq < topo.gpu.devfreq_opps_hz.back());
