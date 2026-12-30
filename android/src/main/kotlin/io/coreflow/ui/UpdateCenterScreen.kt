@@ -1,9 +1,18 @@
 package io.coreflow.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,12 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,8 +51,14 @@ import androidx.compose.ui.unit.sp
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
 import io.coreflow.CoreFlowUpdateChecker
+import io.coreflow.R
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -51,11 +66,10 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 private const val RELEASES_URL = "https://github.com/mystivara-creator/CoreFlow-Engine/releases"
 
 /**
- * Pure HyperOS 4 OTA Update Center Screen.
- * Mirrors native Xiaomi HyperOS Updater:
- * - Centered bold "CoreFlow Engine" hero + version build string
- * - Top-right 3-dot HyperOS popup menu (Download latest package, GitHub Releases, Check now)
- * - Sculptural frosted blue glass fan-blades card + release changelog + bottom pill CTA
+ * Authentic Xiaomi HyperOS 4 OTA Update Center Screen:
+ * - Native MIUIX Scaffold + SmallTopAppBar + GlassIconButton navigation & ⋮ menu
+ * - Real HyperOS 4 glass-petals OTA banner WebP asset
+ * - Native MIUIX TextButton + spring-animated HyperOS floating popup menu
  */
 @Composable
 internal fun UpdateCenterScreen(
@@ -75,7 +89,6 @@ internal fun UpdateCenterScreen(
     val okGreen = IosPalette.green(dark)
     val warnOrange = IosPalette.orange(dark)
     val alertRed = IosPalette.red(dark)
-    val pillBg = onSurface.copy(alpha = if (dark) 0.10f else 0.065f)
     val dividerTint = onSurface.copy(alpha = if (dark) 0.08f else 0.07f)
 
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -138,56 +151,44 @@ internal fun UpdateCenterScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MiuixTheme.colorScheme.surface)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar: Back < on left, ⋮ menu on right (Xiaomi Updater layout)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    HyperOsBackChevron(tint = onSurface)
-                }
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable { showOverflowMenu = !showOverflowMenu },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    HyperOsMoreDotsIcon(tint = onSurface)
-                }
-            }
-
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MiuixTheme.colorScheme.surface,
+            topBar = {
+                SmallTopAppBar(
+                    title = "",
+                    navigationIcon = {
+                        GlassIconButton(onClick = onBack) {
+                            HyperOsBackChevron(tint = onSurface)
+                        }
+                    },
+                    actions = {
+                        GlassIconButton(onClick = { showOverflowMenu = !showOverflowMenu }) {
+                            HyperOsMoreDotsIcon(tint = onSurface)
+                        }
+                    },
+                )
+            },
+        ) { innerPadding ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollVertical()
                     .scrollEndHaptic(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = innerPadding.calculateTopPadding() + 4.dp,
+                    bottom = innerPadding.calculateBottomPadding() + 28.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Centered Xiaomi HyperOS Updater Hero
                 item(key = "ota_hero") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 10.dp),
+                            .padding(top = 8.dp, bottom = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -200,14 +201,13 @@ internal fun UpdateCenterScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = "${installedModule}.UNIFIED.${BuildConfig.VERSION_CODE}",
-                            fontSize = 13.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = summaryInk,
-                            letterSpacing = 0.2.sp,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = statusText,
-                            fontSize = 12.5.sp,
+                            style = MiuixTheme.textStyles.footnote1,
                             fontWeight = FontWeight.Medium,
                             color = statusColor,
                             maxLines = 1,
@@ -216,7 +216,7 @@ internal fun UpdateCenterScreen(
                     }
                 }
 
-                // Main Xiaomi Updater Experience & Changelog Card
+                // Main Xiaomi Updater Experience & Changelog Card with REAL HyperOS WebP Banner
                 item(key = "ota_card") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -224,9 +224,8 @@ internal fun UpdateCenterScreen(
                         insideMargin = PaddingValues(18.dp),
                     ) {
                         Text(
-                            text = if (strings.isIndonesian) "Unified Physics" else "Unified Physics",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Unified Physics",
+                            style = MiuixTheme.textStyles.headline1,
                             color = onSurface,
                         )
                         Spacer(Modifier.height(4.dp))
@@ -236,22 +235,21 @@ internal fun UpdateCenterScreen(
                             } else {
                                 "Closed-loop thermal modeling and adaptive silicon pacing for lasting smooth performance"
                             },
-                            fontSize = 12.5.sp,
-                            lineHeight = 17.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = summaryInk,
                         )
 
                         Spacer(Modifier.height(14.dp))
 
-                        // Sculptural HyperOS Frosted Blue Glass Fan Artwork
-                        Box(
+                        Image(
+                            painter = painterResource(id = R.drawable.hyperos_ota_banner),
+                            contentDescription = "HyperOS Update Banner",
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(162.dp)
+                                .height(168.dp)
                                 .clip(RoundedCornerShape(18.dp)),
-                        ) {
-                            HyperOsOtaFanArtwork(modifier = Modifier.fillMaxSize())
-                        }
+                        )
 
                         Spacer(Modifier.height(16.dp))
 
@@ -261,9 +259,8 @@ internal fun UpdateCenterScreen(
                             } else {
                                 "New: Unified Physics Control Loop optimizes system-wide thermal stability"
                             },
-                            fontSize = 14.sp,
+                            style = MiuixTheme.textStyles.body1,
                             fontWeight = FontWeight.SemiBold,
-                            lineHeight = 19.sp,
                             color = onSurface,
                         )
 
@@ -277,14 +274,13 @@ internal fun UpdateCenterScreen(
                                 ) {
                                     Text(
                                         text = "•",
-                                        fontSize = 14.sp,
+                                        style = MiuixTheme.textStyles.body2,
                                         fontWeight = FontWeight.Bold,
                                         color = onSurface,
                                     )
                                     Text(
                                         text = line,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
+                                        style = MiuixTheme.textStyles.body2,
                                         color = onSurface.copy(alpha = 0.88f),
                                         modifier = Modifier.weight(1f),
                                     )
@@ -301,165 +297,78 @@ internal fun UpdateCenterScreen(
                         )
                         Spacer(Modifier.height(12.dp))
 
-                        // Compact Module & App version strip
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
                                 text = "Module v$installedModule",
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = summaryInk,
                             )
                             Text(
                                 text = "Companion v$installedApp",
-                                fontSize = 12.sp,
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = summaryInk,
                             )
                         }
 
                         Spacer(Modifier.height(14.dp))
 
-                        // Bottom Full-Width Pill Button (matching Xiaomi Community / Check Updates pill)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .clip(CircleShape)
-                                .background(if (hasUpdate) primaryBlue else pillBg)
-                                .clickable(enabled = !checking) {
-                                    if (hasUpdate) {
-                                        onOpenTrustedUrl(primaryDownloadUrl)
-                                    } else {
-                                        onCheckNow()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = when {
-                                    checking -> if (strings.isIndonesian) "Memeriksa..." else "Checking..."
-                                    hasUpdate -> if (strings.isIndonesian) "Unduh v$latestVer" else "Download v$latestVer"
-                                    else -> if (strings.isIndonesian) "Periksa pembaruan" else "Check for updates"
-                                },
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (hasUpdate) MiuixTheme.colorScheme.onPrimary else onSurface,
-                            )
-                        }
+                        TextButton(
+                            text = when {
+                                checking -> if (strings.isIndonesian) "Memeriksa..." else "Checking..."
+                                hasUpdate -> if (strings.isIndonesian) "Unduh v$latestVer" else "Download v$latestVer"
+                                else -> if (strings.isIndonesian) "Periksa pembaruan" else "Check for updates"
+                            },
+                            onClick = {
+                                if (hasUpdate) {
+                                    onOpenTrustedUrl(primaryDownloadUrl)
+                                } else {
+                                    onCheckNow()
+                                }
+                            },
+                            enabled = !checking,
+                            colors = if (hasUpdate) {
+                                ButtonDefaults.textButtonColorsPrimary()
+                            } else {
+                                ButtonDefaults.textButtonColors()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
         }
 
-        // Authentic HyperOS Floating Popup Menu (top-right ⋮)
-        if (showOverflowMenu) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable { showOverflowMenu = false },
-            )
-            HyperOsFloatingPopupMenu(
-                items = listOf(
-                    HyperOsPopupMenuItem(
-                        title = if (strings.isIndonesian) "Unduh paket terbaru" else "Download latest package",
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenTrustedUrl(primaryDownloadUrl)
-                        },
-                    ),
-                    HyperOsPopupMenuItem(
-                        title = if (strings.isIndonesian) "Periksa pembaruan" else "Check for updates",
-                        onClick = {
-                            showOverflowMenu = false
-                            onCheckNow()
-                        },
-                    ),
-                    HyperOsPopupMenuItem(
-                        title = "GitHub Releases",
-                        onClick = {
-                            showOverflowMenu = false
-                            onOpenTrustedUrl(RELEASES_URL)
-                        },
-                    ),
+        // Spring-animated HyperOS Floating Popup Menu (top-right ⋮)
+        HyperOsAnimatedOverflowOverlay(
+            visible = showOverflowMenu,
+            onDismiss = { showOverflowMenu = false },
+            items = listOf(
+                HyperOsPopupMenuItem(
+                    title = if (strings.isIndonesian) "Unduh paket terbaru" else "Download latest package",
+                    onClick = {
+                        showOverflowMenu = false
+                        onOpenTrustedUrl(primaryDownloadUrl)
+                    },
                 ),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 54.dp, end = 14.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HyperOsOtaFanArtwork(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        // Soft ice-blue backdrop matching Xiaomi HyperOS 4 Updater banner
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFFDCE9F8), Color(0xFFEEF5FC)),
+                HyperOsPopupMenuItem(
+                    title = if (strings.isIndonesian) "Periksa pembaruan" else "Check for updates",
+                    onClick = {
+                        showOverflowMenu = false
+                        onCheckNow()
+                    },
+                ),
+                HyperOsPopupMenuItem(
+                    title = "GitHub Releases",
+                    onClick = {
+                        showOverflowMenu = false
+                        onOpenTrustedUrl(RELEASES_URL)
+                    },
+                ),
             ),
         )
-        val cx = w * 0.50f
-        val cy = h * 0.98f
-
-        data class BladeSpec(
-            val c1x: Float,
-            val c1y: Float,
-            val tx: Float,
-            val ty: Float,
-            val c2x: Float,
-            val c2y: Float,
-        )
-        val blades = listOf(
-            BladeSpec(-0.34f, -0.10f, -0.39f, -0.78f, -0.14f, -0.38f),
-            BladeSpec(-0.24f, -0.22f, -0.24f, -0.88f, -0.04f, -0.36f),
-            BladeSpec(-0.13f, -0.32f, -0.06f, -0.92f, 0.04f, -0.32f),
-            BladeSpec(-0.01f, -0.36f, 0.14f, -0.90f, 0.11f, -0.28f),
-            BladeSpec(0.11f, -0.31f, 0.32f, -0.76f, 0.19f, -0.17f),
-            BladeSpec(0.20f, -0.18f, 0.44f, -0.44f, 0.23f, -0.06f),
-        )
-        blades.forEach { b ->
-            val path = Path().apply {
-                moveTo(cx, cy)
-                cubicTo(
-                    cx + w * b.c1x,
-                    cy + h * b.c1y,
-                    cx + w * b.tx * 1.06f,
-                    cy + h * b.ty * 0.78f,
-                    cx + w * b.tx,
-                    cy + h * b.ty,
-                )
-                cubicTo(
-                    cx + w * b.tx * 0.65f,
-                    cy + h * b.ty * 0.70f,
-                    cx + w * b.c2x,
-                    cy + h * b.c2y,
-                    cx,
-                    cy,
-                )
-                close()
-            }
-            drawPath(
-                path = path,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.90f),
-                        Color(0xFFB3DAFF).copy(alpha = 0.74f),
-                        Color(0xFF479BFF).copy(alpha = 0.84f),
-                    ),
-                    start = Offset(cx + w * b.tx, cy + h * b.ty),
-                    end = Offset(cx, cy),
-                ),
-            )
-            drawPath(
-                path = path,
-                color = Color(0xFF2D82F6).copy(alpha = 0.55f),
-                style = Stroke(width = 1.2.dp.toPx()),
-            )
-        }
     }
 }
 
@@ -469,59 +378,104 @@ internal data class HyperOsPopupMenuItem(
     val onClick: () -> Unit,
 )
 
+/**
+ * Authentic HyperOS 4 spring-animated floating overflow menu overlay.
+ * Scales smoothly from the top-right anchor with soft elevation shadow.
+ */
 @Composable
-internal fun HyperOsFloatingPopupMenu(
+internal fun HyperOsAnimatedOverflowOverlay(
+    visible: Boolean,
+    onDismiss: () -> Unit,
     items: List<HyperOsPopupMenuItem>,
-    modifier: Modifier = Modifier,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
-    val menuBg = if (dark) Color(0xFF26262A) else Color.White
+    val menuBg = if (dark) Color(0xFF28282D) else Color.White
     val onSurface = MiuixTheme.colorScheme.onSurface
     val primaryBlue = MiuixTheme.colorScheme.primary
-    val borderColor = onSurface.copy(alpha = if (dark) 0.10f else 0.08f)
 
-    Box(
-        modifier = modifier
-            .width(226.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(menuBg)
-            .padding(horizontal = 6.dp, vertical = 8.dp),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items.forEach { item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = item.onClick)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = item.title,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(120)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = if (dark) 0.24f else 0.12f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(160)) + scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 540f),
+            ),
+            exit = fadeOut(tween(120)) + scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(1f, 0f),
+                animationSpec = tween(120),
+            ),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 56.dp, end = 14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(232.dp)
+                    .shadow(
+                        elevation = 20.dp,
+                        shape = RoundedCornerShape(22.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.35f),
+                        spotColor = Color.Black.copy(alpha = 0.35f),
                     )
-                    if (item.showDot) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(menuBg)
+                    .padding(horizontal = 6.dp, vertical = 8.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items.forEach { item ->
+                        Row(
                             modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(primaryBlue),
-                        )
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = item.onClick)
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = item.title,
+                                style = MiuixTheme.textStyles.body1,
+                                fontWeight = FontWeight.Medium,
+                                color = onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (item.showDot) {
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(primaryBlue),
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
     }
-    @Suppress("UNUSED_VARIABLE")
-    val unusedBorder = borderColor
 }
 
 @Composable

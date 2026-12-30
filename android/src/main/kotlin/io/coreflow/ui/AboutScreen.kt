@@ -56,7 +56,10 @@ import io.coreflow.BuildConfig
 import io.coreflow.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -87,8 +90,7 @@ private enum class BrandIconKind {
 /**
  * Pure HyperOS 4 About CoreFlow screen designed with authentic HyperOS "My Device" visual language:
  * - Full-bleed atmospheric deep navy-to-plum backdrop (dark) / luminous sky-pearl backdrop (light)
- * - Centered CoreFlow Engine hero wordmark + version
- * - Translucent frosted rounded cards floating over the gradient
+ * - Native MIUIX GlassIconButton back navigation, ArrowPreference & BasicComponent rows
  * - Clean social links displaying ONLY title text + authentic source brand icons (zero raw URLs)
  */
 @Composable
@@ -204,20 +206,14 @@ fun AboutScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Back Navigation Chevron
+            // Native MIUIX Glass Back Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
+                GlassIconButton(onClick = onBack) {
                     HyperOsBackChevron(tint = heroText)
                 }
             }
@@ -496,44 +492,39 @@ fun AboutScreen(
 private fun AboutMyDeviceKeyValueRow(
     title: String,
     value: String,
-    textColor: Color,
+    @Suppress("UNUSED_PARAMETER") textColor: Color,
     valueColor: Color,
     showChevron: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = textColor,
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = value,
-                fontSize = 13.5.sp,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (showChevron) {
+    if (showChevron && onClick != null) {
+        ArrowPreference(
+            title = title,
+            endActions = {
                 Text(
-                    text = "›",
-                    fontSize = 19.sp,
+                    text = value,
+                    style = MiuixTheme.textStyles.body2,
                     color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
+            },
+            onClick = onClick,
+        )
+    } else {
+        BasicComponent(
+            title = title,
+            onClick = onClick,
+            endActions = {
+                Text(
+                    text = value,
+                    style = MiuixTheme.textStyles.body2,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+        )
     }
 }
 
@@ -541,34 +532,17 @@ private fun AboutMyDeviceKeyValueRow(
 private fun AboutBrandLinkRow(
     title: String,
     iconKind: BrandIconKind,
-    textColor: Color,
-    chevronColor: Color,
+    @Suppress("UNUSED_PARAMETER") textColor: Color,
+    @Suppress("UNUSED_PARAMETER") chevronColor: Color,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AboutBrandIconBadge(kind = iconKind)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = "›",
-            fontSize = 19.sp,
-            color = chevronColor,
-        )
-    }
+    ArrowPreference(
+        title = title,
+        startAction = {
+            AboutBrandIconBadge(kind = iconKind)
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable

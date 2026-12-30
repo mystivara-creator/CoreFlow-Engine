@@ -1,7 +1,14 @@
 package io.coreflow.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,45 +19,44 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.coreflow.AppPreferences
 import io.coreflow.BuildConfig
 import io.coreflow.CoreFlowManager
 import io.coreflow.GraphicsApiController
+import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * Pure HyperOS 4 Settings Tab.
- * - Studio, Import CoreFlow Config, and Update Center live cleanly in the Top App Bar ⋮ menu.
- * - Display & Theme is a clean title-only row that transitions into DisplayThemeScreen.
- * - About CoreFlow is anchored at the top like HyperOS Settings and transitions into AboutScreen.
- * - Every switch uses official MIUIX HyperOS Blue Switch.
+ * 100% Native MIUIX / HyperOS 4 Settings Tab:
+ * - Official ArrowPreference, BasicComponent, Switch, SmallTitle, OverlayDropdownPreference & TextButton
+ * - Fluid spring AnimatedVisibility for expandable sections (zero instant snapping)
+ * - Studio, Import CoreFlow Config, and Update Center live cleanly in the Top App Bar ⋮ menu
+ * - Display & Theme is a clean title-only ArrowPreference leading to DisplayThemeScreen
  */
 @Composable
 fun SettingsTab(
@@ -100,10 +106,7 @@ fun SettingsTab(
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val onSurface = MiuixTheme.colorScheme.onSurface
     val summaryInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    val primaryBlue = MiuixTheme.colorScheme.primary
-    val alertRed = IosPalette.red(dark)
     val dividerTint = onSurface.copy(alpha = if (dark) 0.08f else 0.07f)
-    val pillBg = onSurface.copy(alpha = if (dark) 0.10f else 0.065f)
 
     var confirmRollback by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
@@ -135,55 +138,56 @@ fun SettingsTab(
                 .scrollEndHaptic()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
             contentPadding = PaddingValues(
-                start = 14.dp,
-                end = 14.dp,
+                start = 12.dp,
+                end = 12.dp,
                 top = contentPadding.calculateTopPadding() + 6.dp,
                 bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // 1. Top Entry: About CoreFlow (HyperOS Settings top anchor -> My Device aesthetic)
+            // 1. Top Anchor: About CoreFlow (Native MIUIX ArrowPreference)
             item(key = "about_entry") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 20.dp,
                 ) {
-                    SettingsNavRow(
+                    ArrowPreference(
                         title = if (strings.isIndonesian) "Tentang CoreFlow" else "About CoreFlow",
-                        valueText = "v${BuildConfig.VERSION_NAME}",
+                        endActions = {
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                style = MiuixTheme.textStyles.body2,
+                                color = summaryInk,
+                            )
+                        },
                         onClick = onOpenAbout,
                     )
                 }
             }
 
-            // 2. Preferences: Clean Display & Theme (NO extra description!) + Language + Telemetry Rate
+            // 2. Preferences: Title-only Display & Theme + Language + Telemetry Refresh Rate
             item(key = "preferences_group") {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(
+                Column {
+                    SmallTitle(
                         text = if (strings.isIndonesian) "Preferensi" else "Preferences",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = summaryInk,
-                        modifier = Modifier.padding(start = 10.dp, top = 2.dp),
                     )
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 20.dp,
                     ) {
                         Column {
-                            // Title ONLY (no subtitle/summary text per HyperOS specification)
-                            SettingsNavRow(
+                            ArrowPreference(
                                 title = if (strings.isIndonesian) "Tampilan & Tema" else "Display & Theme",
                                 onClick = onOpenDisplayTheme,
                             )
-                            SettingsInsetDivider(dividerTint)
+                            SettingsHairline(dividerTint)
                             OverlayDropdownPreference(
                                 items = AppPreferences.languageLabels,
                                 selectedIndex = languageIndex,
                                 title = "Language / Bahasa",
                                 onSelectedIndexChange = onLanguageChange,
                             )
-                            SettingsInsetDivider(dividerTint)
+                            SettingsHairline(dividerTint)
                             OverlayDropdownPreference(
                                 items = AppPreferences.pollIntervalLabels,
                                 selectedIndex = pollIntervalIndex,
@@ -195,77 +199,114 @@ fun SettingsTab(
                 }
             }
 
-            // 3. Engine & Safety
+            // 3. Engine & Safety (100% native MIUIX BasicComponent, Switch, ArrowPreference)
             item(key = "engine_safety_group") {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(
+                Column {
+                    SmallTitle(
                         text = if (strings.isIndonesian) "Mesin & Keamanan" else "Engine & Safety",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = summaryInk,
-                        modifier = Modifier.padding(start = 10.dp, top = 2.dp),
                     )
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 20.dp,
                     ) {
                         Column {
-                            SettingsSwitchRow(
+                            BasicComponent(
                                 title = if (strings.isIndonesian) "Mode Pro" else "Pro Mode",
                                 summary = if (strings.isIndonesian) {
                                     "Telemetri kernel lengkap, grafik suhu & audit"
                                 } else {
                                     "Full kernel telemetry, live chart & audit"
                                 },
-                                checked = proMode,
-                                onCheckedChange = onToggleProMode,
+                                onClick = { onToggleProMode(!proMode) },
+                                endActions = {
+                                    Switch(
+                                        checked = proMode,
+                                        onCheckedChange = onToggleProMode,
+                                    )
+                                },
                             )
-                            SettingsInsetDivider(dividerTint)
-                            SettingsNavRow(
+                            SettingsHairline(dividerTint)
+                            ArrowPreference(
                                 title = if (strings.isIndonesian) "Notifikasi" else "Notifications",
-                                valueText = "$activeNotifCount/4",
-                                expanded = showNotifications,
+                                endActions = {
+                                    Text(
+                                        text = "$activeNotifCount/4",
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = summaryInk,
+                                    )
+                                },
                                 onClick = { showNotifications = !showNotifications },
                             )
-                            if (showNotifications) {
-                                SettingsInsetDivider(dividerTint)
-                                SettingsSwitchRow(
-                                    title = if (strings.isIndonesian) "Mode Gaming" else "Gaming Mode",
-                                    checked = notifGamingEnabled,
-                                    onCheckedChange = onToggleNotifGaming,
-                                )
-                                SettingsInsetDivider(dividerTint)
-                                SettingsSwitchRow(
-                                    title = if (strings.isIndonesian) "Penjaga Keamanan & Tamper" else "Security & Tamper Guard",
-                                    checked = notifSecurityEnabled,
-                                    onCheckedChange = onToggleNotifSecurity,
-                                )
-                                SettingsInsetDivider(dividerTint)
-                                SettingsSwitchRow(
-                                    title = if (strings.isIndonesian) "Peringatan Termal" else "Thermal Alerts",
-                                    checked = notifThermalEnabled,
-                                    onCheckedChange = onToggleNotifThermal,
-                                )
-                                SettingsInsetDivider(dividerTint)
-                                SettingsSwitchRow(
-                                    title = if (strings.isIndonesian) "Kalibrasi & Pembaruan" else "Calibration & Updates",
-                                    checked = notifLearningEnabled,
-                                    onCheckedChange = onToggleNotifLearning,
-                                )
+                            AnimatedVisibility(
+                                visible = showNotifications,
+                                enter = expandVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                ) + fadeIn(tween(180)),
+                                exit = shrinkVertically(
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                ) + fadeOut(tween(140)),
+                            ) {
+                                Column {
+                                    SettingsHairline(dividerTint)
+                                    BasicComponent(
+                                        title = if (strings.isIndonesian) "Mode Gaming" else "Gaming Mode",
+                                        onClick = { onToggleNotifGaming(!notifGamingEnabled) },
+                                        endActions = {
+                                            Switch(checked = notifGamingEnabled, onCheckedChange = onToggleNotifGaming)
+                                        },
+                                    )
+                                    SettingsHairline(dividerTint)
+                                    BasicComponent(
+                                        title = if (strings.isIndonesian) "Penjaga Keamanan & Tamper" else "Security & Tamper Guard",
+                                        onClick = { onToggleNotifSecurity(!notifSecurityEnabled) },
+                                        endActions = {
+                                            Switch(checked = notifSecurityEnabled, onCheckedChange = onToggleNotifSecurity)
+                                        },
+                                    )
+                                    SettingsHairline(dividerTint)
+                                    BasicComponent(
+                                        title = if (strings.isIndonesian) "Peringatan Termal" else "Thermal Alerts",
+                                        onClick = { onToggleNotifThermal(!notifThermalEnabled) },
+                                        endActions = {
+                                            Switch(checked = notifThermalEnabled, onCheckedChange = onToggleNotifThermal)
+                                        },
+                                    )
+                                    SettingsHairline(dividerTint)
+                                    BasicComponent(
+                                        title = if (strings.isIndonesian) "Kalibrasi & Pembaruan" else "Calibration & Updates",
+                                        onClick = { onToggleNotifLearning(!notifLearningEnabled) },
+                                        endActions = {
+                                            Switch(checked = notifLearningEnabled, onCheckedChange = onToggleNotifLearning)
+                                        },
+                                    )
+                                }
                             }
 
                             if (proMode) {
-                                SettingsInsetDivider(dividerTint)
-                                SettingsNavRow(
+                                SettingsHairline(dividerTint)
+                                ArrowPreference(
                                     title = if (strings.isIndonesian) "Studio API Grafis" else "Graphics API Studio",
-                                    expanded = showGraphicsStudio,
                                     onClick = { showGraphicsStudio = !showGraphicsStudio },
                                 )
-                                SettingsInsetDivider(dividerTint)
-                                SettingsNavRow(
+                                SettingsHairline(dividerTint)
+                                ArrowPreference(
                                     title = if (strings.isIndonesian) "Audit Mandiri Kesehatan" else "Health Self-Audit",
-                                    valueText = selfAudit?.let { if (it.passedAll) "PASS" else "WARN" } ?: "",
-                                    expanded = showSelfAudit,
+                                    endActions = {
+                                        val badge = selfAudit?.let { if (it.passedAll) "PASS" else "WARN" } ?: ""
+                                        if (badge.isNotEmpty()) {
+                                            Text(
+                                                text = badge,
+                                                style = MiuixTheme.textStyles.body2,
+                                                color = summaryInk,
+                                            )
+                                        }
+                                    },
                                     onClick = {
                                         showSelfAudit = !showSelfAudit
                                         if (showSelfAudit && selfAudit == null && !selfAuditBusy) {
@@ -273,11 +314,16 @@ fun SettingsTab(
                                         }
                                     },
                                 )
-                                SettingsInsetDivider(dividerTint)
-                                SettingsNavRow(
+                                SettingsHairline(dividerTint)
+                                ArrowPreference(
                                     title = if (strings.isIndonesian) "Diagnostik & Baseline" else "Diagnostics & Baseline",
-                                    valueText = "${status?.baselineNodesSnapshotted ?: 0} nodes",
-                                    expanded = showDiagnostics,
+                                    endActions = {
+                                        Text(
+                                            text = "${status?.baselineNodesSnapshotted ?: 0} nodes",
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = summaryInk,
+                                        )
+                                    },
                                     onClick = { showDiagnostics = !showDiagnostics },
                                 )
                             }
@@ -287,8 +333,12 @@ fun SettingsTab(
             }
 
             // Pro Expandable: Graphics API Studio
-            if (proMode && showGraphicsStudio) {
-                item(key = "graphics_studio_card") {
+            item(key = "graphics_studio_anim") {
+                AnimatedVisibility(
+                    visible = proMode && showGraphicsStudio,
+                    enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium)) + fadeOut(tween(140)),
+                ) {
                     GraphicsApiStudioCard(
                         strings = strings,
                         daemonGraphics = status?.graphics,
@@ -304,8 +354,12 @@ fun SettingsTab(
             }
 
             // Pro Expandable: Self-Audit Card
-            if (proMode && showSelfAudit) {
-                item(key = "self_audit_card") {
+            item(key = "self_audit_anim") {
+                AnimatedVisibility(
+                    visible = proMode && showSelfAudit,
+                    enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium)) + fadeOut(tween(140)),
+                ) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 20.dp,
@@ -313,8 +367,7 @@ fun SettingsTab(
                     ) {
                         Text(
                             text = if (strings.isIndonesian) "Audit Mandiri Sistem" else "System Health Self-Audit",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MiuixTheme.textStyles.headline2,
                             color = onSurface,
                         )
                         Spacer(Modifier.height(6.dp))
@@ -326,96 +379,98 @@ fun SettingsTab(
                                 lineHeight = 15.sp,
                                 color = summaryInk,
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(CircleShape)
-                                    .background(primaryBlue)
-                                    .clickable(enabled = !selfAuditBusy) { onRunSelfAudit() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = if (selfAuditBusy) {
-                                        if (strings.isIndonesian) "Memeriksa..." else "Running..."
-                                    } else {
-                                        if (strings.isIndonesian) "Jalankan Audit" else "Run Audit"
-                                    },
-                                    fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.onPrimary,
-                                )
-                            }
+                            TextButton(
+                                text = if (selfAuditBusy) {
+                                    if (strings.isIndonesian) "Memeriksa..." else "Running..."
+                                } else {
+                                    if (strings.isIndonesian) "Jalankan Audit" else "Run Audit"
+                                },
+                                onClick = onRunSelfAudit,
+                                enabled = !selfAuditBusy,
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                modifier = Modifier.weight(1f),
+                            )
                             if (selfAudit != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .clip(CircleShape)
-                                        .background(pillBg)
-                                        .clickable { onShareSelfAudit(selfAudit.shareableSummary) },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = if (strings.isIndonesian) "Bagikan" else "Share",
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = onSurface,
-                                    )
-                                }
+                                TextButton(
+                                    text = if (strings.isIndonesian) "Bagikan" else "Share",
+                                    onClick = { onShareSelfAudit(selfAudit.shareableSummary) },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
                 }
             }
 
-            // Pro Expandable: Diagnostics, Profile Export, CFW2 & CFJ4 Journal
-            if (proMode && showDiagnostics) {
-                item(key = "diagnostics_card") {
+            // Pro Expandable: Diagnostics & Baseline
+            item(key = "diagnostics_anim") {
+                AnimatedVisibility(
+                    visible = proMode && showDiagnostics,
+                    enter = expandVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                    exit = shrinkVertically(spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium)) + fadeOut(tween(140)),
+                ) {
                     val activeBackend = status?.let { strings.humanizeAiBackend(it.aiBackend) } ?: "Embedded RLS"
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 20.dp,
                     ) {
                         Column {
-                            SettingsNavRow(
+                            ArrowPreference(
                                 title = "Export & Share Diagnostics (--diag)",
-                                onClick = { if (!busy) onShareDiag() },
+                                enabled = !busy,
+                                onClick = onShareDiag,
                             )
-                            SettingsInsetDivider(dividerTint)
-                            SettingsNavRow(
+                            SettingsHairline(dividerTint)
+                            ArrowPreference(
                                 title = "Inspect CFJ4 Baseline Journal",
-                                valueText = "${status?.baselineNodesSnapshotted ?: 0} nodes",
-                                onClick = { if (!busy) onLoadJournal() },
+                                enabled = !busy,
+                                endActions = {
+                                    Text(
+                                        text = "${status?.baselineNodesSnapshotted ?: 0} nodes",
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = summaryInk,
+                                    )
+                                },
+                                onClick = onLoadJournal,
                             )
-                            SettingsInsetDivider(dividerTint)
-                            SettingsNavRow(
+                            SettingsHairline(dividerTint)
+                            ArrowPreference(
                                 title = strings.exportProfileTitle,
-                                onClick = { if (!busy && status != null) onExportProfile() },
+                                enabled = !busy && status != null,
+                                onClick = onExportProfile,
                             )
-                            SettingsInsetDivider(dividerTint)
-                            SettingsNavRow(
+                            SettingsHairline(dividerTint)
+                            ArrowPreference(
                                 title = strings.importCfw2Title,
-                                valueText = activeBackend,
-                                onClick = { if (!busy) onImportCfw2() },
+                                enabled = !busy,
+                                endActions = {
+                                    Text(
+                                        text = activeBackend,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = summaryInk,
+                                    )
+                                },
+                                onClick = onImportCfw2,
                             )
                             if (neuralModelInfo.cfw2Installed) {
-                                SettingsInsetDivider(dividerTint)
-                                SettingsNavRow(
+                                SettingsHairline(dividerTint)
+                                ArrowPreference(
                                     title = strings.removeCfw2Title,
-                                    onClick = { if (!busy) onRemoveCfw2() },
+                                    enabled = !busy,
+                                    onClick = onRemoveCfw2,
                                 )
                             }
-                            SettingsInsetDivider(dividerTint)
-                            SettingsNavRow(
+                            SettingsHairline(dividerTint)
+                            ArrowPreference(
                                 title = if (strings.isIndonesian) "Reset Peta OEM" else "Reset OEM Baseline Map",
-                                onClick = { if (!busy) onResetOemMap() },
+                                enabled = !busy,
+                                onClick = onResetOemMap,
                             )
                         }
                     }
@@ -439,16 +494,10 @@ fun SettingsTab(
                 }
             }
 
-            // 4. Emergency Recovery
+            // 4. Emergency Recovery (Native MIUIX Card + TextButton)
             item(key = "emergency_recovery") {
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(
-                        text = strings.sectionRecovery,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = summaryInk,
-                        modifier = Modifier.padding(start = 10.dp, top = 2.dp),
-                    )
+                Column {
+                    SmallTitle(text = strings.sectionRecovery)
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         cornerRadius = 20.dp,
@@ -456,8 +505,7 @@ fun SettingsTab(
                     ) {
                         Text(
                             text = "CFJ4 Zero-Trace OEM Rollback",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MiuixTheme.textStyles.headline2,
                             color = onSurface,
                         )
                         Spacer(Modifier.height(4.dp))
@@ -467,38 +515,32 @@ fun SettingsTab(
                             } else {
                                 "Stops CoreFlow actuation and restores every modified sysfs & charging node to factory OEM state."
                             },
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp,
+                            style = MiuixTheme.textStyles.body2,
                             color = summaryInk,
                         )
                         Spacer(Modifier.height(12.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .clip(CircleShape)
-                                .background(if (confirmRollback) alertRed else pillBg)
-                                .clickable(enabled = !busy) {
-                                    if (!confirmRollback) {
-                                        confirmRollback = true
-                                    } else {
-                                        confirmRollback = false
-                                        onRollback()
-                                    }
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (confirmRollback) {
-                                    if (strings.isIndonesian) "Konfirmasi Rollback Sekarang" else "Confirm Rollback Now"
+                        TextButton(
+                            text = if (confirmRollback) {
+                                if (strings.isIndonesian) "Konfirmasi Rollback Sekarang" else "Confirm Rollback Now"
+                            } else {
+                                if (strings.isIndonesian) "Pulihkan Baseline OEM" else "Restore OEM Baseline"
+                            },
+                            onClick = {
+                                if (!confirmRollback) {
+                                    confirmRollback = true
                                 } else {
-                                    if (strings.isIndonesian) "Pulihkan Baseline OEM" else "Restore OEM Baseline"
-                                },
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (confirmRollback) MiuixTheme.colorScheme.onPrimary else onSurface,
-                            )
-                        }
+                                    confirmRollback = false
+                                    onRollback()
+                                }
+                            },
+                            enabled = !busy,
+                            colors = if (confirmRollback) {
+                                ButtonDefaults.textButtonColorsPrimary()
+                            } else {
+                                ButtonDefaults.textButtonColors()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }
@@ -507,106 +549,7 @@ fun SettingsTab(
 }
 
 @Composable
-private fun SettingsNavRow(
-    title: String,
-    valueText: String = "",
-    expanded: Boolean? = null,
-    onClick: () -> Unit,
-) {
-    val onSurface = MiuixTheme.colorScheme.onSurface
-    val summaryInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            color = onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (valueText.isNotEmpty()) {
-                Text(
-                    text = valueText,
-                    fontSize = 13.sp,
-                    color = summaryInk,
-                    maxLines = 1,
-                )
-            }
-            Text(
-                text = when (expanded) {
-                    true -> "⌄"
-                    else -> "›"
-                },
-                fontSize = 18.sp,
-                color = summaryInk.copy(alpha = 0.7f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SettingsSwitchRow(
-    title: String,
-    summary: String? = null,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    val onSurface = MiuixTheme.colorScheme.onSurface
-    val summaryInk = MiuixTheme.colorScheme.onSurfaceVariantSummary
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 12.dp),
-        ) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!summary.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = summary,
-                    fontSize = 12.sp,
-                    color = summaryInk,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
-    }
-}
-
-@Composable
-private fun SettingsInsetDivider(color: androidx.compose.ui.graphics.Color) {
+private fun SettingsHairline(color: androidx.compose.ui.graphics.Color) {
     Box(
         modifier = Modifier
             .fillMaxWidth()

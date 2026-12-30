@@ -1497,52 +1497,43 @@ fun CoreFlowApp(
         }
         }
 
-        // Authentic HyperOS 4 Top-Bar ⋮ Overflow Menu (all 5 main tabs)
-        if (showTopOverflowMenu &&
-            !showAboutScreen &&
-            !showStudioScreen &&
-            !showDisplayThemeScreen &&
-            !showUpdateCenterScreen
-        ) {
-            val hasUpdateDot = updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
-                updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable { showTopOverflowMenu = false },
-            )
-            HyperOsFloatingPopupMenu(
-                items = listOf(
-                    HyperOsPopupMenuItem(
-                        title = "CoreFlow Studio",
-                        onClick = {
-                            showTopOverflowMenu = false
-                            showStudioScreen = true
-                        },
-                    ),
-                    HyperOsPopupMenuItem(
-                        title = if (strings.isIndonesian) "Impor Konfigurasi CoreFlow" else "Import CoreFlow Config",
-                        onClick = {
-                            showTopOverflowMenu = false
-                            if (!busyAction) {
-                                importProfileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                            }
-                        },
-                    ),
-                    HyperOsPopupMenuItem(
-                        title = if (strings.isIndonesian) "Pusat Pembaruan" else "Update Center",
-                        showDot = hasUpdateDot,
-                        onClick = {
-                            showTopOverflowMenu = false
-                            showUpdateCenterScreen = true
-                        },
-                    ),
+        // Authentic HyperOS 4 Spring-Animated Top-Bar ⋮ Overflow Menu (all 5 main tabs)
+        val hasUpdateDot = updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
+            updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE
+        HyperOsAnimatedOverflowOverlay(
+            visible = showTopOverflowMenu &&
+                !showAboutScreen &&
+                !showStudioScreen &&
+                !showDisplayThemeScreen &&
+                !showUpdateCenterScreen,
+            onDismiss = { showTopOverflowMenu = false },
+            items = listOf(
+                HyperOsPopupMenuItem(
+                    title = "CoreFlow Studio",
+                    onClick = {
+                        showTopOverflowMenu = false
+                        showStudioScreen = true
+                    },
                 ),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 86.dp, end = 14.dp),
-            )
-        }
+                HyperOsPopupMenuItem(
+                    title = if (strings.isIndonesian) "Impor Konfigurasi CoreFlow" else "Import CoreFlow Config",
+                    onClick = {
+                        showTopOverflowMenu = false
+                        if (!busyAction) {
+                            importProfileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        }
+                    },
+                ),
+                HyperOsPopupMenuItem(
+                    title = if (strings.isIndonesian) "Pusat Pembaruan" else "Update Center",
+                    showDot = hasUpdateDot,
+                    onClick = {
+                        showTopOverflowMenu = false
+                        showUpdateCenterScreen = true
+                    },
+                ),
+            ),
+        )
 
         AnimatedVisibility(
             visible = startupLoading,
