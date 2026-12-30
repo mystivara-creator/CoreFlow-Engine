@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,6 +110,9 @@ fun CoreFlowApp(
     var activeDialoguePrompt by remember { mutableStateOf<String?>(null) }
     var showAboutScreen by rememberSaveable { mutableStateOf(false) }
     var showStudioScreen by rememberSaveable { mutableStateOf(false) }
+    var showDisplayThemeScreen by rememberSaveable { mutableStateOf(false) }
+    var showUpdateCenterScreen by rememberSaveable { mutableStateOf(false) }
+    var showTopOverflowMenu by remember { mutableStateOf(false) }
     var proMode by remember { mutableStateOf(AppPreferences.isProMode(context)) }
     var glassStyleIndex by remember { mutableIntStateOf(AppPreferences.getGlassStyleIndex(context)) }
     var advancedTextures by remember { mutableStateOf(AppPreferences.getAdvancedTextures(context)) }
@@ -161,6 +165,9 @@ fun CoreFlowApp(
             }
             showAboutScreen = false
             showStudioScreen = false
+            showDisplayThemeScreen = false
+            showUpdateCenterScreen = false
+            showTopOverflowMenu = false
             onConsumeDeepLink()
         }
     }
@@ -486,6 +493,8 @@ fun CoreFlowApp(
             val activeRoute = when {
                 showAboutScreen -> 1
                 showStudioScreen -> 2
+                showDisplayThemeScreen -> 3
+                showUpdateCenterScreen -> 4
                 else -> 0
             }
             AnimatedContent(
@@ -502,6 +511,10 @@ fun CoreFlowApp(
             AboutScreen(
                 strings = strings,
                 daemonVersion = status?.version,
+                onOpenUpdateCenter = {
+                    showAboutScreen = false
+                    showUpdateCenterScreen = true
+                },
                 onBack = { showAboutScreen = false },
             )
             return@AnimatedContent
@@ -517,6 +530,51 @@ fun CoreFlowApp(
                     AppPreferences.setProMode(context, enabled)
                 },
                 onBack = { showStudioScreen = false },
+            )
+            return@AnimatedContent
+        }
+        if (route == 3) {
+            DisplayThemeScreen(
+                isIndonesian = strings.isIndonesian,
+                themeModeIndex = themeModeIndex,
+                onThemeModeChange = { newIdx ->
+                    onThemeModeChange(newIdx)
+                },
+                advancedTextures = advancedTextures,
+                onAdvancedTexturesChange = { enabled ->
+                    advancedTextures = enabled
+                    AppPreferences.setAdvancedTextures(context, enabled)
+                },
+                glassStyleIndex = glassStyleIndex,
+                onGlassStyleChange = { idx ->
+                    glassStyleIndex = idx
+                    AppPreferences.setGlassStyleIndex(context, idx)
+                },
+                floatingNavBar = floatingNavBar,
+                onFloatingNavBarChange = { enabled ->
+                    floatingNavBar = enabled
+                    AppPreferences.setFloatingNavBar(context, enabled)
+                },
+                navBadgesEnabled = navBadgesEnabled,
+                onNavBadgesChange = { enabled ->
+                    navBadgesEnabled = enabled
+                    AppPreferences.setNavBadgesEnabled(context, enabled)
+                },
+                onBack = { showDisplayThemeScreen = false },
+            )
+            return@AnimatedContent
+        }
+        if (route == 4) {
+            UpdateCenterScreen(
+                strings = strings,
+                status = status,
+                report = updateReport,
+                checking = updateBusy,
+                onCheckNow = {
+                    scope.launch { runUpdateCheck(forceRefresh = true, notifyUser = true) }
+                },
+                onOpenTrustedUrl = { url -> openTrustedUrl(url) },
+                onBack = { showUpdateCenterScreen = false },
             )
             return@AnimatedContent
         }
@@ -682,6 +740,11 @@ fun CoreFlowApp(
                                 contentDescription = "Refresh",
                                 tint = MiuixTheme.colorScheme.onSurface,
                             )
+                        }
+                        GlassIconButton(
+                            onClick = { showTopOverflowMenu = !showTopOverflowMenu },
+                        ) {
+                            HyperOsMoreDotsIcon(tint = MiuixTheme.colorScheme.onSurface)
                         }
                     },
                 )
@@ -1181,82 +1244,21 @@ fun CoreFlowApp(
                         onClearSearch = { appSearchQuery = "" },
                     )
 
-                    4 -> SystemTab(
+                    4 -> SettingsTab(
                         strings = strings,
                         status = status,
-                        updateReport = updateReport,
-                        updateBusy = updateBusy,
-                        journalText = journalText,
-                        selfAuditReport = selfAuditReport,
-                        auditBusy = auditBusy,
                         busy = busyAction,
                         isRefreshing = isManualRefreshing,
-                        themeModeIndex = themeModeIndex,
-                        pollIntervalIndex = pollIntervalIndex,
-                        languageIndex = languageIndex,
-                        floatingNavBar = floatingNavBar,
-                        navBadgesEnabled = navBadgesEnabled,
                         contentPadding = innerPadding,
                         scrollBehavior = scrollBehavior,
                         onRefresh = { triggerPullRefresh() },
-                        onCheckUpdates = {
-                            scope.launch { runUpdateCheck(forceRefresh = true, notifyUser = true) }
-                        },
-                        onOpenTrustedUrl = { url -> openTrustedUrl(url) },
-                        onThemeModeChange = { newIdx ->
-                            onThemeModeChange(newIdx)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Theme: ${AppPreferences.themeModeLabels[newIdx]}")
-                            }
-                        },
-                        onPollIntervalChange = { newIdx ->
-                            pollIntervalIndex = newIdx
-                            AppPreferences.setPollIntervalIndex(context, newIdx)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Refresh rate: ${AppPreferences.pollIntervalLabels[newIdx]}")
-                            }
-                        },
-                        onLanguageChange = { newIdx ->
-                            languageIndex = newIdx
-                            AppPreferences.setLanguageIndex(context, newIdx)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Language: ${AppPreferences.languageLabels[newIdx]}")
-                            }
-                        },
-                        onFloatingNavBarChange = { enabled ->
-                            floatingNavBar = enabled
-                            AppPreferences.setFloatingNavBar(context, enabled)
-                        },
-                        onNavBadgesChange = { enabled ->
-                            navBadgesEnabled = enabled
-                            AppPreferences.setNavBadgesEnabled(context, enabled)
-                        },
-                        onExportProfile = {
-                            exportProfileLauncher.launch("coreflow-profile-v${BuildConfig.VERSION_NAME}.json")
-                        },
-                        onImportProfile = {
-                            importProfileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        },
                         neuralModelInfo = neuralModelInfo,
-                        onImportCfw2 = {
-                            importCfw2Launcher.launch(arrayOf("application/octet-stream", "*/*"))
-                        },
-                        onRemoveCfw2 = {
-                            scope.launch {
-                                busyAction = true
-                                CoreFlowManager.removeCustomCfw2Model()
-                                    .onSuccess {
-                                        delay(600L)
-                                        neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
-                                        refreshStatus()
-                                        snackbarHostState.showSnackbar("Reverted to built-in Embedded RLS-MLP")
-                                    }
-                                    .onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Failed to remove CFW2")
-                                    }
-                                busyAction = false
-                            }
-                        },
+                        selfAudit = selfAuditReport,
+                        selfAuditBusy = auditBusy,
+                        journalText = journalText,
+                        pollIntervalIndex = pollIntervalIndex,
+                        languageIndex = languageIndex,
+                        proMode = proMode,
                         graphicsStackState = graphicsStackState,
                         onRefreshGraphicsStack = {
                             scope.launch {
@@ -1308,7 +1310,6 @@ fun CoreFlowApp(
                                 busyAction = false
                             }
                         },
-                        proMode = proMode,
                         onToggleProMode = { enabled ->
                             proMode = enabled
                             AppPreferences.setProMode(context, enabled)
@@ -1322,21 +1323,43 @@ fun CoreFlowApp(
                                 )
                             }
                         },
-                        onOpenStudio = { showStudioScreen = true },
-                        glassStyleIndex = glassStyleIndex,
-                        advancedTextures = advancedTextures,
-                        onGlassStyleChange = { idx ->
-                            glassStyleIndex = idx
-                            AppPreferences.setGlassStyleIndex(context, idx)
+                        onOpenDisplayTheme = { showDisplayThemeScreen = true },
+                        onOpenAbout = { showAboutScreen = true },
+                        onExportProfile = {
+                            exportProfileLauncher.launch("coreflow-profile-v${BuildConfig.VERSION_NAME}.json")
+                        },
+                        onImportCfw2 = {
+                            importCfw2Launcher.launch(arrayOf("application/octet-stream", "*/*"))
+                        },
+                        onRemoveCfw2 = {
                             scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    "${if (strings.isIndonesian) "Gaya kaca" else "Visual style"}: ${AppPreferences.glassStyleLabels[idx]}",
-                                )
+                                busyAction = true
+                                CoreFlowManager.removeCustomCfw2Model()
+                                    .onSuccess {
+                                        delay(600L)
+                                        neuralModelInfo = CoreFlowManager.getInstalledNeuralModelInfo()
+                                        refreshStatus()
+                                        snackbarHostState.showSnackbar("Reverted to built-in Embedded RLS-MLP")
+                                    }
+                                    .onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to remove CFW2")
+                                    }
+                                busyAction = false
                             }
                         },
-                        onAdvancedTexturesChange = { enabled ->
-                            advancedTextures = enabled
-                            AppPreferences.setAdvancedTextures(context, enabled)
+                        onPollIntervalChange = { newIdx ->
+                            pollIntervalIndex = newIdx
+                            AppPreferences.setPollIntervalIndex(context, newIdx)
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Refresh rate: ${AppPreferences.pollIntervalLabels[newIdx]}")
+                            }
+                        },
+                        onLanguageChange = { newIdx ->
+                            languageIndex = newIdx
+                            AppPreferences.setLanguageIndex(context, newIdx)
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Language: ${AppPreferences.languageLabels[newIdx]}")
+                            }
                         },
                         onRunSelfAudit = {
                             scope.launch {
@@ -1446,7 +1469,6 @@ fun CoreFlowApp(
                                 busyAction = false
                             }
                         },
-                        onOpenAbout = { showAboutScreen = true },
                         notifGamingEnabled = notifGamingEnabled,
                         notifSecurityEnabled = notifSecurityEnabled,
                         notifThermalEnabled = notifThermalEnabled,
@@ -1467,54 +1489,59 @@ fun CoreFlowApp(
                             notifLearningEnabled = enabled
                             AppPreferences.setNotifLearningEnabled(context, enabled)
                         },
-                        onToggleAutoGamingThermalBypass = { enabled ->
-                            scope.launch {
-                                busyAction = true
-                                CoreFlowManager.setPowerControl("auto_gaming_thermal_bypass", if (enabled) "true" else "false")
-                                    .onSuccess {
-                                        refreshStatus()
-                                        snackbarHostState.showSnackbar(
-                                            if (strings.isIndonesian) {
-                                                if (enabled) "Auto Gaming Thermal Bypass (≥39.5°C) aktif"
-                                                else "Auto Gaming Thermal Bypass dimatikan"
-                                            } else {
-                                                if (enabled) "Auto Gaming Thermal Bypass (≥39.5°C) enabled"
-                                                else "Auto Gaming Thermal Bypass disabled"
-                                            },
-                                        )
-                                    }
-                                    .onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Failed to update thermal bypass")
-                                    }
-                                busyAction = false
-                            }
-                        },
-                        onToggleAutoDisableConflicts = { enabled ->
-                            scope.launch {
-                                busyAction = true
-                                CoreFlowManager.setAutoDisableConflicts(enabled)
-                                    .onSuccess {
-                                        refreshStatus()
-                                        snackbarHostState.showSnackbar(
-                                            if (strings.isIndonesian) {
-                                                if (enabled) "Auto-Disable konflik modul aktif" else "Auto-Disable konflik modul dimatikan"
-                                            } else {
-                                                if (enabled) "Auto-disable conflicting modules enabled" else "Auto-disable conflicting modules disabled"
-                                            },
-                                        )
-                                    }
-                                    .onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Failed to update conflict setting")
-                                    }
-                                busyAction = false
-                            }
-                        },
                     )
                 }
                 }
             }
         }
         }
+        }
+
+        // Authentic HyperOS 4 Top-Bar ⋮ Overflow Menu (all 5 main tabs)
+        if (showTopOverflowMenu &&
+            !showAboutScreen &&
+            !showStudioScreen &&
+            !showDisplayThemeScreen &&
+            !showUpdateCenterScreen
+        ) {
+            val hasUpdateDot = updateReport?.state == CoreFlowUpdateChecker.UpdateState.UPDATE_AVAILABLE ||
+                updateReport?.state == CoreFlowUpdateChecker.UpdateState.PENDING_PUBLIC_RELEASE
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { showTopOverflowMenu = false },
+            )
+            HyperOsFloatingPopupMenu(
+                items = listOf(
+                    HyperOsPopupMenuItem(
+                        title = "CoreFlow Studio",
+                        onClick = {
+                            showTopOverflowMenu = false
+                            showStudioScreen = true
+                        },
+                    ),
+                    HyperOsPopupMenuItem(
+                        title = if (strings.isIndonesian) "Impor Konfigurasi CoreFlow" else "Import CoreFlow Config",
+                        onClick = {
+                            showTopOverflowMenu = false
+                            if (!busyAction) {
+                                importProfileLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
+                        },
+                    ),
+                    HyperOsPopupMenuItem(
+                        title = if (strings.isIndonesian) "Pusat Pembaruan" else "Update Center",
+                        showDot = hasUpdateDot,
+                        onClick = {
+                            showTopOverflowMenu = false
+                            showUpdateCenterScreen = true
+                        },
+                    ),
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 86.dp, end = 14.dp),
+            )
         }
 
         AnimatedVisibility(
@@ -1540,7 +1567,9 @@ fun CoreFlowApp(
                 report = activeUpdate,
                 onOpenUpdateCenter = {
                     showAboutScreen = false
-                    selectedTab = 4
+                    showStudioScreen = false
+                    showDisplayThemeScreen = false
+                    showUpdateCenterScreen = true
                 },
                 onDirectDownload = { url -> openTrustedUrl(url) },
                 onDismiss = {
