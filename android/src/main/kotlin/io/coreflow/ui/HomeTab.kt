@@ -252,6 +252,7 @@ fun HomeTab(
             }
 
             if (!proMode) {
+                // Lite Mode: 1. Sculptural Calm Hero Card with Circular Thermal Ring
                 item(key = "lite_hero") {
                     val isRunning = status?.isRunning == true
                     val isPaused = status?.inspectionMode == true
@@ -261,28 +262,29 @@ fun HomeTab(
                     val statusDot = when {
                         !isRunning -> alertRed
                         isPaused || isThermalGuard -> warnOrange
+                        isGaming -> primaryBlue
                         else -> okGreen
                     }
                     val regimeTag = when {
                         !isRunning -> if (strings.isIndonesian) "Berhenti" else "Stopped"
                         isPaused -> if (strings.isIndonesian) "Mode Pabrik" else "Stock"
-                        isThermalGuard -> if (strings.isIndonesian) "Penjaga Suhu" else "Thermal"
+                        isThermalGuard -> if (strings.isIndonesian) "Penjaga Suhu" else "Thermal Guard"
                         isGaming -> "Gaming"
                         else -> if (strings.isIndonesian) "Otonom" else "Autonomous"
                     }
                     val heroTitle = when {
                         status == null -> if (strings.isIndonesian) "Menyiapkan CoreFlow..." else "Connecting..."
                         !isRunning -> if (strings.isIndonesian) "CoreFlow Berhenti" else "CoreFlow Stopped"
-                        isPaused -> if (strings.isIndonesian) "Berjalan di Mode Pabrik" else "Running in Stock Mode"
-                        isThermalGuard -> if (strings.isIndonesian) "Menjaga Suhu Aman" else "Keeping Temperature Safe"
-                        isGaming -> if (strings.isIndonesian) "Performa Gaming Stabil" else "Steady Gaming Performance"
-                        else -> if (strings.isIndonesian) "Adem & Mulus Otomatis" else "Cool & Smooth Automatically"
+                        isPaused -> if (strings.isIndonesian) "Mode Pabrik" else "Stock Mode"
+                        isThermalGuard -> if (strings.isIndonesian) "Menjaga Tetap Adem" else "Keeping Cool"
+                        isGaming -> if (strings.isIndonesian) "Gaming Stabil" else "Steady Gaming"
+                        else -> if (strings.isIndonesian) "Adem & Mulus" else "Cool & Smooth"
                     }
                     val heroSubtitle = when {
                         !isRunning -> if (strings.isIndonesian) {
-                            "Aktifkan kembali agar CoreFlow menyeimbangkan suhu, kelancaran, dan daya otomatis."
+                            "Aktifkan agar CoreFlow menyeimbangkan suhu, kelancaran, dan baterai otomatis."
                         } else {
-                            "Start CoreFlow to automatically balance temperature, smoothness, and battery."
+                            "Start CoreFlow to automatically balance heat, smoothness & battery."
                         }
                         isPaused -> if (strings.isIndonesian) {
                             "Semua pengaturan kernel dikembalikan ke standar pabrik sementara."
@@ -295,32 +297,58 @@ fun HomeTab(
                             "Gently easing thermal load so your device stays comfortable."
                         }
                         isGaming -> if (strings.isIndonesian) {
-                            "Memprioritaskan kestabilan frame dan sentuhan sambil menjaga suhu."
+                            "Memprioritaskan kestabilan frame & sentuhan sambil menjaga suhu."
                         } else {
-                            "Prioritizing steady frames and touch response while pacing heat."
+                            "Prioritizing steady frames & touch response while pacing heat."
                         }
                         else -> if (strings.isIndonesian) {
-                            "Menyeimbangkan performa di latar belakang tanpa pengaturan manual."
+                            "Menyeimbangkan panas, kelancaran & baterai diam-diam di latar belakang."
                         } else {
-                            "Balancing performance silently in the background without manual setup."
+                            "Balancing heat, fluidity & battery silently in background."
                         }
                     }
 
                     val socC = status?.socTempCelsius?.takeIf { it > 0f }
-                    val tempValue = if (socC != null) String.format(Locale.US, "%.0f°C", socC) else "--"
-                    val tempInk = when {
-                        socC != null && socC >= 48f -> alertRed
-                        socC != null && socC >= 42f -> warnOrange
-                        else -> onSurface
-                    }
+                    val battC = status?.batteryPower?.temperatureCelsius?.takeIf { it > 0f }
+                    val battValue = if (battC != null) String.format(Locale.US, "%.1f°C", battC) else "--"
                     val hzValue = "${status?.hardware?.refreshHz ?: 60} Hz"
                     val pwrW = status?.batteryPower?.powerMw?.takeIf { it > 0f }?.div(1000f)
                     val powerValue = if (pwrW != null) String.format(Locale.US, "%.1f W", pwrW) else "--"
+
+                    val ringColor = when {
+                        socC == null -> primaryBlue
+                        socC >= 48f -> alertRed
+                        socC >= 42f -> warnOrange
+                        else -> primaryBlue
+                    }
+                    val ringLabel = when {
+                        socC == null -> "SoC"
+                        socC >= 48f -> if (strings.isIndonesian) "Panas" else "Hot"
+                        socC >= 42f -> if (strings.isIndonesian) "Hangat" else "Warm"
+                        socC >= 39.5f -> if (strings.isIndonesian) "Stabil" else "Balanced"
+                        else -> if (strings.isIndonesian) "Adem" else "Cool"
+                    }
+                    val targetSweep = if (socC != null) {
+                        (((socC - 24f) / 30f).coerceIn(0.14f, 1f)) * 360f
+                    } else {
+                        72f
+                    }
+                    val animatedSweep by animateFloatAsState(
+                        targetValue = targetSweep,
+                        animationSpec = tween(durationMillis = 520),
+                        label = "liteThermalRingSweep",
+                    )
+
+                    val tileBg = onSurface.copy(alpha = if (dark) 0.055f else 0.04f)
+                    val dividerTint = onSurface.copy(alpha = if (dark) 0.08f else 0.07f)
+                    val neutralPillBg = onSurface.copy(alpha = if (dark) 0.09f else 0.06f)
+                    val primaryTextColor = MiuixTheme.colorScheme.onPrimary
 
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp),
+                        cornerRadius = 22.dp,
                         insideMargin = PaddingValues(16.dp),
                     ) {
                         Row(
@@ -328,110 +356,206 @@ fun HomeTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Box(
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
                                     modifier = Modifier
-                                        .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(statusDot),
-                                )
+                                        .background(tileBg)
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.5.dp)
+                                            .clip(CircleShape)
+                                            .background(statusDot),
+                                    )
+                                    Text(
+                                        text = regimeTag,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = onSurface,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
                                 Text(
                                     text = heroTitle,
-                                    style = MiuixTheme.textStyles.title4,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 21.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.4).sp,
                                     color = onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = heroSubtitle,
+                                    fontSize = 12.sp,
+                                    color = summaryInk,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 16.sp,
+                                )
                             }
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = regimeTag,
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = summaryInk,
-                                maxLines = 1,
-                            )
+
+                            Spacer(Modifier.width(12.dp))
+
+                            // Sculptural Circular Comfort / Thermal Ring
+                            Box(
+                                modifier = Modifier.size(82.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val trackColor = onSurface.copy(alpha = if (dark) 0.10f else 0.08f)
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val strokePx = 6.5.dp.toPx()
+                                    val inset = strokePx / 2f
+                                    val arcSize = androidx.compose.ui.geometry.Size(
+                                        size.width - strokePx,
+                                        size.height - strokePx,
+                                    )
+                                    val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                                    drawArc(
+                                        color = trackColor,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                    )
+                                    drawArc(
+                                        color = ringColor,
+                                        startAngle = -90f,
+                                        sweepAngle = animatedSweep,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = socC?.let { String.format(Locale.US, "%.1f°", it) } ?: "--",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (socC != null && socC >= 42f) ringColor else onSurface,
+                                    )
+                                    Text(
+                                        text = ringLabel,
+                                        fontSize = 10.sp,
+                                        color = summaryInk,
+                                    )
+                                }
+                            }
                         }
 
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = heroSubtitle,
-                            style = MiuixTheme.textStyles.body2,
-                            color = summaryInk,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(0.75.dp)
+                                .background(dividerTint),
                         )
+                        Spacer(Modifier.height(10.dp))
 
-                        Spacer(Modifier.height(16.dp))
+                        // 3-Column Everyday Inline Strip (Battery · Display · Power)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            HomeStatColumn(
-                                label = if (strings.isIndonesian) "Suhu" else "Temp",
-                                value = tempValue,
-                                valueColor = tempInk,
+                            HomeHeroInlineStat(
+                                label = if (strings.isIndonesian) "Baterai" else "Battery",
+                                value = battValue,
                                 modifier = Modifier.weight(1f),
                             )
-                            HomeStatColumn(
+                            Box(
+                                modifier = Modifier
+                                    .width(0.75.dp)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 2.dp)
+                                    .background(dividerTint),
+                            )
+                            HomeHeroInlineStat(
                                 label = if (strings.isIndonesian) "Layar" else "Display",
                                 value = hzValue,
-                                valueColor = onSurface,
                                 modifier = Modifier.weight(1f),
                             )
-                            HomeStatColumn(
+                            Box(
+                                modifier = Modifier
+                                    .width(0.75.dp)
+                                    .fillMaxHeight()
+                                    .padding(vertical = 2.dp)
+                                    .background(dividerTint),
+                            )
+                            HomeHeroInlineStat(
                                 label = if (strings.isIndonesian) "Daya" else "Power",
                                 value = powerValue,
-                                valueColor = onSurface,
                                 modifier = Modifier.weight(1f),
                             )
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            TextButton(
-                                text = when {
-                                    !isRunning -> if (strings.isIndonesian) "Aktifkan" else "Start"
-                                    isPaused -> if (strings.isIndonesian) "Lanjutkan" else "Resume"
-                                    else -> if (strings.isIndonesian) "Jeda" else "Pause"
-                                },
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    when {
-                                        !isRunning -> onStartDaemon()
-                                        isPaused -> onTogglePause(false)
-                                        else -> onTogglePause(true)
-                                    }
-                                },
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                text = "Studio",
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onOpenStudio()
-                                },
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                modifier = Modifier.weight(1f),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .background(if (busy) primaryBlue.copy(alpha = 0.55f) else primaryBlue)
+                                    .clickable(enabled = !busy) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        when {
+                                            !isRunning -> onStartDaemon()
+                                            isPaused -> onTogglePause(false)
+                                            else -> onTogglePause(true)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = when {
+                                        !isRunning -> if (strings.isIndonesian) "Aktifkan" else "Start"
+                                        isPaused -> if (strings.isIndonesian) "Lanjutkan" else "Resume"
+                                        else -> if (strings.isIndonesian) "Jeda" else "Pause"
+                                    },
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = primaryTextColor,
+                                    maxLines = 1,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .background(neutralPillBg)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onOpenStudio()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "Studio",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onSurface,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
 
-                item(key = "lite_protections_title") {
-                    SmallTitle(
-                        text = if (strings.isIndonesian) "Perlindungan Aktif" else "Active Protections",
-                    )
-                }
-
+                // Lite Mode: 2. Active Protections — Symmetrical 2+1 Grouped Bento
                 item(key = "lite_protections_card") {
                     val isActive = status?.isRunning == true && status.inspectionMode != true
                     val socC = status?.socTempCelsius?.takeIf { it > 0f }
@@ -442,91 +566,284 @@ fun HomeTab(
                     val isBypassNow = status?.batteryPower?.bypassActive == true
                     val smoothEnabled = status?.features?.frameSmoothness ?: true
                     val isChargePauseMode = status?.batteryPower?.bypassMode == "charge_pause"
+                    val tileBg = onSurface.copy(alpha = if (dark) 0.055f else 0.04f)
 
-                    Card(
+                    val activeCount = listOf(
+                        isActive,
+                        isActive && smoothEnabled,
+                        isActive,
+                    ).count { it }
+
+                    val thermVal = when {
+                        !isActive -> if (strings.isIndonesian) "Mati" else "Off"
+                        isThermalNow -> if (strings.isIndonesian) "Menahan Panas" else "Limiting Heat"
+                        else -> if (strings.isIndonesian) "Siaga Penuh" else "Standing Guard"
+                    }
+                    val thermSub = when {
+                        !isActive -> if (strings.isIndonesian) "Menunggu CoreFlow" else "Waiting for CoreFlow"
+                        isThermalNow -> if (strings.isIndonesian) "Menurunkan halus" else "Easing gently"
+                        socC != null -> String.format(Locale.US, "%.0f°C · %s", socC, if (strings.isIndonesian) "Batas aman" else "Safe margin")
+                        else -> if (strings.isIndonesian) "Sensor aktif" else "Sensors active"
+                    }
+
+                    val dispVal = when {
+                        !isActive -> if (strings.isIndonesian) "Bawaan" else "Stock"
+                        !smoothEnabled -> if (strings.isIndonesian) "Nonaktif" else "Off"
+                        isGamingNow -> if (strings.isIndonesian) "Sentuhan Game" else "Gaming Touch"
+                        else -> "$refreshHz Hz ${if (strings.isIndonesian) "Halus" else "Fluid"}"
+                    }
+                    val dispSub = when {
+                        !isActive -> if (strings.isIndonesian) "Setelan pabrik" else "Factory default"
+                        !smoothEnabled -> if (strings.isIndonesian) "Dimatikan di Kontrol" else "Disabled in Control"
+                        isGamingNow -> if (strings.isIndonesian) "Frame & sentuhan stabil" else "Steady frames & touch"
+                        else -> if (strings.isIndonesian) "Guliran halus" else "Smooth scrolling"
+                    }
+
+                    val battVal = when {
+                        !isActive -> if (strings.isIndonesian) "Penghematan Nonaktif" else "Power Saving Off"
+                        isBypassNow && isChargePauseMode -> if (strings.isIndonesian) "Jeda Cas (VBUS Cut)" else "Charge Pause (VBUS Cut)"
+                        isBypassNow -> "Bypass Charging"
+                        pwrW != null -> String.format(Locale.US, "%.1f W · %s", pwrW, if (strings.isIndonesian) "Otomatis Hemat" else "Auto-Saving")
+                        else -> if (strings.isIndonesian) "Penyeimbang Daya" else "Auto-Saving"
+                    }
+                    val battSub = when {
+                        !isActive -> if (strings.isIndonesian) "Aktifkan untuk perlindungan baterai" else "Start to enable battery protection"
+                        isBypassNow -> if (strings.isIndonesian) "Daya dialihkan agar baterai adem" else "Power routed to protect battery"
+                        else -> if (strings.isIndonesian) "Smart Charging & jeda idle aktif" else "Smart Charging & idle pacing active"
+                    }
+                    val battPillText = when {
+                        !isActive -> if (strings.isIndonesian) "Mati" else "Off"
+                        isBypassNow -> "Bypass"
+                        isThermalNow -> if (strings.isIndonesian) "Menjaga" else "Guarding"
+                        else -> if (strings.isIndonesian) "Aktif" else "Active"
+                    }
+                    val battPillColor = when {
+                        !isActive -> summaryInk
+                        isBypassNow -> primaryBlue
+                        isThermalNow -> warnOrange
+                        else -> okGreen
+                    }
+                    val battPillBg = when {
+                        !isActive -> onSurface.copy(alpha = if (dark) 0.08f else 0.06f)
+                        else -> battPillColor.copy(alpha = if (dark) 0.16f else 0.12f)
+                    }
+
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        BasicComponent(
-                            title = if (strings.isIndonesian) "Penjaga Suhu Adaptif" else "Adaptive Thermal Guard",
-                            summary = when {
-                                !isActive -> if (strings.isIndonesian) "Menunggu CoreFlow aktif" else "Waiting for CoreFlow"
-                                isThermalNow -> if (strings.isIndonesian) "Menurunkan panas secara halus" else "Easing heat smoothly"
-                                socC != null -> String.format(Locale.US, "%.0f°C · %s", socC, if (strings.isIndonesian) "Siaga penuh" else "Standing guard")
-                                else -> if (strings.isIndonesian) "Memantau sensor otomatis" else "Monitoring sensors"
-                            },
-                            endActions = {
-                                Text(
-                                    text = when {
-                                        !isActive -> if (strings.isIndonesian) "Mati" else "Off"
-                                        isThermalNow -> if (strings.isIndonesian) "Aktif" else "Limiting"
-                                        else -> if (strings.isIndonesian) "Siaga" else "Ready"
-                                    },
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = if (isThermalNow) warnOrange else summaryInk,
-                                )
-                            },
-                        )
-                        BasicComponent(
-                            title = if (strings.isIndonesian) "Kelancaran Layar & Sentuhan" else "Display & Touch Fluidity",
-                            summary = when {
-                                !isActive -> if (strings.isIndonesian) "Pengaturan bawaan pabrik" else "Stock factory behavior"
-                                !smoothEnabled -> if (strings.isIndonesian) "Dimatikan di Kontrol" else "Disabled in Control"
-                                isGamingNow -> if (strings.isIndonesian) "Mode Gaming · Frame & sentuhan" else "Gaming · Steady frames & touch"
-                                else -> "$refreshHz Hz · ${if (strings.isIndonesian) "Guliran halus" else "Fluid scrolling"}"
-                            },
-                            endActions = {
-                                Text(
-                                    text = if (isActive && smoothEnabled) {
-                                        if (strings.isIndonesian) "Aktif" else "On"
-                                    } else {
-                                        if (strings.isIndonesian) "Mati" else "Off"
-                                    },
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = summaryInk,
-                                )
-                            },
-                        )
-                        BasicComponent(
-                            title = if (strings.isIndonesian) "Efisiensi Daya & Baterai" else "Battery & Power Efficiency",
-                            summary = when {
-                                !isActive -> if (strings.isIndonesian) "Penghematan otonom nonaktif" else "Autonomous power saving off"
-                                isBypassNow && isChargePauseMode -> if (strings.isIndonesian) "Jeda Cas (VBUS Cut) aktif" else "Charge Pause (VBUS Cut) active"
-                                isBypassNow -> if (strings.isIndonesian) "Bypass Charging aktif" else "Bypass Charging active"
-                                pwrW != null -> String.format(Locale.US, "%.1f W · %s", pwrW, if (strings.isIndonesian) "Otomatis hemat" else "Auto-saving")
-                                else -> if (strings.isIndonesian) "Menyesuaikan daya otomatis" else "Balancing power draw"
-                            },
-                            endActions = {
-                                Text(
-                                    text = when {
-                                        !isActive -> if (strings.isIndonesian) "Mati" else "Off"
-                                        isBypassNow -> "Bypass"
-                                        else -> if (strings.isIndonesian) "Aktif" else "On"
-                                    },
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = if (isBypassNow) primaryBlue else summaryInk,
-                                )
-                            },
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 6.dp, end = 4.dp, top = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (strings.isIndonesian) "Perlindungan Aktif" else "Active Protections",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = summaryInk,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = if (strings.isIndonesian) "$activeCount/3 Aktif" else "$activeCount/3 Active",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (activeCount > 0) primaryBlue else summaryInk,
+                                maxLines = 1,
+                            )
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 20.dp,
+                            insideMargin = PaddingValues(10.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    HomeBentoTile(
+                                        label = if (strings.isIndonesian) "Penjaga Suhu" else "Thermal Guard",
+                                        value = thermVal,
+                                        subtitle = thermSub,
+                                        valueColor = if (isThermalNow) warnOrange else onSurface,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                    )
+                                    HomeBentoTile(
+                                        label = if (strings.isIndonesian) "Layar & Sentuhan" else "Display & Touch",
+                                        value = dispVal,
+                                        subtitle = dispSub,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight(),
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tileBg)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (strings.isIndonesian) "Efisiensi Daya & Baterai" else "Battery & Power Efficiency",
+                                            fontSize = 11.sp,
+                                            color = summaryInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = battVal,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(1.dp))
+                                        Text(
+                                            text = battSub,
+                                            fontSize = 11.sp,
+                                            color = summaryInk,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(battPillBg)
+                                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    ) {
+                                        Text(
+                                            text = battPillText,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = battPillColor,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                item(key = "lite_pro_switch") {
+                // Lite Mode: 3. Slim Session Glance Strip
+                item(key = "lite_session_strip") {
+                    val session = status?.session
+                    val uptimeText = formatUptime(session?.uptimeSec ?: 0L)
+                    val thermalGuards = session?.thermalGuardEvents ?: 0
+                    val smoothPct = ((session?.avgCapacityScale ?: status?.capacityScale ?: 1f) * 100f)
+                        .toInt()
+                        .coerceIn(0, 100)
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp),
+                        cornerRadius = 16.dp,
+                        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     ) {
-                        ArrowPreference(
-                            title = if (strings.isIndonesian) "Mode Pro" else "Pro Mode",
-                            summary = if (strings.isIndonesian) {
-                                "Telemetri kernel lengkap, grafik termal & CFAE"
-                            } else {
-                                "Full kernel telemetry, thermal chart & CFAE"
-                            },
-                            onClick = { onToggleProMode(true) },
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = if (strings.isIndonesian) "Sesi · " else "Session · ",
+                                    fontSize = 12.sp,
+                                    color = summaryInk,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = uptimeText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onSurface,
+                                    maxLines = 1,
+                                )
+                            }
+                            Text(
+                                text = if (strings.isIndonesian) {
+                                    "$thermalGuards batas suhu · $smoothPct% mulus"
+                                } else {
+                                    "$thermalGuards thermal limits · $smoothPct% smooth"
+                                },
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                // Lite Mode: 4. Bottom Grouped Pro Mode Switch
+                item(key = "lite_pro_switch") {
+                    val tileBg = onSurface.copy(alpha = if (dark) 0.055f else 0.04f)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp),
+                        cornerRadius = 20.dp,
+                        insideMargin = PaddingValues(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(tileBg)
+                                .clickable { onToggleProMode(true) }
+                                .padding(horizontal = 13.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (strings.isIndonesian) "Beralih ke Mode Pro" else "Switch to Pro Mode",
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onSurface,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = if (strings.isIndonesian) {
+                                        "Telemetri kernel lengkap, grafik suhu & CFAE"
+                                    } else {
+                                        "Full kernel telemetry, live chart & CFAE"
+                                    },
+                                    fontSize = 11.sp,
+                                    color = summaryInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "›",
+                                fontSize = 18.sp,
+                                color = summaryInk.copy(alpha = 0.65f),
+                            )
+                        }
                     }
                 }
             } else {
@@ -1479,57 +1796,6 @@ private fun HomeBentoTile(
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-@Composable
-private fun HomeStatColumn(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            style = MiuixTheme.textStyles.headline1,
-            fontWeight = FontWeight.SemiBold,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun HomeKeyValueRow(
-    title: String,
-    value: String,
-    valueColor: Color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-    onClick: (() -> Unit)? = null,
-) {
-    BasicComponent(
-        title = title,
-        onClick = onClick,
-        endActions = {
-            Text(
-                text = value,
-                style = MiuixTheme.textStyles.body2,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-    )
 }
 
 @Composable
