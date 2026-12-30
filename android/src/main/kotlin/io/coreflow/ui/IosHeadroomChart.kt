@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -49,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -72,6 +75,7 @@ internal fun LiveHeadroomChartCard(
     history: List<CoreFlowManager.HistorySample>,
     trendLabel: String,
     isIndonesian: Boolean,
+    batteryTempCelsius: Float? = null,
 ) {
     if (history.size < 2) return
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
@@ -148,45 +152,66 @@ internal fun LiveHeadroomChartCard(
         secondsAgo == 0 -> if (isIndonesian) "Sekarang" else "Now"
         else -> "-${secondsAgo}s"
     }
+    val validBattTemp = batteryTempCelsius?.takeIf { it > 0f }
+    val pillBg = onSurface.copy(alpha = if (dark) 0.065f else 0.045f)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp),
+        cornerRadius = 20.dp,
         insideMargin = PaddingValues(16.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "$displayHeadroomPct%",
-                    style = MiuixTheme.textStyles.title2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = onSurface,
+                    text = if (isIndonesian) "Suhu Langsung" else "Live Temperature",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = secondaryInk,
+                    maxLines = 1,
                 )
-                if (displayTemp != null) {
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
-                        text = String.format(Locale.US, "%.1f°C", displayTemp),
-                        style = MiuixTheme.textStyles.body2,
-                        fontWeight = FontWeight.Medium,
-                        color = if (displayTemp >= 42f) thermalAccent else secondaryInk,
-                        modifier = Modifier.padding(bottom = 2.dp),
+                        text = displayTemp?.let { String.format(Locale.US, "%.1f°C", it) } ?: "$displayHeadroomPct%",
+                        style = MiuixTheme.textStyles.title2,
+                        fontWeight = FontWeight.Bold,
+                        color = if (displayTemp != null && displayTemp >= 42f) thermalAccent else onSurface,
+                    )
+                    Text(
+                        text = if (activeIdx != null) "$displayHeadroomPct% · $timeLabel" else timeLabel,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = if (activeIdx != null) primaryInk else secondaryInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 3.dp),
                     )
                 }
             }
-            Text(
-                text = timeLabel,
-                style = MiuixTheme.textStyles.footnote1,
-                color = if (activeIdx != null) primaryInk else secondaryInk,
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
+            if (validBattTemp != null) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(pillBg)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "Batt %.1f°C", validBattTemp),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = secondaryInk,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(14.dp))
