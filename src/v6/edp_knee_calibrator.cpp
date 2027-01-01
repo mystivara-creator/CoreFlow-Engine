@@ -174,7 +174,9 @@ void EdpKneeCalibrator::observe(const EdpObservation& obs) noexcept {
     // On real ARM64 silicon with deep C-states (e.g. Qualcomm WALT), idle cores can briefly
     // park at hispeed_freq (scale > 0.40) while clock-gated (drawing ~idle Watts). Reject
     // idle C-state samples from mid/high bins so they never invert the power-vs-scale curve!
-    const bool util_known = (std::isfinite(obs.cpu_util_pct) && obs.cpu_util_pct >= 0.0) ||
+    // Idle rejection needs every utilization domain it tests to be known; an unavailable
+    // GPU counter (negative sentinel) must not count as a measured idle GPU.
+    const bool util_known = (std::isfinite(obs.cpu_util_pct) && obs.cpu_util_pct >= 0.0) &&
                             (std::isfinite(obs.gpu_busy_pct) && obs.gpu_busy_pct >= 0.0);
     const bool idle_cstate = util_known &&
                              (obs.cpu_util_pct < 15.0) &&

@@ -716,6 +716,32 @@ void test_thermal_twin_cftm1_persistence_and_ota_reset() {
 
 } // namespace
 
+void test_edp_unknown_gpu_is_not_treated_as_idle_gpu() {
+    // Unavailable GPU counter (-1 sentinel) must not strengthen idle-C-state rejection.
+    auto run = [](double gpu_pct) {
+        EdpKneeCalibrator cal;
+        cal.initialize("", "6.1.75-android14-hyperos", "PARROTPRO");
+        uint64_t now_ms = 10000ULL;
+        for (int r = 0; r < 6; ++r) {
+            for (double sc : {0.58, 0.68, 0.78}) {
+                now_ms += 6000ULL;
+                EdpObservation obs{};
+                obs.now_ms = now_ms;
+                obs.effective_scale = sc;
+                obs.power_mw = 1520.0;
+                obs.power_available = true;
+                obs.cpu_util_pct = 8.0;
+                obs.gpu_busy_pct = gpu_pct;
+                cal.observe(obs);
+            }
+        }
+        return cal.snapshot().total_samples;
+    };
+    assert(run(2.0) == 0U);   // measured idle GPU + idle CPU: rejected
+    assert(run(-1.0) > 0U);   // unknown GPU: idle classification not provable, not rejected
+    std::cout << "[PASS] EdpKneeCalibrator distinguishes unknown GPU from measured idle GPU\n";
+}
+
 int main() {
     test_p99_deadline_estimation_trim_rescue_and_cadence_switch();
     test_p99_anti_false_boost_static_ltpo_and_non_ltpo_fail_closed();
@@ -723,6 +749,7 @@ int main() {
     test_edp_numerical_safety_and_fail_closed_degenerate_curves();
     test_edp_zero_wear_cfedp1_persistence_and_ota_reset();
     test_edp_rejects_idle_cstate_hispeed_spikes_and_handles_fuel_gauge_jitter();
+    test_edp_unknown_gpu_is_not_treated_as_idle_gpu();
     test_edp_multi_hour_mixed_workload_and_rolling_ewma_adaptation();
     test_thermal_twin_cftm1_persistence_and_ota_reset();
     std::cout << "ALL V6 PHASE 3 P99 DEADLINE, SILICON EDP KNEE & THERMAL TWIN TESTS PASSED!\n";

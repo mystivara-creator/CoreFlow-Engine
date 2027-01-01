@@ -221,6 +221,20 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
         }
     }
 
+    // Enforce Brain 0 speculative boost veto strictly BEFORE any derived output (thermal
+    // step-down lead, coupling mask) is computed, so nothing is derived from denied boosts.
+    // Field classes: boost (scales > 1.0, boost_gpu_memory_supply, io_supply_boost) are vetoed;
+    // shed/relief (scales <= 1.0, waterfill transfer) and scheduling policy
+    // (helper_uclamp_ratio, encourage_cluster_spread, scheduler_responsiveness_scale) are kept.
+    if !allow_boost {
+        cpu_uclamp_scale = cpu_uclamp_scale.min(1.0);
+        gpu_headroom_scale = gpu_headroom_scale.min(1.0);
+        memory_bus_scale = 1.0;
+        boost_gpu_memory_supply = false;
+        io_supply_boost = false;
+        coupling_mask &= !COUPLING_COMPUTE_MEMORY_BUS;
+    }
+
     //    (c) Performance Headroom <-> Thermal Envelope Step-Down Lead:
     //        Whenever wider headroom is opened (memory bus raised, CPU/GPU boosted,
     //        or GPU/IO supply boosted), shift thermal step-down earlier (0.00..0.15)
@@ -233,13 +247,6 @@ pub fn compute_symbiotic_plan(input: SymbioticInput) -> SymbioticPlan {
     let thermal_stepdown_lead = headroom_open.clamp(0.0, 0.15);
     if thermal_stepdown_lead >= 0.02 {
         coupling_mask |= COUPLING_HEADROOM_THERMAL;
-    }
-
-    // Enforce Brain 0 speculative boost veto strictly (allow shedding <= 1.0 only).
-    if !allow_boost {
-        cpu_uclamp_scale = cpu_uclamp_scale.min(1.0);
-        gpu_headroom_scale = gpu_headroom_scale.min(1.0);
-        memory_bus_scale = 1.0;
     }
 
     SymbioticPlan {
@@ -435,5 +442,39 @@ mod tests {
         assert!(plan.gpu_headroom_scale <= 1.0); // Upward boost strictly vetoed!
         assert_eq!(plan.memory_bus_scale, 1.0);
         assert!(!plan.boost_gpu_memory_supply);
+    }
+
+    #[test]
+    fn cortex_veto_neutralizes_all_boost_signals_in_full_plan() {
+        let mut cases = Vec::new();
+        let mut gpu = neutral_input();
+        gpu.gpu_busy_pct = 95.0;
+        gpu.render_pressure = 0.20;
+        cases.push(gpu);
+        let mut cpu = neutral_input();
+        cpu.cpu_util_pct = 95.0;
+        cpu.render_pressure = 0.80;
+        cpu.gpu_busy_pct = 30.0;
+        cases.push(cpu);
+        let mut mem = neutral_input();
+        mem.io_psi = 40.0;
+        mem.mem_psi = 40.0;
+        cases.push(mem);
+        let mut hot = neutral_input();
+        hot.big_freq_ratio = 0.96;
+        hot.mid_freq_ratio = 0.35;
+        hot.little_freq_ratio = 0.30;
+        cases.push(hot);
+        for mut inp in cases {
+            inp.allow_speculative_boost = false;
+            let plan = compute_symbiotic_plan(inp);
+            assert!(plan.cpu_uclamp_scale <= 1.0);
+            assert!(plan.gpu_headroom_scale <= 1.0);
+            assert_eq!(plan.memory_bus_scale, 1.0);
+            assert!(!plan.boost_gpu_memory_supply);
+            assert!(!plan.io_supply_boost);
+            assert_eq!(plan.coupling_mask & COUPLING_COMPUTE_MEMORY_BUS, 0);
+            assert!(plan.thermal_stepdown_lead <= 0.001);
+        }
     }
 }

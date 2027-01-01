@@ -282,7 +282,12 @@ void CausalVerifier::update_pre_window(DomainTracker& tr, const CausalObservatio
     auto& p = tr.pre_ewma;
 
     ewma_step(p.cpu_util_pct, std::clamp(finite_or(obs.cpu_util_pct), 0.0, 100.0), first);
-    ewma_step(p.gpu_busy_pct, std::clamp(finite_or(obs.gpu_busy_pct), 0.0, 100.0), first);
+    if (obs.gpu_busy_available && std::isfinite(obs.gpu_busy_pct) && obs.gpu_busy_pct >= 0.0) {
+        ewma_step(p.gpu_busy_pct, std::clamp(obs.gpu_busy_pct, 0.0, 100.0), first || !p.gpu_ok);
+        p.gpu_ok = true;
+    } else {
+        p.gpu_ok = false;  // unknown is not a measured 0%
+    }
     ewma_step(p.thermal_vel_cpm, std::clamp(finite_or(obs.thermal_velocity_cpm), -10.0, 10.0), first);
     ewma_step(p.refault_ps, std::max(0.0, finite_or(obs.refault_file_per_sec)), first);
     ewma_step(p.reclaim_ps, std::max(0.0, finite_or(obs.direct_reclaim_per_sec)), first);
@@ -333,6 +338,7 @@ void CausalVerifier::begin_trial(DomainTracker& tr) noexcept {
     tr.post_samples = 0U;
     tr.sum_cpu = 0.0;
     tr.sum_gpu = 0.0;
+    tr.gpu_samples = 0U;
     tr.power_samples = 0U;
     tr.sum_power = 0.0;
     tr.sum_vel = 0.0;
@@ -356,7 +362,10 @@ void CausalVerifier::begin_trial(DomainTracker& tr) noexcept {
 void CausalVerifier::accumulate_post(DomainTracker& tr, const CausalObservation& obs) noexcept {
     ++tr.post_samples;
     tr.sum_cpu += std::clamp(finite_or(obs.cpu_util_pct), 0.0, 100.0);
-    tr.sum_gpu += std::clamp(finite_or(obs.gpu_busy_pct), 0.0, 100.0);
+    if (obs.gpu_busy_available && std::isfinite(obs.gpu_busy_pct) && obs.gpu_busy_pct >= 0.0) {
+        tr.sum_gpu += std::clamp(obs.gpu_busy_pct, 0.0, 100.0);
+        ++tr.gpu_samples;
+    }
     tr.sum_vel += std::clamp(finite_or(obs.thermal_velocity_cpm), -10.0, 10.0);
     tr.sum_refault += std::max(0.0, finite_or(obs.refault_file_per_sec));
     tr.sum_reclaim += std::max(0.0, finite_or(obs.direct_reclaim_per_sec));
@@ -401,7 +410,10 @@ bool CausalVerifier::evaluate_domain_effect(
     const MetricsSample& post,
     double& out_effect) noexcept {
     const double d_cpu = std::abs(post.cpu_util_pct - pre.cpu_util_pct);
-    const double d_gpu = std::abs(post.gpu_busy_pct - pre.gpu_busy_pct);
+    // Without GPU telemetry in both windows there is no GPU matched-load evidence; never
+    // treat unknown as a measured 0% (delta stays 0, GPU-load preconditions fail closed below).
+    const bool gpu_known = pre.gpu_ok && post.gpu_ok;
+    const double d_gpu = gpu_known ? std::abs(post.gpu_busy_pct - pre.gpu_busy_pct) : 0.0;
 
     switch (domain) {
         case CausalDomain::ThermalUclampCap: {
@@ -436,7 +448,7 @@ bool CausalVerifier::evaluate_domain_effect(
             if (!pre.power_ok || !post.power_ok) return false;
             // High-SNR precondition: ignore UI/SkiaVK blur on low-power display-dominated scenes
             // where fuel-gauge ripple (~80-150 mW) swamps mild GPU capping.
-            if (pre.gpu_busy_pct < kMinGpuTrialBusyPct || pre.power_mw < kMinGpuTrialPowerMw) {
+            if (!pre.gpu_ok || pre.gpu_busy_pct < kMinGpuTrialBusyPct || pre.power_mw < kMinGpuTrialPowerMw) {
                 return false;
             }
             if (d_cpu > kMaxMatchedLoadDeltaPct || d_gpu > kMaxMatchedLoadDeltaPct) return false;
@@ -500,7 +512,7 @@ bool CausalVerifier::evaluate_domain_effect(
             return false;
         }
         case CausalDomain::SemanticCpuGpuBoost: {
-            if (pre.cpu_util_pct < 30.0 && pre.gpu_busy_pct < 30.0) return false;
+            if (pre.cpu_util_pct < 30.0 && (!pre.gpu_ok || pre.gpu_busy_pct < 30.0)) return false;
             if (d_cpu > kMaxMatchedLoadDeltaPct || d_gpu > kMaxMatchedLoadDeltaPct) return false;
             // Precondition against ceiling effect: evaluate when pre-window had measurable
             // latency/contention headroom, OR when boost clearly burned extra power (>= 5%)
@@ -538,7 +550,7 @@ bool CausalVerifier::evaluate_domain_effect(
         }
         case CausalDomain::MemoryBusFloor: {
             const bool bus_load_present =
-                pre.gpu_busy_pct >= 25.0 ||
+                (pre.gpu_ok && pre.gpu_busy_pct >= 25.0) ||
                 (pre.io_psi_ok && pre.io_psi >= 5.0) ||
                 (pre.starv_ok && pre.starvation >= 0.12) ||
                 (pre.cpu_psi_ok && pre.cpu_psi >= 8.0);
@@ -612,7 +624,8 @@ void CausalVerifier::finalize_trial(
 
     MetricsSample post{};
     post.cpu_util_pct = tr.sum_cpu * inv;
-    post.gpu_busy_pct = tr.sum_gpu * inv;
+    post.gpu_ok = (tr.gpu_samples > 0U);
+    post.gpu_busy_pct = post.gpu_ok ? tr.sum_gpu / static_cast<double>(tr.gpu_samples) : 0.0;
     post.thermal_vel_cpm = tr.sum_vel * inv;
     post.refault_ps = tr.sum_refault * inv;
     post.reclaim_ps = tr.sum_reclaim * inv;
