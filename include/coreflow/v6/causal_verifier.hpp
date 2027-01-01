@@ -82,6 +82,7 @@ struct CausalObservation {
     // Physical telemetry signals
     double cpu_util_pct{0.0};
     double gpu_busy_pct{0.0};
+    bool gpu_busy_available{true};     // false = GPU counter unavailable (gpu_busy_pct ignored, not a measured 0%)
     bool power_available{false};
     bool charging{false};
     double power_mw{0.0};
@@ -173,6 +174,7 @@ private:
     struct MetricsSample {
         double cpu_util_pct{0.0};
         double gpu_busy_pct{0.0};
+        bool gpu_ok{true};         // false when GPU telemetry was unavailable in this window
         bool power_ok{false};
         double power_mw{0.0};
         double thermal_vel_cpm{0.0};
@@ -221,6 +223,7 @@ private:
         uint32_t post_samples{0U};
         double sum_cpu{0.0};
         double sum_gpu{0.0};
+        uint32_t gpu_samples{0U};
         uint32_t power_samples{0U};
         double sum_power{0.0};
         double sum_vel{0.0};

@@ -2314,7 +2314,7 @@ int ControlLoopOrchestrator::run() {
                 eobs.charging = false;
                 eobs.screen_off = false;
                 eobs.cpu_util_pct = cpu_util;
-                eobs.gpu_busy_pct = gpu_busy.value_or(0.0);
+                eobs.gpu_busy_pct = gpu_busy.has_value() ? std::clamp(*gpu_busy, 0.0, 100.0) : -1.0;  // -1 = unavailable
                 eobs.steady_state_checked = true;
                 eobs.steady_state_ok = (edp_steady_streak >= 2U);
                 edp_calibrator.observe(eobs);
@@ -2330,7 +2330,7 @@ int ControlLoopOrchestrator::run() {
             cobs.dt_sec = elapsed;
             cobs.screen_off = screen_off;
             cobs.boot_settle = boot_dec.boot_settle_active;
-            cobs.observing = false;
+            cobs.observing = system_learner.is_observing();
             cobs.thermal_guard = effective_thermal_guard;
             cobs.inspection_mode = config.inspection_mode;
             cobs.launch_burst_active = (live_status.ctx.mode == ContextMode::LaunchBurst);
@@ -2342,7 +2342,8 @@ int ControlLoopOrchestrator::run() {
             cobs.memory_bus_active = (live_status.semantic_stats.active_memory_bus > 0U);
             cobs.storage_memory_active = live_status.storage_stats.vm_or_storage_active;
             cobs.cpu_util_pct = cpu_util;
-            cobs.gpu_busy_pct = gpu_busy.value_or(0.0);
+            cobs.gpu_busy_available = gpu_busy.has_value() && std::isfinite(*gpu_busy);
+            cobs.gpu_busy_pct = cobs.gpu_busy_available ? *gpu_busy : 0.0;
             cobs.power_available = batt_causal.available;
             cobs.charging = batt_causal.charging;
             cobs.power_mw = batt_causal.power_mw;
